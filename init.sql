@@ -1,0 +1,1 @@
+SELECT 'Database initialization complete' as status; 
