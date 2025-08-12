@@ -1,46 +1,17 @@
-# app/core/database.py
 from sqlalchemy import create_engine, text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import QueuePool
-import os
-from dotenv import load_dotenv
+from sqlalchemy_utils import database_exists, create_database
+from app.core.config import settings
+import logging
 
-# Load .env file
-load_dotenv()
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
-# Individual database configuration variables
-DB_USER = os.getenv("DB_USER")
-DB_PASSWORD = os.getenv("DB_PASSWORD")
-DB_HOST = os.getenv("DB_HOST")
-DB_PORT = os.getenv("DB_PORT")
-DB_NAME = os.getenv("DB_NAME")
-
-# Database configuration with fallback
-if all([DB_USER, DB_PASSWORD, DB_HOST, DB_PORT, DB_NAME]):
-    # Use individual environment variables if all are provided
-    DATABASE_URL = f"mysql+pymysql://{DB_USER}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-else:
-    # Fallback to DATABASE_URL or default
-    DATABASE_URL = os.getenv(
-        "DATABASE_URL",
-        "mysql+pymysql://username:password@localhost:3306/askwise_db"
-    )
-
-# Create engine with connection pooling
-engine = create_engine(
-    DATABASE_URL,
-    poolclass=QueuePool,
-    pool_size=10,
-    max_overflow=20,
-    pool_pre_ping=True,  # Validates connections before use
-    echo=False  # Set to True for SQL debugging
-)
-
+engine = create_engine(settings.DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# Dependency to get DB session
 def get_db():
     db = SessionLocal()
     try:
@@ -48,33 +19,48 @@ def get_db():
     finally:
         db.close()
 
-# Function to create all tables
-def create_tables():
-    """Create all database tables"""
-    try:
-        # Import all models to register them with Base
-        from app.models.user import User
-        from app.models.chat_session import ChatSession, ChatMessage
-
-        # Create all tables using the shared Base
-        Base.metadata.create_all(bind=engine)
-        print("✅ All database tables created/verified successfully!")
-
-    except Exception as e:
-        print(f"❌ Error creating tables: {e}")
-        # Fallback to manual creation for chat tables
-        print("🔄 Trying manual table creation for chat tables...")
-        create_chat_tables_manual()
-        raise
-
-# Function to test database connection
 def test_connection():
-    """Test database connection"""
     try:
         with engine.connect() as connection:
             result = connection.execute(text("SELECT 1"))
-            print("✅ Database connection successful!")
+            print("Database connection successful!")
             return True
     except Exception as e:
-        print(f"❌ Database connection failed: {e}")
+        print(f"Database connection failed: {e}")
+        return False
+
+def create_database_if_not_exists():
+    """
+    Check if the database exists, if not create it.
+    This function handles database creation for different database types.
+    """
+    try:
+        if not database_exists(engine.url):
+            logger.info(f"Database does not exist. Creating database: {engine.url}")
+            create_database(engine.url)
+            logger.info("Database created successfully!")
+        else:
+            logger.info("Database already exists.")
+        
+        test_connection()
+        return True
+        
+    except Exception as e:
+        logger.error(f"Error creating database: {e}")
+        return False
+
+def init_database():
+    """
+    Initialize the database - create if not exists and create all tables.
+    This function should be called on app startup.
+    """
+    try:
+        if create_database_if_not_exists():
+            return True
+        else:
+            logger.error("Failed to create database")
+            return False
+            
+    except Exception as e:
+        logger.error(f"Error initializing database: {e}")
         return False

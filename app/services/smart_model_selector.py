@@ -1,5 +1,3 @@
-# app/services/smart_model_selector.py - IMPROVED VERSION
-
 import re
 import asyncio
 from typing import List, Dict, Any, Optional, Tuple
