@@ -11,9 +11,8 @@ from alembic import context
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 
 # Import the project's database configuration and models
-from app.core.database import Base
 from app.core.config import settings
-from app.models.user import User  # Import all models here
+from app.models.base import Base 
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

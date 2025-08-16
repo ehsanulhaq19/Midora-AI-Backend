@@ -1,18 +1,38 @@
-import json
 import redis
-from typing import Any, Optional, List
-from app.core.config import settings
-from fastapi import HTTPException, status
-
+import json
+from typing import Optional, Any, Union, Dict
+from app.utils.error_handler import handle_database_error
+from app.constants.error_types import (
+    ERROR_REDIS_CONNECTION_FAILED,
+    ERROR_REDIS_SET_FAILED,
+    ERROR_REDIS_GET_FAILED,
+    ERROR_REDIS_DELETE_FAILED,
+    ERROR_REDIS_EXISTS_FAILED,
+    ERROR_REDIS_EXPIRE_FAILED,
+    ERROR_REDIS_TTL_FAILED,
+    ERROR_REDIS_KEYS_FAILED,
+    ERROR_REDIS_FLUSH_FAILED,
+    ERROR_REDIS_PING_FAILED
+)
 
 class RedisService:
-    def __init__(self):
+    """
+    Redis service for caching and session management
+    """
+    
+    def __init__(self, host: str = "localhost", port: int = 6379, db: int = 0):
         """
-        Initialize Redis connection using the configured Redis URL
+        Initialize Redis connection
+        Args:
+            host: Redis host
+            port: Redis port
+            db: Redis database number
         """
         try:
-            self.redis_client = redis.from_url(
-                settings.REDIS_URL,
+            self.redis_client = redis.Redis(
+                host=host,
+                port=port,
+                db=db,
                 decode_responses=True,
                 socket_connect_timeout=5,
                 socket_timeout=5,
@@ -20,12 +40,16 @@ class RedisService:
             )
             self.redis_client.ping()
         except redis.RedisError as e:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=f"Redis connection failed: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_CONNECTION_FAILED,
+                operation_context={
+                    "operation": "connection",
+                    "error_details": str(e)
+                },
+                error_id="REDIS_CONN_001"
             )
 
-    def set(self, key: str, value: Any, expire: Optional[int] = None) -> bool:
+    def set(self, key: str, value: Any, expire: Optional[int] = None) -> Union[bool, Dict[str, Any]]:
         """
         Set a key-value pair in Redis with optional expiration time
         Args:
@@ -33,7 +57,7 @@ class RedisService:
             value: Value to store (will be JSON serialized if not string)
             expire: Expiration time in seconds
         Returns:
-            True if successful, False otherwise
+            True if successful, error response otherwise
         """
         try:
             if not isinstance(value, str):
@@ -42,19 +66,24 @@ class RedisService:
             result = self.redis_client.set(key, value, ex=expire)
             return bool(result)
         except (redis.RedisError, json.JSONEncodeError) as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to set key {key}: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_SET_FAILED,
+                operation_context={
+                    "operation": "set",
+                    "key": key,
+                    "error_details": str(e)
+                },
+                error_id="REDIS_SET_001"
             )
 
-    def get(self, key: str, deserialize: bool = True) -> Optional[Any]:
+    def get(self, key: str, deserialize: bool = True) -> Union[Optional[Any], Dict[str, Any]]:
         """
         Get value by key from Redis
         Args:
             key: Redis key
             deserialize: Whether to attempt JSON deserialization
         Returns:
-            Value if found, None otherwise
+            Value if found, None if not found, error response if error
         """
         try:
             value = self.redis_client.get(key)
@@ -68,112 +97,162 @@ class RedisService:
                     return value
             return value
         except redis.RedisError as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to get key {key}: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_GET_FAILED,
+                operation_context={
+                    "operation": "get",
+                    "key": key,
+                    "error_details": str(e)
+                },
+                error_id="REDIS_GET_001"
             )
 
-    def delete(self, key: str) -> bool:
+    def delete(self, key: str) -> Union[bool, Dict[str, Any]]:
         """
         Delete a key from Redis
         Args:
             key: Redis key to delete
         Returns:
-            True if key was deleted, False if key didn't exist
+            True if key was deleted, False if key didn't exist, error response if error
         """
         try:
             result = self.redis_client.delete(key)
             return bool(result)
         except redis.RedisError as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to delete key {key}: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_DELETE_FAILED,
+                operation_context={
+                    "operation": "delete",
+                    "key": key,
+                    "error_details": str(e)
+                },
+                error_id="REDIS_DEL_001"
             )
 
-    def exists(self, key: str) -> bool:
+    def exists(self, key: str) -> Union[bool, Dict[str, Any]]:
         """
         Check if a key exists in Redis
         Args:
             key: Redis key to check
         Returns:
-            True if key exists, False otherwise
+            True if key exists, False otherwise, error response if error
         """
         try:
-            return bool(self.redis_client.exists(key))
+            result = self.redis_client.exists(key)
+            return bool(result)
         except redis.RedisError as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to check existence of key {key}: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_EXISTS_FAILED,
+                operation_context={
+                    "operation": "exists",
+                    "key": key,
+                    "error_details": str(e)
+                },
+                error_id="REDIS_EXISTS_001"
             )
 
-    def expire(self, key: str, seconds: int) -> bool:
+    def expire(self, key: str, seconds: int) -> Union[bool, Dict[str, Any]]:
         """
         Set expiration time for a key
         Args:
             key: Redis key
             seconds: Expiration time in seconds
         Returns:
-            True if expiration was set, False if key doesn't exist
+            True if expiration was set, False if key doesn't exist, error response if error
         """
         try:
-            return bool(self.redis_client.expire(key, seconds))
+            result = self.redis_client.expire(key, seconds)
+            return bool(result)
         except redis.RedisError as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to set expiration for key {key}: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_EXPIRE_FAILED,
+                operation_context={
+                    "operation": "expire",
+                    "key": key,
+                    "seconds": seconds,
+                    "error_details": str(e)
+                },
+                error_id="REDIS_EXPIRE_001"
             )
 
-    def ttl(self, key: str) -> int:
+    def ttl(self, key: str) -> Union[int, Dict[str, Any]]:
         """
         Get time to live for a key
         Args:
             key: Redis key
         Returns:
-            TTL in seconds, -1 if key exists but has no expiration, -2 if key doesn't exist
+            TTL in seconds, -1 if no expiration, -2 if key doesn't exist, error response if error
         """
         try:
-            return self.redis_client.ttl(key)
+            result = self.redis_client.ttl(key)
+            return result
         except redis.RedisError as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to get TTL for key {key}: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_TTL_FAILED,
+                operation_context={
+                    "operation": "ttl",
+                    "key": key,
+                    "error_details": str(e)
+                },
+                error_id="REDIS_TTL_001"
             )
 
-    def keys(self, pattern: str = "*") -> List[str]:
+    def keys(self, pattern: str = "*") -> Union[list, Dict[str, Any]]:
         """
-        Get all keys matching a pattern
+        Get keys matching pattern
         Args:
-            pattern: Pattern to match (default: all keys)
+            pattern: Key pattern (default: all keys)
         Returns:
-            List of matching keys
+            List of matching keys, error response if error
         """
         try:
-            return self.redis_client.keys(pattern)
+            result = self.redis_client.keys(pattern)
+            return result
         except redis.RedisError as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to get keys with pattern {pattern}: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_KEYS_FAILED,
+                operation_context={
+                    "operation": "keys",
+                    "pattern": pattern,
+                    "error_details": str(e)
+                },
+                error_id="REDIS_KEYS_001"
             )
 
-    def flushdb(self) -> bool:
+    def flush_db(self) -> Union[bool, Dict[str, Any]]:
         """
-        Clear all keys from the current database
+        Flush all keys from current database
         Returns:
-            True if successful
+            True if successful, error response if error
         """
         try:
-            return bool(self.redis_client.flushdb())
+            result = self.redis_client.flushdb()
+            return bool(result)
         except redis.RedisError as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Failed to flush database: {str(e)}"
+            return handle_database_error(
+                error_type=ERROR_REDIS_FLUSH_FAILED,
+                operation_context={
+                    "operation": "flush_db",
+                    "error_details": str(e)
+                },
+                error_id="REDIS_FLUSH_001"
             )
 
-    def close(self) -> None:
+    def ping(self) -> Union[bool, Dict[str, Any]]:
         """
-        Close the Redis connection
+        Ping Redis server
+        Returns:
+            True if successful, error response if error
         """
         try:
-            self.redis_client.close()
-        except redis.RedisError:
-            pass
+            result = self.redis_client.ping()
+            return bool(result)
+        except redis.RedisError as e:
+            return handle_database_error(
+                error_type=ERROR_REDIS_PING_FAILED,
+                operation_context={
+                    "operation": "ping",
+                    "error_details": str(e)
+                },
+                error_id="REDIS_PING_001"
+            )

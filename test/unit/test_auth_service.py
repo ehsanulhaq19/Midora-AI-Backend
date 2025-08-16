@@ -81,26 +81,39 @@ class TestAuthService:
 
     def test_register_user_success(self):
         """Test successful user registration"""
-        user_data = UserCreate(email="test@example.com", username="testuser", password="password")
+        user_data = UserCreate(
+            email="test@example.com", 
+            first_name="John", 
+            last_name="Doe", 
+            password="password"
+        )
         mock_user = Mock()
         mock_user.id = 1
         mock_user.email = "test@example.com"
-        mock_user.username = "testuser"
+        mock_user.username = "johndoe123"
+        mock_user.first_name = "John"
+        mock_user.last_name = "Doe"
         mock_user.is_active = True
         mock_user.is_verified = False
         mock_user.created_at = datetime.utcnow()
         
         self.auth_service.user_repository.get_user_by_email.return_value = None
-        self.auth_service.user_repository.get_user_by_username.return_value = None
         self.auth_service.user_repository.create_user.return_value = mock_user
         
         result = self.auth_service.register_user(user_data)
         assert result["email"] == "test@example.com"
-        assert result["username"] == "testuser"
+        assert result["username"] == "johndoe123"
+        assert result["first_name"] == "John"
+        assert result["last_name"] == "Doe"
 
     def test_register_user_email_exists(self):
         """Test registration with existing email"""
-        user_data = UserCreate(email="existing@example.com", username="testuser", password="password")
+        user_data = UserCreate(
+            email="existing@example.com", 
+            first_name="John", 
+            last_name="Doe", 
+            password="password"
+        )
         
         self.auth_service.user_repository.get_user_by_email.return_value = Mock()
         
@@ -108,18 +121,6 @@ class TestAuthService:
             self.auth_service.register_user(user_data)
         assert exc_info.value.status_code == 400
         assert "Email already registered" in str(exc_info.value.detail)
-
-    def test_register_user_username_exists(self):
-        """Test registration with existing username"""
-        user_data = UserCreate(email="test@example.com", username="existinguser", password="password")
-        
-        self.auth_service.user_repository.get_user_by_email.return_value = None
-        self.auth_service.user_repository.get_user_by_username.return_value = Mock()
-        
-        with pytest.raises(HTTPException) as exc_info:
-            self.auth_service.register_user(user_data)
-        assert exc_info.value.status_code == 400
-        assert "Username already taken" in str(exc_info.value.detail)
 
     def test_login_user_success(self):
         """Test successful user login"""
