@@ -1,0 +1,264 @@
+from sqlalchemy.orm import Session
+from app.models.user import User
+from app.schemas.user import UserCreate
+from passlib.context import CryptContext
+from typing import Optional
+from datetime import datetime
+import random
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+class UserRepository:
+    """
+    Repository class for user-related database operations.
+    
+    This repository handles all database interactions for user management,
+    including CRUD operations and authentication-related queries.
+    """
+    
+    def __init__(self, db: Session):
+        """
+        Initialize UserRepository with database session.
+        
+        Args:
+            db: SQLAlchemy database session
+        """
+        self.db = db
+
+    def get_password_hash(self, password: str) -> str:
+        """
+        Hash a password using bcrypt.
+        
+        Args:
+            password: Plain text password
+            
+        Returns:
+            str: Hashed password
+        """
+        return pwd_context.hash(password)
+
+    def verify_password(self, plain_password: str, hashed_password: str) -> bool:
+        """
+        Verify a password against its hash.
+        
+        Args:
+            plain_password: Plain text password to verify
+            hashed_password: Hashed password to compare against
+            
+        Returns:
+            bool: True if password matches, False otherwise
+        """
+        return pwd_context.verify(plain_password, hashed_password)
+
+    def generate_unique_username(self, first_name: str, last_name: str) -> str:
+        """
+        Generate a unique username from first_name and last_name with random number.
+        
+        Args:
+            first_name: User's first name
+            last_name: User's last name
+            
+        Returns:
+            str: Unique username
+        """
+        clean_first = ''.join(c.lower() for c in first_name if c.isalnum())
+        clean_last = ''.join(c.lower() for c in last_name if c.isalnum())
+        
+        base_username = f"{clean_first}{clean_last}"
+        
+        username = base_username
+        counter = 0
+        while self.get_user_by_username(username):
+            random_num = random.randint(100, 999)
+            username = f"{base_username}{random_num}"
+            counter += 1
+            if counter > 10:
+                timestamp = str(int(datetime.utcnow().timestamp()))[-4:]
+                username = f"{base_username}{timestamp}"
+                break
+        
+        return username
+
+    def get_user_by_email(self, email: str) -> Optional[User]:
+        """
+        Get user by email address.
+        
+        Args:
+            email: User's email address
+            
+        Returns:
+            Optional[User]: User object if found, None otherwise
+        """
+        return self.db.query(User).filter(User.email == email).first()
+
+    def get_user_by_username(self, username: str) -> Optional[User]:
+        """
+        Get user by username.
+        
+        Args:
+            username: User's username
+            
+        Returns:
+            Optional[User]: User object if found, None otherwise
+        """
+        return self.db.query(User).filter(User.username == username).first()
+
+    def get_user_by_id(self, user_id: int) -> Optional[User]:
+        """
+        Get user by internal ID.
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            Optional[User]: User object if found, None otherwise
+        """
+        return self.db.query(User).filter(User.id == user_id).first()
+
+    def get_user_by_uuid(self, uuid: str) -> Optional[User]:
+        """
+        Get user by UUID.
+        
+        Args:
+            uuid: User's UUID
+            
+        Returns:
+            Optional[User]: User object if found, None otherwise
+        """
+        return self.db.query(User).filter(User.uuid == uuid).first()
+
+    def create_user(self, user_data: UserCreate) -> User:
+        """
+        Create a new user.
+        
+        Args:
+            user_data: User creation data
+            
+        Returns:
+            User: Created user object
+        """
+        hashed_password = self.get_password_hash(user_data.password)
+        username = self.generate_unique_username(user_data.first_name, user_data.last_name)
+        
+        db_user = User(
+            email=user_data.email,
+            username=username,
+            first_name=user_data.first_name,
+            last_name=user_data.last_name,
+            hashed_password=hashed_password
+        )
+        self.db.add(db_user)
+        self.db.commit()
+        self.db.refresh(db_user)
+        return db_user
+
+    def update_user_tokens(self, user_id: int, access_token_hash: str, refresh_token_hash: str, 
+                          access_expires: datetime, refresh_expires: datetime) -> bool:
+        """
+        Update user's access and refresh tokens.
+        
+        Args:
+            user_id: User's internal ID
+            access_token_hash: Hashed access token
+            refresh_token_hash: Hashed refresh token
+            access_expires: Access token expiration time
+            refresh_expires: Refresh token expiration time
+            
+        Returns:
+            bool: True if update successful, False otherwise
+        """
+        user = self.get_user_by_id(user_id)
+        if user:
+            user.access_token_hash = access_token_hash
+            user.refresh_token_hash = refresh_token_hash
+            user.access_token_expires_at = access_expires.isoformat() if access_expires else None
+            user.refresh_token_expires_at = refresh_expires.isoformat() if refresh_expires else None
+            self.db.commit()
+            return True
+        return False
+
+    def clear_user_tokens(self, user_id: int) -> bool:
+        """
+        Clear user's access and refresh tokens.
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            bool: True if clear successful, False otherwise
+        """
+        user = self.get_user_by_id(user_id)
+        if user:
+            user.access_token_hash = None
+            user.refresh_token_hash = None
+            user.access_token_expires_at = None
+            user.refresh_token_expires_at = None
+            self.db.commit()
+            return True
+        return False
+
+    def get_user_by_refresh_token(self, refresh_token_hash: str) -> Optional[User]:
+        """
+        Get user by refresh token hash.
+        
+        Args:
+            refresh_token_hash: Hashed refresh token
+            
+        Returns:
+            Optional[User]: User object if found and token not expired, None otherwise
+        """
+        return self.db.query(User).filter(
+            User.refresh_token_hash == refresh_token_hash,
+            User.refresh_token_expires_at > datetime.utcnow().isoformat()
+        ).first()
+
+    def get_user_by_access_token(self, access_token_hash: str) -> Optional[User]:
+        """
+        Get user by access token hash.
+        
+        Args:
+            access_token_hash: Hashed access token
+            
+        Returns:
+            Optional[User]: User object if found and token not expired, None otherwise
+        """
+        return self.db.query(User).filter(
+            User.access_token_hash == access_token_hash,
+            User.access_token_expires_at > datetime.utcnow().isoformat()
+        ).first()
+
+    def update_user_verification_status(self, user_id: int, is_verified: bool = True) -> bool:
+        """
+        Update user verification status.
+        
+        Args:
+            user_id: User's internal ID
+            is_verified: Verification status to set
+            
+        Returns:
+            bool: True if update successful, False otherwise
+        """
+        user = self.db.query(User).filter(User.id == user_id).first()
+        if user:
+            user.is_verified = is_verified
+            self.db.commit()
+            return True
+        return False 
+    
+    def update_user_password(self, user_id: int, new_password: str) -> bool:
+        """
+        Update user password.
+        
+        Args:
+            user_id: User's internal ID
+            new_password: New password to set
+            
+        Returns:
+            bool: True if update successful, False otherwise
+        """
+        user = self.get_user_by_id(user_id)
+        if user:
+            user.hashed_password = self.get_password_hash(new_password)
+            self.db.commit()
+            return True
+        return False

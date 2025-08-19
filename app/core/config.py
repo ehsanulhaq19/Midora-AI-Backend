@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str
     ANTHROPIC_API_KEY: str
     GEMINI_API_KEY: str
+    DEEPSEEK_API_KEY: str
     JWT_SECRET: str
     JWT_ALGORITHM: str
     JWT_EXPIRE_MINUTES: int
@@ -15,6 +16,7 @@ class Settings(BaseSettings):
     DEBUG: bool
     ENVIRONMENT: str
     CORS_ORIGINS: List[str]
+    SENDGRID_API_KEY: str
     
     @classmethod
     def load_from_env(cls):
@@ -35,6 +37,10 @@ class Settings(BaseSettings):
     @property
     def gemini_api_key(self):
         return self.GEMINI_API_KEY
+    
+    @property
+    def deepseek_api_key(self):
+        return self.DEEPSEEK_API_KEY
     
     @property
     def jwt_secret(self):
@@ -67,6 +73,10 @@ class Settings(BaseSettings):
     @property
     def environment(self):
         return self.ENVIRONMENT
+    
+    @property
+    def sendgrid_api_key(self):
+        return self.SENDGRID_API_KEY
 
     class Config:
         env_file = ".env"

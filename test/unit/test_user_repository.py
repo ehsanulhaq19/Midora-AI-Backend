@@ -1,7 +1,7 @@
 import pytest
 from unittest.mock import Mock, patch
 from datetime import datetime
-from app.repository.user_repository import UserRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserCreate
 
 class TestUserRepository:
@@ -85,11 +85,18 @@ class TestUserRepository:
 
     def test_create_user_success(self):
         """Test successful user creation"""
-        user_data = UserCreate(email="test@example.com", username="testuser", password="password")
+        user_data = UserCreate(
+            email="test@example.com", 
+            first_name="John", 
+            last_name="Doe", 
+            password="password"
+        )
         mock_user = Mock()
         mock_user.id = 1
         mock_user.email = "test@example.com"
-        mock_user.username = "testuser"
+        mock_user.username = "johndoe123"
+        mock_user.first_name = "John"
+        mock_user.last_name = "Doe"
         
         self.mock_db.add.return_value = None
         self.mock_db.commit.return_value = None

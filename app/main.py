@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.routes import router
 from app.core.database import init_database
+from app.middleware.logging_middleware import LoggingMiddleware
 
 init_database()
 
@@ -11,6 +12,7 @@ app = FastAPI(
     version="1.0.0"
 )
 
+app.add_middleware(LoggingMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -20,7 +22,3 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api/v1")
-
-@app.get("/")
-async def root():
-    return {"message": "Welcome to Midora.ai API"} 
