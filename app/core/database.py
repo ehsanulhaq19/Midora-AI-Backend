@@ -1,5 +1,4 @@
 from sqlalchemy import create_engine, text
-from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy_utils import database_exists, create_database
 from app.core.config import settings
@@ -10,9 +9,14 @@ logger = logging.getLogger(__name__)
 
 engine = create_engine(settings.DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-Base = declarative_base()
 
 def get_db():
+    """
+    Get database session.
+    
+    Yields:
+        Session: SQLAlchemy database session
+    """
     db = SessionLocal()
     try:
         yield db
@@ -20,6 +24,12 @@ def get_db():
         db.close()
 
 def test_connection():
+    """
+    Test database connection.
+    
+    Returns:
+        bool: True if connection successful, False otherwise
+    """
     try:
         with engine.connect() as connection:
             result = connection.execute(text("SELECT 1"))
@@ -33,6 +43,9 @@ def create_database_if_not_exists():
     """
     Check if the database exists, if not create it.
     This function handles database creation for different database types.
+    
+    Returns:
+        bool: True if database exists or was created successfully, False otherwise
     """
     try:
         if not database_exists(engine.url):
@@ -53,9 +66,13 @@ def init_database():
     """
     Initialize the database - create if not exists and create all tables.
     This function should be called on app startup.
+    
+    Returns:
+        bool: True if initialization successful, False otherwise
     """
     try:
         if create_database_if_not_exists():
+            logger.info("Database tables created successfully!")
             return True
         else:
             logger.error("Failed to create database")
@@ -64,3 +81,13 @@ def init_database():
     except Exception as e:
         logger.error(f"Error initializing database: {e}")
         return False
+    
+def get_db_base():
+    """
+    Get database base.
+    
+    Returns:
+        Base: SQLAlchemy base
+    """
+    from app.models.base import Base
+    return Base
