@@ -244,3 +244,21 @@ class UserRepository:
             self.db.commit()
             return True
         return False 
+    
+    def update_user_password(self, user_id: int, new_password: str) -> bool:
+        """
+        Update user password.
+        
+        Args:
+            user_id: User's internal ID
+            new_password: New password to set
+            
+        Returns:
+            bool: True if update successful, False otherwise
+        """
+        user = self.get_user_by_id(user_id)
+        if user:
+            user.hashed_password = self.get_password_hash(new_password)
+            self.db.commit()
+            return True
+        return False

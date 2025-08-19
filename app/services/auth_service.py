@@ -24,9 +24,13 @@ from app.constants.error_types import (
     ERROR_EMAIL_SEND_FAILED,
     ERROR_INVALID_TOKEN,
     ERROR_USER_NOT_FOUND,
-    ERROR_INVALID_INPUT
+    ERROR_INVALID_INPUT,
+    ERROR_PASSWORD_TOO_WEAK,
+    ERROR_EMAIL_NOT_FOUND,
+    ERROR_PASSWORD_RESET_FAILED
 )
 import hashlib
+from app.schemas.otp import OTPVerificationRequest
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
@@ -155,6 +159,11 @@ class AuthService:
                 error_type=ERROR_EMAIL_ALREADY_REGISTERED,
                 error_id="REG_001"
             )
+
+        # Validate password strength
+        password_validation = self.validate_password(user_data.password)
+        if password_validation is not True:
+            return password_validation
 
         user_data.first_name = user_data.first_name.title() if user_data.first_name else ""
         user_data.last_name = user_data.last_name.title() if user_data.last_name else ""
@@ -350,4 +359,133 @@ class AuthService:
             "last_name": user.last_name,
             "is_active": user.is_active,
             "is_verified": user.is_verified,
+        } 
+
+    def validate_password(self, password: str) -> Union[bool, Dict[str, Any]]:
+        """
+        Validate password strength according to security requirements.
+        
+        Password must meet the following criteria:
+        - Minimum 8 characters
+        - At least one uppercase letter
+        - At least one lowercase letter
+        - At least one digit
+        - At least one special character (!@#$%^&*()_+-=[]{}|;:,.<>?)
+        
+        Args:
+            password: Password to validate
+            
+        Returns:
+            bool or error response: True if password is valid, error response otherwise
+        """
+        if len(password) < 8:
+            return handle_validation_error(
+                error_type=ERROR_PASSWORD_TOO_WEAK,
+                custom_message="Password must be at least 8 characters long",
+                error_id="PWD_001"
+            )
+        
+        if not any(c.isupper() for c in password):
+            return handle_validation_error(
+                error_type=ERROR_PASSWORD_TOO_WEAK,
+                custom_message="Password must contain at least one uppercase letter",
+                error_id="PWD_002"
+            )
+        
+        if not any(c.islower() for c in password):
+            return handle_validation_error(
+                error_type=ERROR_PASSWORD_TOO_WEAK,
+                custom_message="Password must contain at least one lowercase letter",
+                error_id="PWD_003"
+            )
+        
+        if not any(c.isdigit() for c in password):
+            return handle_validation_error(
+                error_type=ERROR_PASSWORD_TOO_WEAK,
+                custom_message="Password must contain at least one digit",
+                error_id="PWD_004"
+            )
+        
+        special_chars = "!@#$%^&*()_+-=[]{}|;:,.<>?"
+        if not any(c in special_chars for c in password):
+            return handle_validation_error(
+                error_type=ERROR_PASSWORD_TOO_WEAK,
+                custom_message=f"Password must contain at least one special character ({special_chars})",
+                error_id="PWD_005"
+            )
+        
+        return True
+
+    def forgot_password(self, email: str) -> Union[Dict[str, Any], Dict[str, Any]]:
+        """
+        Initiate forgot password process by sending OTP to user's email.
+        
+        Args:
+            email: User's email address
+            
+        Returns:
+            dict or error response: Success response or error response
+        """
+        user = self.user_repository.get_user_by_email(email)
+        if not user:
+            return handle_validation_error(
+                error_type=ERROR_EMAIL_NOT_FOUND,
+                error_id="FP_001"
+            )
+        
+        otp_sent = self.otp_service.generate_and_send_forgot_password_otp(
+            user_email=user.email,
+            user_id=user.id
+        )
+        
+        if not otp_sent:
+            return handle_email_service_error(
+                error_type=ERROR_EMAIL_SEND_FAILED,
+                error_id="FP_002"
+            )
+        
+        return {
+            "message": "Password reset code has been sent to your email address.",
+            "email": user.email
+        }
+
+    def reset_password(self, email: str, otp_code: str, new_password: str) -> Union[Dict[str, Any], Dict[str, Any]]:
+        """
+        Reset user password using OTP verification.
+        
+        Args:
+            email: User's email address
+            otp_code: OTP code for verification
+            new_password: New password to set
+            
+        Returns:
+            dict or error response: Success response or error response
+        """
+        user = self.user_repository.get_user_by_email(email)
+        if not user:
+            return handle_validation_error(
+                error_type=ERROR_USER_NOT_FOUND,
+                error_id="RP_001"
+            )
+        
+        password_validation = self.validate_password(new_password)
+        if password_validation is not True:
+            return password_validation
+        
+        verification_request = OTPVerificationRequest(email=email, otp_code=otp_code)
+        otp_result = self.otp_service.verify_otp(verification_request, VERIFY_TOKEN_TYPES["FORGOT_PASSWORD"])
+        
+        if "success" in otp_result and not otp_result["success"]:
+            return otp_result
+        
+        success = self.user_repository.update_user_password(user.id, new_password)
+        if not success:
+            return handle_validation_error(
+                error_type=ERROR_PASSWORD_RESET_FAILED,
+                error_id="RP_002"
+            )
+        
+        return {
+            "message": "Password has been successfully reset.",
+            "email": user.email
         } 

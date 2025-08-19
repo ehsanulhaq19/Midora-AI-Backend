@@ -1,6 +1,6 @@
 """
 AI Content Generation Routes
-FastAPI routes for AI content generation with smart model switching
+FastAPI routes for AI content generation with simplified routing
 """
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,9 +13,9 @@ from app.core.database import get_db
 from sqlalchemy.orm import Session
 from app.constants.error_types import (
     ERROR_CONTENT_GENERATION_FAILED, 
-    ERROR_INVALID_TOKEN,
-    ERROR_COST_ESTIMATION_FAILED
+    ERROR_INVALID_TOKEN
 )
+from app.utils.error_handler import create_error_response
 
 router = APIRouter()
 security = HTTPBearer()
@@ -28,6 +28,7 @@ class ContentGenerationRequest(BaseModel):
 
 class ContentGenerationResponse(BaseModel):
     """Response model for content generation"""
+    success: bool
     content: Optional[str]
     error: Optional[str]
     model_used: str
@@ -35,14 +36,6 @@ class ContentGenerationResponse(BaseModel):
     category_confidence: Optional[float]
     selected_provider: Optional[str]
     selected_model: Optional[str]
-    plan_info: Optional[Dict[str, Any]]
-    cost_optimization: Optional[Dict[str, Any]]
-    plan_warning: Optional[bool]
-    plan_critical: Optional[bool]
-    used_fallback: Optional[bool]
-    used_cost_effective_fallback: Optional[bool]
-    is_unethical: Optional[bool]
-    plan_exceeded: Optional[bool]
 
 
 @router.post("/generate", response_model=ContentGenerationResponse)
@@ -52,14 +45,13 @@ async def generate_content(
     db: Session = Depends(get_db)
 ):
     """
-    Generate AI content with intelligent model routing and cost optimization
+    Generate AI content with simplified routing
     
     This endpoint:
-    1. Categorizes the user query using DeepSeek
-    2. Checks user's subscription plan and usage
-    3. Selects the optimal AI model based on category and cost
-    4. Generates content with fallback mechanisms
-    5. Returns comprehensive response with metadata
+    1. Categorizes the user query using query category service
+    2. Routes to appropriate AI provider based on category
+    3. Uses default models for each provider
+    4. Returns generated content with metadata
     """
     auth_service = AuthService(db)
     current_user = auth_service.get_current_user(credentials.credentials)
@@ -67,28 +59,22 @@ async def generate_content(
     if not current_user:
         raise HTTPException(
             status_code=401,
-            detail={
-                "success": False,
-                "error": {
-                    "type": ERROR_INVALID_TOKEN,
-                    "message": "Invalid or expired token",
-                    "status_code": 401,
-                    "error_id": "AI_GEN_001"
-                }
-            }
+            detail=create_error_response(
+                ERROR_INVALID_TOKEN,
+                "Invalid or expired token",
+                error_id="AI_GEN_001"
+            )
         )
-        
-    user_data = {
-        "id": current_user.get("id"),
-        "email": current_user.get("email"),
-        "subscription_plan": current_user.get("subscription_plan", "lite"),
-        "current_monthly_usage": current_user.get("current_monthly_usage", 0.0)
-    }
     
     result = await ai_routing_service.generate_content(
-        user=user_data,
         user_query=request.query,
         max_output_tokens=4000
     )
+    
+    if result.get("error"):
+        raise HTTPException(
+            status_code=400,
+            detail=result
+        )
     
     return ContentGenerationResponse(**result) 

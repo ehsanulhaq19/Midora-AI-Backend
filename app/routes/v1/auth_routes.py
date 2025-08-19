@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services.auth_service import AuthService
 from app.schemas.user import UserCreate, UserLogin, UserResponse, Token, RefreshToken
+from app.schemas.user import ForgotPasswordRequest, PasswordResetRequest, ForgotPasswordResponse, PasswordResetResponse
 from app.constants.error_types import ERROR_INVALID_TOKEN
 
 router = APIRouter()
@@ -91,3 +92,31 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     user = auth_service.user_repository.get_user_by_id(user_info["id"])
     user_dict = user.to_dict()
     return UserResponse(**user_dict)
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+async def forgot_password(request: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Initiate forgot password process by sending OTP to user's email"""
+    auth_service = AuthService(db)
+    result = auth_service.forgot_password(request.email)
+    
+    if "success" in result and not result["success"]:
+        raise HTTPException(
+            status_code=result["error"]["status_code"],
+            detail=result
+        )
+    
+    return result
+
+@router.post("/reset-password", response_model=PasswordResetResponse)
+async def reset_password(request: PasswordResetRequest, db: Session = Depends(get_db)):
+    """Reset user password using OTP verification"""
+    auth_service = AuthService(db)
+    result = auth_service.reset_password(request.email, request.otp_code, request.new_password)
+    
+    if "success" in result and not result["success"]:
+        raise HTTPException(
+            status_code=result["error"]["status_code"],
+            detail=result
+        )
+    
+    return result

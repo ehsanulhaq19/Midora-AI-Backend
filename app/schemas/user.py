@@ -54,3 +54,31 @@ class RefreshToken(BaseModel):
     Refresh token model for token refresh requests.
     """
     refresh_token: str
+
+class ForgotPasswordRequest(BaseModel):
+    """
+    Forgot password request model.
+    """
+    email: EmailStr
+
+class PasswordResetRequest(BaseModel):
+    """
+    Password reset request model.
+    """
+    email: EmailStr
+    otp_code: str
+    new_password: str
+
+class ForgotPasswordResponse(BaseModel):
+    """
+    Forgot password response model.
+    """
+    message: str
+    email: str
+
+class PasswordResetResponse(BaseModel):
+    """
+    Password reset response model.
+    """
+    message: str
+    email: str

@@ -16,6 +16,7 @@ from app.constants.error_types import (
     ERROR_OTP_ALREADY_VERIFIED,
     ERROR_EMAIL_SEND_FAILED
 )
+from app.models.verify_token import VERIFY_TOKEN_TYPES
 import random
 import string
 import os
@@ -150,10 +151,16 @@ class OTPService:
             )
         
         self.otp_repository.invalidate_verify_token(verify_token.id)
-        self.user_repository.update_user_verification_status(user.id, True)
+        
+        # Only update verification status for registration tokens
+        if token_type == VERIFY_TOKEN_TYPES["REGISTRATION"]:
+            self.user_repository.update_user_verification_status(user.id, True)
+            message = "Email verified successfully"
+        else:
+            message = "OTP verified successfully"
         
         return OTPVerificationResponse(
-            message="Email verified successfully",
+            message=message,
             user_uuid=uuid_service.encode_uuid(user.uuid),
             email=user.email
         )
@@ -197,4 +204,73 @@ class OTPService:
         return OTPRegenerationResponse(
             message="OTP code regenerated and sent successfully",
             email=user.email
-        ) 
+        )
+
+    def send_forgot_password_email(self, user_email: str, full_name: str, otp_code: str) -> bool:
+        """
+        Send forgot password email to user.
+        
+        Args:
+            user_email: User's email address
+            full_name: User's full name
+            otp_code: OTP code to send
+            
+        Returns:
+            bool: True if email sent successfully, False otherwise
+        """
+        try:
+            template_path = os.path.join(os.path.dirname(__file__), '..', 'templates', 'emails', 'forgot_password.html')
+            
+            with open(template_path, 'r') as file:
+                template_content = file.read()
+            
+            template = Template(template_content)
+            html_content = template.render(
+                full_name=full_name,
+                otp_code=otp_code,
+                email=user_email
+            )
+            
+            subject = "Reset Your Password - Midora AI"
+            
+            return self.email_service.send_email(
+                to_email=user_email,
+                subject=subject,
+                message=html_content
+            )
+        except Exception as e:
+            print(f"Error sending forgot password email: {str(e)}")
+            return False
+
+    def generate_and_send_forgot_password_otp(self, user_email: str, user_id: int) -> bool:
+        """
+        Generate OTP code for forgot password and send it via email
+        
+        Args:
+            user_email: User's email address
+            user_id: User's ID
+            
+        Returns:
+            bool: True if OTP generated and sent successfully, False otherwise
+        """
+        try:
+            user = self.user_repository.get_user_by_id(user_id)
+            if not user:
+                return False
+            
+            otp_code = self.generate_otp()
+            
+            # Invalidate any existing forgot password tokens for this user
+            self.otp_repository.invalidate_user_tokens_by_type(user_id, VERIFY_TOKEN_TYPES["FORGOT_PASSWORD"])
+            
+            self.otp_repository.create_verify_token(
+                user_id=user_id,
+                otp_code=otp_code,
+                token_type=VERIFY_TOKEN_TYPES["FORGOT_PASSWORD"]
+            )
+            
+            full_name = f"{user.first_name} {user.last_name}"
+            return self.send_forgot_password_email(user_email, full_name, otp_code)
+        except Exception as e:
+            print(f"Error generating and sending forgot password OTP: {str(e)}")
+            return False 
