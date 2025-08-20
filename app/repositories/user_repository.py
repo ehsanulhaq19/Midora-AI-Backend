@@ -152,6 +152,22 @@ class UserRepository:
         self.db.refresh(db_user)
         return db_user
 
+    def create_user_with_data(self, user_data: dict) -> User:
+        """
+        Create a new user with custom data.
+        
+        Args:
+            user_data: User data dictionary containing all required fields
+            
+        Returns:
+            User: Created user object
+        """
+        db_user = User(**user_data)
+        self.db.add(db_user)
+        self.db.commit()
+        self.db.refresh(db_user)
+        return db_user
+
     def update_user_tokens(self, user_id: int, access_token_hash: str, refresh_token_hash: str, 
                           access_expires: datetime, refresh_expires: datetime) -> bool:
         """

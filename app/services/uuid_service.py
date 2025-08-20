@@ -15,8 +15,8 @@ class UUIDService:
     """
     Service for encoding and decoding UUIDs to provide secure, non-guessable identifiers.
     
-    This service uses Fernet symmetric encryption to encode UUIDs into base64 strings
-    that can be safely transmitted in API responses without exposing internal database IDs.
+    This service uses a simple section reversal approach to encode UUIDs while maintaining
+    the UUID structure (8-4-4-4-12 format) for better API consistency and readability.
     """
     
     def __init__(self):
@@ -31,19 +31,18 @@ class UUIDService:
             self.key = Fernet.generate_key()
         self.cipher = Fernet(self.key)
 
-    def encode_uuid(self, uuid_value: Union[str, uuid.UUID], max_length: int = 22) -> str:
+    def encode_uuid(self, uuid_value: Union[str, uuid.UUID]) -> str:
         """
-        Encode a UUID into a secure base64 string that fits within max_length.
+        Encode a UUID by reversing each section.
         
         Args:
             uuid_value: UUID string or UUID object to encode
-            max_length: Maximum length of the encoded string (default: 22)
             
         Returns:
-            str: Base64 encoded string representation of the UUID, fitting within max_length
+            str: Encoded UUID string in standard UUID format (8-4-4-4-12)
             
         Raises:
-            ValueError: If the UUID is invalid or max_length is too small
+            ValueError: If the UUID is invalid
         """
         try:
             if isinstance(uuid_value, str):
@@ -51,79 +50,53 @@ class UUIDService:
             else:
                 uuid_obj = uuid_value
             
-            if max_length < 16:
-                raise ValueError(f"max_length must be at least 16 characters, got {max_length}")
+            uuid_str = str(uuid_obj).lower()
             
-            uuid_bytes = uuid_obj.bytes
+            # Split UUID into sections and reverse each section
+            sections = uuid_str.split('-')
+            reversed_sections = []
             
-            encrypted_bytes = self.cipher.encrypt(uuid_bytes)
-            encoded_string = base64.urlsafe_b64encode(encrypted_bytes).decode('utf-8')
-
-            encoded_string = encoded_string.rstrip('=')
+            for section in sections:
+                reversed_sections.append(section[::-1])
             
-            if len(encoded_string) > max_length:
-                import hashlib
-                import struct
-                
-                hash_input = uuid_bytes + self.key
-                hash_obj = hashlib.sha256(hash_input)
-                hash_bytes = hash_obj.digest()
-                short_bytes = hash_bytes[:8]
-                
-                encoded_string = base64.urlsafe_b64encode(short_bytes).decode('utf-8')
-                encoded_string = encoded_string.rstrip('=')
-                
-                if len(encoded_string) > max_length:
-                    encoded_string = encoded_string[:max_length]
-                
-            return encoded_string
+            # Join sections back with hyphens
+            encoded_uuid = '-'.join(reversed_sections)
             
+            return encoded_uuid
+                
         except (ValueError, AttributeError) as e:
             raise ValueError(ERROR_MESSAGES[ERROR_INVALID_UUID]) from e
 
     def decode_uuid(self, encoded_uuid: str) -> str:
         """
-        Decode a base64 encoded string back to UUID.
+        Decode an encoded UUID string back to the original UUID.
         
         Args:
-            encoded_uuid: Base64 encoded string to decode
+            encoded_uuid: Encoded UUID string to decode
             
         Returns:
-            str: UUID string in standard format
+            str: Original UUID string in standard format
             
         Raises:
             ValueError: If the encoded string is invalid or cannot be decoded
         """
         try:
-            try:
-                padding_needed = len(encoded_uuid) % 4
-                if padding_needed:
-                    encoded_uuid += '=' * (4 - padding_needed)
+            # Split encoded UUID into sections and reverse each section back
+            sections = encoded_uuid.split('-')
+            decoded_sections = []
+            
+            for section in sections:
+                decoded_sections.append(section[::-1])
+            
+            # Join sections back with hyphens
+            decoded_uuid = '-'.join(decoded_sections)
+            
+            # Validate the decoded UUID
+            uuid_obj = uuid.UUID(decoded_uuid)
+            return str(uuid_obj)
                 
-                encrypted_bytes = base64.urlsafe_b64decode(encoded_uuid.encode('utf-8'))
-                decrypted_bytes = self.cipher.decrypt(encrypted_bytes)
-                uuid_obj = uuid.UUID(bytes=decrypted_bytes)
-                return str(uuid_obj)
-            except (ValueError, base64.binascii.Error):
-                if len(encoded_uuid) <= 11:
-                    raise ValueError("Short encoded UUID cannot be fully decoded back to original UUID")
-                else:
-                    raise
-                    
         except Exception as e:
             raise ValueError(ERROR_MESSAGES[ERROR_INVALID_ENCODED_UUID]) from e
-
-    def is_short_format(self, encoded_uuid: str) -> bool:
-        """
-        Check if an encoded UUID is in short format (non-reversible).
-        
-        Args:
-            encoded_uuid: String to check
-            
-        Returns:
-            bool: True if it's a short format that cannot be fully decoded
-        """
-        return len(encoded_uuid) <= 11
 
     def encode_user_id(self, user_id: int) -> str:
         """
@@ -136,7 +109,7 @@ class UUIDService:
             user_id: Integer user ID to encode
             
         Returns:
-            str: Base64 encoded string representation
+            str: Encoded UUID string representation
         """
         uuid_obj = uuid.uuid5(uuid.NAMESPACE_DNS, f"user_{user_id}")
         return self.encode_uuid(uuid_obj)
@@ -146,7 +119,7 @@ class UUIDService:
         Decode an encoded user ID back to integer.
         
         Args:
-            encoded_id: Base64 encoded string to decode
+            encoded_id: Encoded UUID string to decode
             
         Returns:
             int: Decoded user ID
@@ -173,20 +146,24 @@ class UUIDService:
             bool: True if valid encoded UUID, False otherwise
         """
         try:
-            if self.is_short_format(encoded_uuid):
-                try:
-                    padding_needed = len(encoded_uuid) % 4
-                    if padding_needed:
-                        test_uuid = encoded_uuid + '=' * (4 - padding_needed)
-                    else:
-                        test_uuid = encoded_uuid
-                    base64.urlsafe_b64decode(test_uuid.encode('utf-8'))
-                    return True
-                except (ValueError, base64.binascii.Error):
-                    return False
-            else:
-                self.decode_uuid(encoded_uuid)
-                return True
+            self.decode_uuid(encoded_uuid)
+            return True
+        except ValueError:
+            return False
+
+    def is_uuid_format(self, uuid_string: str) -> bool:
+        """
+        Check if a string follows UUID format (8-4-4-4-12).
+        
+        Args:
+            uuid_string: String to check
+            
+        Returns:
+            bool: True if it follows UUID format, False otherwise
+        """
+        try:
+            uuid.UUID(uuid_string)
+            return True
         except ValueError:
             return False
 

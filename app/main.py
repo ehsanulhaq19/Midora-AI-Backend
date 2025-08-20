@@ -2,9 +2,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.routes import router
 from app.core.database import init_database
+from app.core.startup import run_startup_tasks
 from app.middleware.logging_middleware import LoggingMiddleware
 
 init_database()
+run_startup_tasks()
 
 app = FastAPI(
     title="Midora.ai API",
