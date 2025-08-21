@@ -84,7 +84,6 @@ async def generate_content(
     message_service = MessageService(db)
     bot_service = BotUserService(db)
     
-    # Get bot user
     bot_user = bot_service.get_bot_user()
     if not bot_user:
         raise HTTPException(
@@ -96,7 +95,6 @@ async def generate_content(
             )
         )
     
-    # Get bot user's internal ID from the database
     from app.repositories.user_repository import UserRepository
     user_repo = UserRepository(db)
     bot_user_obj = user_repo.get_user_by_email("bot@midora.ai")
@@ -113,13 +111,12 @@ async def generate_content(
     conversation_uuid = request.conversation_uuid
     conversation_original_uuid = None
     
-    # If no conversation UUID provided, create a new conversation
     if not conversation_uuid:
         conversation_name = f"AI Chat - {request.query[:50]}..." if len(request.query) > 50 else f"AI Chat - {request.query}"
         
         conversation_result = conversation_service.create_conversation(
             name=conversation_name,
-            created_by=current_user.id,
+            created_by=current_user["id"],
             user_ids=[bot_user_obj.id]
         )
         
@@ -134,8 +131,8 @@ async def generate_content(
             )
         
         conversation_original_uuid = conversation_result["data"]["uuid"]
+        conversation_uuid = conversation_result["data"]["encoded_uuid"]
     else:
-        # Decode conversation UUID and get conversation
         try:
             conversation_original_uuid = uuid_service.decode_uuid(conversation_uuid)
             from app.repositories.conversation_repository import ConversationRepository
@@ -160,7 +157,6 @@ async def generate_content(
                 )
             )
     
-    # Save user query as message
     user_message_result = message_service.create_message(
         content=request.query,
         sender_id=current_user["id"],
@@ -177,7 +173,6 @@ async def generate_content(
             )
         )
     
-    # Generate AI content
     result = await ai_routing_service.generate_content(
         user_query=request.query,
         max_output_tokens=4000
@@ -189,18 +184,12 @@ async def generate_content(
             detail=result
         )
     
-    # Save AI response as message
     ai_message_result = message_service.create_message(
         content=result.get("content", ""),
         sender_id=bot_user_obj.id,
         conversation_uuid=conversation_original_uuid
     )
     
-    if not ai_message_result.get("success"):
-        # Log the error but don't fail the request since content was generated
-        print(f"Failed to save AI message: {ai_message_result.get('error')}")
-    
-    # Add conversation UUID to response
     result["conversation_uuid"] = conversation_uuid
     
     return ContentGenerationResponse(**result) 

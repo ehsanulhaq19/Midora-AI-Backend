@@ -1,6 +1,7 @@
 from pydantic import BaseModel, EmailStr
 from typing import Optional
 from datetime import datetime
+from app.schemas.base import BaseResponseSchema
 
 class UserBase(BaseModel):
     """
@@ -23,17 +24,14 @@ class UserLogin(BaseModel):
     email: EmailStr
     password: str
 
-class UserResponse(UserBase):
+class UserResponse(UserBase, BaseResponseSchema):
     """
-    User response model with UUID instead of ID for security.
+    User response model with automatic UUID encoding.
     """
-    uuid: str
+    uuid: str  # This will automatically contain the encoded UUID
     username: str
     is_active: bool
     is_verified: bool
-
-    class Config:
-        from_attributes = True
 
 class Token(BaseModel):
     """

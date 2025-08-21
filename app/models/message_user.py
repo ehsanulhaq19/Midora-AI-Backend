@@ -31,14 +31,15 @@ class MessageUser(BaseModel):
         """
         Convert MessageUser instance to dictionary representation.
         
-        Returns encoded UUID instead of message_user_id for security.
+        Returns both original and encoded UUID for internal use.
         
         Returns:
-            dict: Dictionary containing message user fields with encoded UUID
+            dict: Dictionary containing message user fields with both original and encoded UUID
         """
         base_dict = super().to_dict()
         message_user_dict = {
             "uuid": base_dict["uuid"],
+            "encoded_uuid": base_dict["encoded_uuid"],
             "message_id": self.message_id,
             "user_id": self.user_id,
             "created_at": base_dict["created_at"],

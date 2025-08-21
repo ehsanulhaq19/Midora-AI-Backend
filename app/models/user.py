@@ -43,10 +43,10 @@ class User(BaseModel):
         """
         Convert User instance to dictionary representation.
         
-        Returns encoded UUID instead of user_id for security.
+        Returns both original and encoded UUID for internal use.
         
         Returns:
-            dict: Dictionary containing user fields with encoded UUID
+            dict: Dictionary containing user fields with both original and encoded UUID
         """
         base_dict = super().to_dict()
         
@@ -55,6 +55,7 @@ class User(BaseModel):
         
         user_dict = {
             "uuid": base_dict["uuid"],
+            "encoded_uuid": base_dict["encoded_uuid"],
             "email": self.email,
             "username": self.username,
             "first_name": self.first_name,

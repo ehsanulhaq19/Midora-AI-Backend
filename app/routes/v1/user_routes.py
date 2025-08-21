@@ -50,6 +50,8 @@ async def update_user_profile(credentials: HTTPAuthorizationCredentials = Depend
     """
     Update user profile information.
     
+    This endpoint is not yet implemented.
+    
     Args:
         credentials: HTTP Bearer token credentials
         db: Database session
@@ -58,13 +60,13 @@ async def update_user_profile(credentials: HTTPAuthorizationCredentials = Depend
         UserResponse: Updated user profile information
     """
     raise HTTPException(
-        status_code=400,
+        status_code=501,
         detail={
             "success": False,
             "error": {
                 "type": ERROR_FEATURE_NOT_AVAILABLE,
-                "message": "Profile update feature is not available",
-                "status_code": 400,
+                "message": "Profile update feature is not yet implemented",
+                "status_code": 501,
                 "error_id": "PROFILE_UPDATE_001"
             }
         }

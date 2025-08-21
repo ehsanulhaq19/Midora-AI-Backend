@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
+from app.schemas.base import BaseResponseSchema, PaginatedResponse
 
 class MessageBase(BaseModel):
     """
@@ -20,26 +21,16 @@ class MessageUpdate(BaseModel):
     """
     content: Optional[str] = Field(None, min_length=1, max_length=10000, description="Message content")
 
-class MessageResponse(MessageBase):
+class MessageResponse(MessageBase, BaseResponseSchema):
     """
-    Message response model with UUID instead of ID for security.
+    Message response model with automatic UUID encoding.
     """
-    uuid: str
+    uuid: str  # This will automatically contain the encoded UUID
     created_at: Optional[datetime]
     updated_at: Optional[datetime]
 
-    class Config:
-        from_attributes = True
-
-class MessageListResponse(BaseModel):
+class MessageListResponse(PaginatedResponse):
     """
     Message list response model with pagination.
     """
-    messages: List[MessageResponse]
-    total: int
-    page: int
-    per_page: int
-    total_pages: int
-
-    class Config:
-        from_attributes = True 
+    messages: List[MessageResponse] 

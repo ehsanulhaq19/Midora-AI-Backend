@@ -2,7 +2,7 @@
 
 ## Overview
 
-The `BaseModel` class provides a foundation for all database models in the Midora AI backend application. It implements common fields and functionality that are shared across all entities.
+The `BaseModel` class provides a foundation for all database models in the Midora AI backend application. It implements common fields and functionality that are shared across all entities, including a dual UUID system for enhanced security and internal flexibility.
 
 ## Class Definition
 
@@ -30,7 +30,7 @@ class BaseModel(Base):
 - **Indexed**: Yes
 - **Nullable**: No
 - **Default**: Auto-generated UUID4 string
-- **Description**: Public-facing unique identifier for API responses
+- **Description**: Original UUID stored in the database
 
 ### created_at
 - **Type**: `DateTime(timezone=True)`
@@ -57,15 +57,49 @@ def __repr__(self):
 def to_dict(self):
     return {
         "id": self.id,
-        "uuid": uuid_service.encode_uuid(self.uuid) if self.uuid else None,
+        "uuid": self.uuid,  # Original UUID
+        "encoded_uuid": uuid_service.encode_uuid(self.uuid) if self.uuid else None,  # Encoded UUID
         "created_at": self.created_at.isoformat() if self.created_at else None,
         "updated_at": self.updated_at.isoformat() if self.updated_at else None
     }
 ```
 
-**Returns**: Dictionary representation of the model with **encoded UUID** and ISO-formatted timestamps
+**Returns**: Dictionary representation of the model with both original and encoded UUIDs, plus ISO-formatted timestamps
 
-**Note**: The UUID is automatically encoded using the UUID service for security
+**Note**: This method returns both UUIDs for internal use. For API responses, use the `format_model_response()` utility function to expose only the encoded UUID.
+
+## UUID Handling Pattern
+
+### Internal vs External UUIDs
+
+The system implements a dual UUID approach:
+
+1. **Original UUID (`uuid`)**: The actual UUID stored in the database
+2. **Encoded UUID (`encoded_uuid`)**: A securely encoded version for API responses
+
+### Internal Usage
+
+For internal operations, both UUIDs are available:
+
+```python
+# Model instance contains both UUIDs
+model_dict = my_model.to_dict()
+print(model_dict["uuid"])        # Original UUID: "550e8400-e29b-41d4-a716-446655440000"
+print(model_dict["encoded_uuid"]) # Encoded UUID: "00004455-5666-41d4-a716-e29b550e8400"
+```
+
+### API Response Formatting
+
+For API responses, use the `format_model_response()` utility:
+
+```python
+from app.utils.error_handler import format_model_response
+
+# Format for API response
+api_response = format_model_response(model.to_dict())
+# Result: {"uuid": "00004455-5666-41d4-a716-e29b550e8400", ...}
+# Note: encoded_uuid field is removed, original UUID is hidden
+```
 
 ## Usage Examples
 
@@ -108,19 +142,75 @@ print(my_instance.updated_at) # None (not yet updated)
 ### Converting to Dictionary
 
 ```python
-# Convert model to dictionary
+# Convert model to dictionary (internal use)
 model_dict = my_instance.to_dict()
 
 # Result:
 # {
 #     "id": 1,
-#     "uuid": "gAAAAABk...",  # Encoded UUID (not raw UUID)
+#     "uuid": "550e8400-e29b-41d4-a716-446655440000",  # Original UUID
+#     "encoded_uuid": "00004455-5666-41d4-a716-e29b550e8400",  # Encoded UUID
+#     "created_at": "2024-01-01T12:00:00+00:00",
+#     "updated_at": None
+# }
+
+# Format for API response
+from app.utils.error_handler import format_model_response
+api_dict = format_model_response(model_dict)
+
+# Result:
+# {
+#     "id": 1,
+#     "uuid": "00004455-5666-41d4-a716-e29b550e8400",  # Only encoded UUID
 #     "created_at": "2024-01-01T12:00:00+00:00",
 #     "updated_at": None
 # }
 ```
 
-**Note**: The UUID is automatically encoded using the UUID service for security. The raw UUID is never exposed in API responses.
+## Service Layer Implementation
+
+### Service Response Formatting
+
+All services should use the formatting utilities for API responses:
+
+```python
+from app.utils.error_handler import format_model_response, format_model_list_response
+
+class MyService:
+    def get_item(self, item_id: int):
+        item = self.repository.get_item_by_id(item_id)
+        return {
+            "success": True,
+            "data": format_model_response(item.to_dict())
+        }
+    
+    def get_items(self, page: int = 1):
+        items = self.repository.get_items(page)
+        return {
+            "success": True,
+            "data": {
+                "items": format_model_list_response([item.to_dict() for item in items]),
+                "page": page
+            }
+        }
+```
+
+### Repository Pattern
+
+Repositories work with original UUIDs for database operations:
+
+```python
+class MyRepository:
+    def get_by_uuid(self, uuid: str):
+        # Use original UUID for database queries
+        return self.db.query(MyModel).filter(MyModel.uuid == uuid).first()
+    
+    def get_by_encoded_uuid(self, encoded_uuid: str):
+        # Decode UUID for database queries
+        from app.services.uuid_service import uuid_service
+        original_uuid = uuid_service.decode_uuid(encoded_uuid)
+        return self.get_by_uuid(original_uuid)
+```
 
 ## Database Schema
 
@@ -164,29 +254,46 @@ class User(Base):
     # Missing common fields
 ```
 
-### 2. UUID Usage
+### 2. UUID Usage in Services
 
-Use UUIDs for external API responses:
+Use appropriate UUID handling in services:
 
 ```python
-# ✅ Correct - Return UUID in API responses
+# ✅ Correct - Use formatting for API responses
 def get_user_response(user):
-    return {
-        "uuid": user.uuid,
-        "email": user.email,
-        "name": user.name
-    }
+    return format_model_response(user.to_dict())
 
-# ❌ Incorrect - Exposing internal ID
-def get_user_response(user):
-    return {
-        "id": user.id,  # Security risk
-        "email": user.email,
-        "name": user.name
-    }
+# ✅ Correct - Use original UUID for internal operations
+def get_user_by_uuid(uuid):
+    return db.query(User).filter(User.uuid == uuid).first()
+
+# ✅ Correct - Decode UUID from API requests
+def get_user_by_encoded_uuid(encoded_uuid):
+    original_uuid = uuid_service.decode_uuid(encoded_uuid)
+    return get_user_by_uuid(original_uuid)
 ```
 
-### 3. Timestamp Handling
+### 3. API Route Implementation
+
+Handle UUID encoding/decoding in routes:
+
+```python
+@router.get("/{item_uuid}")
+async def get_item(item_uuid: str):
+    # Decode UUID from request
+    try:
+        decoded_uuid = uuid_service.decode_uuid(item_uuid)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid UUID")
+    
+    # Use decoded UUID for service call
+    result = service.get_item_by_uuid(decoded_uuid)
+    
+    # Service returns formatted response with encoded UUID
+    return result["data"]
+```
+
+### 4. Timestamp Handling
 
 Use ISO format for API responses:
 
@@ -194,22 +301,22 @@ Use ISO format for API responses:
 # ✅ Correct
 def to_api_dict(self):
     return {
-        "uuid": self.uuid,
+        "uuid": self.encoded_uuid,  # Use encoded UUID for API
         "created_at": self.created_at.isoformat() if self.created_at else None,
         "updated_at": self.updated_at.isoformat() if self.updated_at else None
     }
 ```
 
-### 4. Database Queries
+### 5. Database Queries
 
 Use appropriate fields for different query types:
 
 ```python
-# Internal operations - use ID
-user = db.query(User).filter(User.id == user_id).first()
-
-# External operations - use UUID
+# Internal operations - use original UUID
 user = db.query(User).filter(User.uuid == user_uuid).first()
+
+# External operations - decode encoded UUID
+user = db.query(User).filter(User.uuid == uuid_service.decode_uuid(encoded_uuid)).first()
 
 # Timestamp queries
 recent_users = db.query(User).filter(
@@ -217,7 +324,7 @@ recent_users = db.query(User).filter(
 ).all()
 ```
 
-### 5. Model Relationships
+### 6. Model Relationships
 
 Use ID-based relationships for better performance:
 
@@ -293,7 +400,16 @@ user_uuid = Column(String(36), ForeignKey("users.uuid"))
        db.rollback()
    ```
 
-2. **Timestamp Issues**:
+2. **UUID Decoding Errors**:
+   ```python
+   try:
+       decoded_uuid = uuid_service.decode_uuid(encoded_uuid)
+   except ValueError:
+       # Handle invalid encoded UUID
+       raise HTTPException(status_code=400, detail="Invalid UUID")
+   ```
+
+3. **Timestamp Issues**:
    ```python
    # Handle timezone-aware timestamps
    if instance.created_at:
@@ -346,6 +462,23 @@ def test_base_model_update():
     db.commit()
     
     assert model.updated_at != original_updated_at
+
+def test_uuid_encoding():
+    model = MyModel()
+    model_dict = model.to_dict()
+    
+    assert "uuid" in model_dict
+    assert "encoded_uuid" in model_dict
+    assert model_dict["uuid"] != model_dict["encoded_uuid"]
+
+def test_response_formatting():
+    model = MyModel()
+    model_dict = model.to_dict()
+    api_response = format_model_response(model_dict)
+    
+    assert "uuid" in api_response
+    assert "encoded_uuid" not in api_response
+    assert api_response["uuid"] == model_dict["encoded_uuid"]
 ```
 
 ### Integration Tests
@@ -360,28 +493,47 @@ def test_uuid_uniqueness():
     
     assert model1.uuid != model2.uuid
     assert model1.id != model2.id
+
+def test_api_uuid_flow():
+    # Create model
+    model = MyModel()
+    db.add(model)
+    db.commit()
+    
+    # Get encoded UUID for API
+    encoded_uuid = uuid_service.encode_uuid(model.uuid)
+    
+    # Simulate API request with encoded UUID
+    decoded_uuid = uuid_service.decode_uuid(encoded_uuid)
+    retrieved_model = db.query(MyModel).filter(MyModel.uuid == decoded_uuid).first()
+    
+    assert retrieved_model.id == model.id
+    assert retrieved_model.uuid == model.uuid
 ```
 
 ## Security Considerations
 
 ### UUID Security
 
-- UUIDs are not cryptographically secure by default
-- Use UUID service for additional encryption if needed
+- Original UUIDs are never exposed in API responses
+- Encoded UUIDs provide additional security layer
+- Use UUID service for encoding/decoding operations
 - Implement proper access controls for UUID-based operations
 
 ### Information Disclosure
 
 - Never expose internal IDs in API responses
-- Use UUIDs for all external identifiers
+- Use encoded UUIDs for all external identifiers
 - Implement proper validation for UUID inputs
+- Original UUIDs are only available internally
 
 ## Conclusion
 
-The `BaseModel` provides a robust foundation for all database models in the application. It ensures consistency, security, and maintainability across the codebase while providing the necessary functionality for modern web applications.
+The `BaseModel` provides a robust foundation for all database models in the application with enhanced security through dual UUID handling. It ensures consistency, security, and maintainability across the codebase while providing the necessary functionality for modern web applications.
 
 Key benefits:
 - **Consistency**: Standardized fields across all models
-- **Security**: UUID-based external identification
+- **Security**: Dual UUID system with encoded external identifiers
+- **Flexibility**: Internal access to both original and encoded UUIDs
 - **Maintainability**: Centralized common functionality
 - **Performance**: Optimized database structure and indexing 

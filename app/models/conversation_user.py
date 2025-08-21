@@ -31,14 +31,15 @@ class ConversationUser(BaseModel):
         """
         Convert ConversationUser instance to dictionary representation.
         
-        Returns encoded UUID instead of conversation_user_id for security.
+        Returns both original and encoded UUID for internal use.
         
         Returns:
-            dict: Dictionary containing conversation user fields with encoded UUID
+            dict: Dictionary containing conversation user fields with both original and encoded UUID
         """
         base_dict = super().to_dict()
         conversation_user_dict = {
             "uuid": base_dict["uuid"],
+            "encoded_uuid": base_dict["encoded_uuid"],
             "conversation_id": self.conversation_id,
             "user_id": self.user_id,
             "created_at": base_dict["created_at"],
