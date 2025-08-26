@@ -177,7 +177,7 @@ async def generate_content(
         user_query=request.query,
         max_output_tokens=4000
     )
-    print("----result-----", result)
+    
     if result.get("error"):
         raise HTTPException(
             status_code=400,
