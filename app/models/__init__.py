@@ -1,4 +1,20 @@
 from app.models.user import User
 from app.models.verify_token import VerifyToken, VERIFY_TOKEN_TYPES
+from app.models.conversation import Conversation
+from app.models.conversation_user import ConversationUser
+from app.models.message import Message
+from app.models.message_user import MessageUser
+from app.models.plan import Plan
+from app.models.plan_allowance import PlanAllowance
+from app.models.custom_plan_pricing import CustomPlanPricing
+from app.models.custom_plan_rule import CustomPlanRule
+from app.models.user_subscription import UserSubscription
+from app.models.user_usage import UserUsage
+from app.models.role import Role
+from app.models.user_role import UserRole
 
-__all__ = ["User", "VerifyToken", "VERIFY_TOKEN_TYPES"] 
+__all__ = [
+    "User", "VerifyToken", "VERIFY_TOKEN_TYPES", "Conversation", "ConversationUser", 
+    "Message", "MessageUser", "Plan", "PlanAllowance", "CustomPlanPricing", 
+    "CustomPlanRule", "UserSubscription", "UserUsage", "Role", "UserRole"
+] 

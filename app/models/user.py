@@ -1,6 +1,10 @@
-from sqlalchemy import Column, String, Boolean
+from sqlalchemy import Column, String, Boolean, SmallInteger
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
+
+# User type constants
+USER_TYPE_USER = 1
+USER_TYPE_BOT = 2
 
 class User(BaseModel):
     """
@@ -22,8 +26,10 @@ class User(BaseModel):
     refresh_token_hash = Column(String, nullable=True)
     access_token_expires_at = Column(String, nullable=True)
     refresh_token_expires_at = Column(String, nullable=True)
+    user_type = Column(SmallInteger, default=USER_TYPE_USER, nullable=True)
 
     verify_tokens = relationship("VerifyToken", back_populates="user")
+    user_roles = relationship("UserRole", back_populates="user")
 
     def __repr__(self):
         """
@@ -38,20 +44,26 @@ class User(BaseModel):
         """
         Convert User instance to dictionary representation.
         
-        Returns encoded UUID instead of user_id for security.
+        Returns both original and encoded UUID for internal use.
         
         Returns:
-            dict: Dictionary containing user fields with encoded UUID
+            dict: Dictionary containing user fields with both original and encoded UUID
         """
         base_dict = super().to_dict()
+        
+        # Convert user_type to string representation
+        user_type_str = "user" if self.user_type == USER_TYPE_USER else "bot" if self.user_type == USER_TYPE_BOT else "user"
+        
         user_dict = {
-            "uuid": base_dict["encoded_uuid"],
+            "uuid": base_dict["uuid"],
+            "encoded_uuid": base_dict["encoded_uuid"],
             "email": self.email,
             "username": self.username,
             "first_name": self.first_name,
             "last_name": self.last_name,
             "is_active": self.is_active,
             "is_verified": self.is_verified,
+            "user_type": user_type_str,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

@@ -5,8 +5,9 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.verify_token import VERIFY_TOKEN_TYPES
-from app.models.user import User
+from app.models.user import User, USER_TYPE_USER
 from app.repositories.user_repository import UserRepository
+from app.repositories.role_repository import RoleRepository
 from app.services.otp_service import OTPService
 from app.services.uuid_service import uuid_service
 from app.schemas.user import UserCreate, UserLogin, Token, RefreshToken
@@ -27,7 +28,9 @@ from app.constants.error_types import (
     ERROR_INVALID_INPUT,
     ERROR_PASSWORD_TOO_WEAK,
     ERROR_EMAIL_NOT_FOUND,
-    ERROR_PASSWORD_RESET_FAILED
+    ERROR_PASSWORD_RESET_FAILED,
+    ERROR_INSUFFICIENT_PERMISSIONS,
+    ERROR_ADMIN_ACCESS_REQUIRED
 )
 import hashlib
 from app.schemas.otp import OTPVerificationRequest
@@ -51,6 +54,7 @@ class AuthService:
         """
         self.db = db
         self.user_repository = UserRepository(db)
+        self.role_repository = RoleRepository(db)
         self.otp_service = OTPService(db)
 
     def create_access_token(self, data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -224,6 +228,12 @@ class AuthService:
                 error_id="LOGIN_003"
             )
 
+        if user.user_type != USER_TYPE_USER:
+            return handle_authentication_error(
+                error_type=ERROR_INSUFFICIENT_PERMISSIONS,
+                error_id="LOGIN_004"
+            )
+
         access_token = self.create_access_token(data={"sub": user.email})
         refresh_token = self.create_refresh_token(data={"sub": user.email})
 
@@ -359,7 +369,103 @@ class AuthService:
             "last_name": user.last_name,
             "is_active": user.is_active,
             "is_verified": user.is_verified,
-        } 
+        }
+
+    def get_current_user_with_roles(self, access_token: str) -> Optional[dict]:
+        """
+        Get current user from access token with role information.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information with roles if valid, None otherwise
+        """
+        user_info = self.get_current_user(access_token)
+        if not user_info:
+            return None
+        
+        # Get user roles
+        roles = self.role_repository.get_user_role_names(user_info["id"])
+        user_info["roles"] = roles
+        
+        return user_info
+
+    def authenticate_and_authorize(self, access_token: str, required_roles: list = None) -> Optional[dict]:
+        """
+        Authenticate user and check authorization for specific roles.
+        
+        Args:
+            access_token: User's access token
+            required_roles: List of required roles (optional)
+            
+        Returns:
+            Optional[dict]: User information with roles if authorized, None otherwise
+        """
+        user_info = self.get_current_user_with_roles(access_token)
+        if not user_info:
+            return None
+        
+        # If no specific roles required, return user info
+        if not required_roles:
+            return user_info
+        
+        # Check if user has any of the required roles
+        user_roles = user_info.get("roles", [])
+        has_required_role = any(role in user_roles for role in required_roles)
+        
+        if not has_required_role:
+            return None
+        
+        return user_info
+
+    def require_admin_access(self, access_token: str) -> Optional[dict]:
+        """
+        Authenticate user and require admin role access.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information if admin, None otherwise
+        """
+        return self.authenticate_and_authorize(access_token, required_roles=["admin"])
+
+    def require_user_access(self, access_token: str) -> Optional[dict]:
+        """
+        Authenticate user and require user role access.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information if user, None otherwise
+        """
+        return self.authenticate_and_authorize(access_token, required_roles=["user"])
+
+    def require_admin_or_user_access(self, access_token: str) -> Optional[dict]:
+        """
+        Authenticate user and require either admin or user role access.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information if admin or user, None otherwise
+        """
+        return self.authenticate_and_authorize(access_token, required_roles=["admin", "user"])
+
+    def require_authenticated_user(self, access_token: str) -> Optional[dict]:
+        """
+        Authenticate user without role restrictions.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information if authenticated, None otherwise
+        """
+        return self.get_current_user_with_roles(access_token)
 
     def validate_password(self, password: str) -> Union[bool, Dict[str, Any]]:
         """

@@ -36,11 +36,12 @@ class BaseModel(Base):
         Convert model instance to dictionary representation.
         
         Returns:
-            dict: Dictionary containing model fields with encoded UUID
+            dict: Dictionary containing model fields with both original and encoded UUID
         """
         from app.services.uuid_service import uuid_service
         return {
             "id": self.id,
+            "uuid": self.uuid,
             "encoded_uuid": uuid_service.encode_uuid(self.uuid) if self.uuid else None,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None

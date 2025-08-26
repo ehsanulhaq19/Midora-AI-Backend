@@ -37,12 +37,15 @@ class VerifyToken(BaseModel):
         """
         Convert VerifyToken instance to dictionary representation.
         
+        Returns both original and encoded UUID for internal use.
+        
         Returns:
-            dict: Dictionary containing token fields with encoded UUID
+            dict: Dictionary containing token fields with both original and encoded UUID
         """
         base_dict = super().to_dict()
         token_dict = {
             "uuid": base_dict["uuid"],
+            "encoded_uuid": base_dict["encoded_uuid"],
             "user_id": self.user_id,
             "otp_code": self.otp_code,
             "expiry_datetime": self.expiry_datetime,
