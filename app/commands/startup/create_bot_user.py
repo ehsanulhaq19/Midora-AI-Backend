@@ -1,6 +1,6 @@
 """
-Application Startup Module
-Handles startup tasks and initialization
+Bot User Creation Command
+Handles bot user creation during application startup
 """
 
 import logging
@@ -10,10 +10,10 @@ from app.services.bot_user_service import BotUserService
 
 logger = logging.getLogger(__name__)
 
-def create_bot_user_on_startup():
+def create_bot_user_command():
     """
     Create bot user on application startup if it doesn't exist.
-    This function should be called during application initialization.
+    This command should be called during application initialization.
     """
     try:
         db = SessionLocal()
@@ -29,16 +29,4 @@ def create_bot_user_on_startup():
     except Exception as e:
         logger.error(f"Error during bot user initialization: {e}")
     finally:
-        db.close()
-
-def run_startup_tasks():
-    """
-    Run all startup tasks for the application.
-    This function should be called during application initialization.
-    """
-    logger.info("Starting application startup tasks...")
-    
-    # Create bot user
-    create_bot_user_on_startup()
-    
-    logger.info("Application startup tasks completed successfully.") 
+        db.close() 

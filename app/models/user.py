@@ -29,6 +29,7 @@ class User(BaseModel):
     user_type = Column(SmallInteger, default=USER_TYPE_USER, nullable=True)
 
     verify_tokens = relationship("VerifyToken", back_populates="user")
+    user_roles = relationship("UserRole", back_populates="user")
 
     def __repr__(self):
         """

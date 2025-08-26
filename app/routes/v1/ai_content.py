@@ -43,7 +43,7 @@ class ContentGenerationResponse(BaseModel):
     error: Optional[str]
     model_used: str
     query_category: Optional[str]
-    category_confidence: Optional[float]
+    # category_confidence: Optional[float]
     selected_provider: Optional[str]
     selected_model: Optional[str]
     conversation_uuid: Optional[str] = None
@@ -177,7 +177,7 @@ async def generate_content(
         user_query=request.query,
         max_output_tokens=4000
     )
-    
+    print("----result-----", result)
     if result.get("error"):
         raise HTTPException(
             status_code=400,

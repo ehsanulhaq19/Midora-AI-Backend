@@ -45,7 +45,7 @@ async def get_messages(
         MessageListResponse: List of messages with pagination info
     """
     auth_service = AuthService(db)
-    user_info = auth_service.get_current_user(credentials.credentials)
+    user_info = auth_service.get_current_user_with_roles(credentials.credentials)
     
     if not user_info:
         raise HTTPException(
@@ -108,7 +108,7 @@ async def create_message(
         MessageResponse: Created message details
     """
     auth_service = AuthService(db)
-    user_info = auth_service.get_current_user(credentials.credentials)
+    user_info = auth_service.get_current_user_with_roles(credentials.credentials)
     
     if not user_info:
         raise HTTPException(
@@ -172,7 +172,7 @@ async def update_message(
         MessageResponse: Updated message details
     """
     auth_service = AuthService(db)
-    user_info = auth_service.get_current_user(credentials.credentials)
+    user_info = auth_service.get_current_user_with_roles(credentials.credentials)
     
     if not user_info:
         raise HTTPException(
@@ -246,7 +246,7 @@ async def delete_message(
         Dict: Success message
     """
     auth_service = AuthService(db)
-    user_info = auth_service.get_current_user(credentials.credentials)
+    user_info = auth_service.get_current_user_with_roles(credentials.credentials)
     
     if not user_info:
         raise HTTPException(

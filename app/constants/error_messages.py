@@ -15,6 +15,7 @@ ERROR_MESSAGES = {
     ERROR_INVALID_CREDENTIALS: "Incorrect email or password.",
     ERROR_ACCOUNT_DISABLED: "Your account has been disabled. Please contact support.",
     ERROR_ACCOUNT_LOCKED: "Your account has been locked due to multiple failed login attempts.",
+    ERROR_INSUFFICIENT_PERMISSIONS: "You do not have sufficient permissions to perform this action.",
     
     ERROR_NOT_VERIFIED_USER: "Please verify your email before accessing this feature.",
     ERROR_EMAIL_ALREADY_REGISTERED: "An account with this email address already exists.",
@@ -90,6 +91,15 @@ ERROR_MESSAGES = {
     
     ERROR_SUBSCRIPTION_EXPIRED: "Your subscription has expired. Please renew to continue.",
     ERROR_SUBSCRIPTION_NOT_FOUND: "Subscription not found.",
+    ERROR_PLAN_NOT_FOUND: "Plan not found.",
+    ERROR_PLAN_ALREADY_EXISTS: "A plan with this name already exists.",
+    ERROR_PLAN_ALLOWANCE_NOT_FOUND: "Plan allowance not found.",
+    ERROR_CUSTOM_PLAN_PRICING_NOT_FOUND: "Custom plan pricing not found.",
+    ERROR_CUSTOM_PLAN_RULE_NOT_FOUND: "Custom plan rule not found.",
+    ERROR_USER_SUBSCRIPTION_NOT_FOUND: "User subscription not found.",
+    ERROR_USER_USAGE_NOT_FOUND: "User usage record not found.",
+    ERROR_INSUFFICIENT_ALLOWANCE: "Insufficient allowance for this operation. Please upgrade your plan.",
+    ERROR_CUSTOM_PLAN_ABUSE_DETECTED: "Custom plan usage suggests upgrading to a higher tier plan.",
     ERROR_PAYMENT_FAILED: "Payment failed. Please try again or contact support.",
     ERROR_PAYMENT_METHOD_INVALID: "Invalid payment method.",
     ERROR_BILLING_CYCLE_ERROR: "Billing cycle error. Please contact support.",
