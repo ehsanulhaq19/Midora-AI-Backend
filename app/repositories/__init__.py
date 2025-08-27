@@ -9,6 +9,7 @@ from .custom_plan_rule_repository import CustomPlanRuleRepository
 from .user_subscription_repository import UserSubscriptionRepository
 from .user_usage_repository import UserUsageRepository
 from .role_repository import RoleRepository
+from .marketing_email_repository import MarketingEmailRepository
 
 __all__ = [
     "UserRepository",
@@ -21,5 +22,6 @@ __all__ = [
     "CustomPlanRuleRepository",
     "UserSubscriptionRepository",
     "UserUsageRepository",
-    "RoleRepository"
+    "RoleRepository",
+    "MarketingEmailRepository"
 ] 

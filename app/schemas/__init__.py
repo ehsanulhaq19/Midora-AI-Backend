@@ -5,6 +5,7 @@ from app.schemas.custom_plan_rule import CustomPlanRuleCreate, CustomPlanRuleUpd
 from app.schemas.user_subscription import UserSubscriptionCreate, UserSubscriptionUpdate, UserSubscriptionResponse
 from app.schemas.user_usage import UserUsageCreate, UserUsageUpdate, UserUsageResponse
 from app.schemas.role import RoleCreate, RoleUpdate, RoleResponse, RoleListResponse, UserRoleAssign, UserRoleResponse
+from app.schemas.marketing_email import MarketingEmailCreate, MarketingEmailResponse, MarketingEmailSuccessResponse
 
 __all__ = [
     "PlanCreate", "PlanUpdate", "PlanResponse", "PlanListResponse",
@@ -13,5 +14,6 @@ __all__ = [
     "CustomPlanRuleCreate", "CustomPlanRuleUpdate", "CustomPlanRuleResponse",
     "UserSubscriptionCreate", "UserSubscriptionUpdate", "UserSubscriptionResponse",
     "UserUsageCreate", "UserUsageUpdate", "UserUsageResponse",
-    "RoleCreate", "RoleUpdate", "RoleResponse", "RoleListResponse", "UserRoleAssign", "UserRoleResponse"
+    "RoleCreate", "RoleUpdate", "RoleResponse", "RoleListResponse", "UserRoleAssign", "UserRoleResponse",
+    "MarketingEmailCreate", "MarketingEmailResponse", "MarketingEmailSuccessResponse"
 ] 

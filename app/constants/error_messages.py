@@ -65,6 +65,9 @@ ERROR_MESSAGES = {
     ERROR_INVALID_EMAIL_ADDRESS: "Invalid email address provided.",
     ERROR_EMAIL_TEMPLATE_NOT_FOUND: "Email template not found.",
     
+    ERROR_MARKETING_EMAIL_ALREADY_EXISTS: "This email address is already registered for marketing updates.",
+    ERROR_MARKETING_EMAIL_CREATION_FAILED: "Failed to save marketing email. Please try again.",
+    
     ERROR_DATABASE_CONNECTION_FAILED: "Database connection failed. Please try again later.",
     ERROR_DATABASE_QUERY_FAILED: "Database query failed. Please try again.",
     ERROR_REDIS_CONNECTION_FAILED: "Cache service connection failed. Please try again later.",

@@ -13,6 +13,7 @@ from app.routes.v1.user_subscription_routes import router as user_subscription_r
 from app.routes.v1.user_usage_routes import router as user_usage_router
 from app.routes.v1.subscription_business_routes import router as subscription_business_router
 from app.routes.v1.role_routes import router as role_router
+from app.routes.v1.marketing_email_routes import router as marketing_email_router
 
 router = APIRouter()
 
@@ -32,3 +33,6 @@ router.include_router(custom_plan_rule_router, prefix="/subscription", tags=["Cu
 router.include_router(user_subscription_router, prefix="/subscription", tags=["User Subscription Management"])
 router.include_router(user_usage_router, prefix="/subscription", tags=["User Usage Management"])
 router.include_router(subscription_business_router, prefix="/subscription", tags=["Subscription Business Logic"])
+
+# Marketing Email Routes
+router.include_router(marketing_email_router, prefix="/marketing-emails", tags=["Marketing Email Management"])

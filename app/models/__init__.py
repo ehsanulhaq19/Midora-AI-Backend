@@ -12,9 +12,10 @@ from app.models.user_subscription import UserSubscription
 from app.models.user_usage import UserUsage
 from app.models.role import Role
 from app.models.user_role import UserRole
+from app.models.marketing_email import MarketingEmail
 
 __all__ = [
     "User", "VerifyToken", "VERIFY_TOKEN_TYPES", "Conversation", "ConversationUser", 
     "Message", "MessageUser", "Plan", "PlanAllowance", "CustomPlanPricing", 
-    "CustomPlanRule", "UserSubscription", "UserUsage", "Role", "UserRole"
+    "CustomPlanRule", "UserSubscription", "UserUsage", "Role", "UserRole", "MarketingEmail"
 ] 

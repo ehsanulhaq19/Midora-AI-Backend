@@ -8,6 +8,7 @@ from .user_subscription_service import UserSubscriptionService
 from .user_usage_service import UserUsageService
 from .subscription_business_service import SubscriptionBusinessService
 from .role_service import RoleService
+from .marketing_email_service import MarketingEmailService
 
 __all__ = [
     "RedisService", 
@@ -19,5 +20,6 @@ __all__ = [
     "UserSubscriptionService",
     "UserUsageService",
     "SubscriptionBusinessService",
-    "RoleService"
+    "RoleService",
+    "MarketingEmailService"
 ] 
