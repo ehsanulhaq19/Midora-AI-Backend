@@ -204,7 +204,6 @@ async def generate_content(
         conversation_uuid=conversation_original_uuid
     )
     
-    print("user_message_result = ", user_message_result, user_message_result.get("data"))
     # Create query usage record after AI message is created
     query_usage_result = query_usage_service.create_query_usage_record(
         user_id=current_user["id"],
