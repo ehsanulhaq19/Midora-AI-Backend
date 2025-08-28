@@ -112,7 +112,8 @@ ERROR_MESSAGES = {
     ERROR_ROLE_INSUFFICIENT: "Your role does not have sufficient permissions for this action.",
     ERROR_ACCESS_RESTRICTED: "Access to this resource is restricted.",
     
-    # Conversation and Message Error Messages
+    ERROR_UNETHICAL_CONTENT: "Unethical content detected. Please rephrase your request.",
+    
     ERROR_CONVERSATION_NOT_FOUND: "Conversation not found.",
     ERROR_MESSAGE_NOT_FOUND: "Message not found.",
     ERROR_CONVERSATION_ACCESS_DENIED: "You do not have access to this conversation.",

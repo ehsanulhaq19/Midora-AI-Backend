@@ -72,7 +72,7 @@ class ClaudeService:
         Returns:
             API response or None if error
         """
-        if not settings.claude_api_key:
+        if not settings.anthropic_api_key:
             return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
             
         if not self._validate_model(model_name):

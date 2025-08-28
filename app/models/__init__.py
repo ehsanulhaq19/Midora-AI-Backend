@@ -10,6 +10,7 @@ from app.models.custom_plan_pricing import CustomPlanPricing
 from app.models.custom_plan_rule import CustomPlanRule
 from app.models.user_subscription import UserSubscription
 from app.models.user_usage import UserUsage
+from app.models.query_usage import QueryUsage, STATUS_PENDING, STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED, MODEL_SELECTION_AUTO, MODEL_SELECTION_MANUAL
 from app.models.role import Role
 from app.models.user_role import UserRole
 from app.models.marketing_email import MarketingEmail
@@ -17,5 +18,7 @@ from app.models.marketing_email import MarketingEmail
 __all__ = [
     "User", "VerifyToken", "VERIFY_TOKEN_TYPES", "Conversation", "ConversationUser", 
     "Message", "MessageUser", "Plan", "PlanAllowance", "CustomPlanPricing", 
-    "CustomPlanRule", "UserSubscription", "UserUsage", "Role", "UserRole", "MarketingEmail"
+    "CustomPlanRule", "UserSubscription", "UserUsage", "QueryUsage", "STATUS_PENDING", 
+    "STATUS_SUCCESS", "STATUS_FAILURE", "STATUS_DECLINED", "MODEL_SELECTION_AUTO", 
+    "MODEL_SELECTION_MANUAL", "Role", "UserRole", "MarketingEmail"
 ] 

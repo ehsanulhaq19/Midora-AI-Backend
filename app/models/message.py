@@ -19,6 +19,8 @@ class Message(BaseModel):
     sender = relationship("User", foreign_keys=[sender_id])
     conversation = relationship("Conversation", back_populates="messages")
     message_users = relationship("MessageUser", back_populates="message", cascade="all, delete-orphan")
+    input_query_usages = relationship("QueryUsage", foreign_keys="QueryUsage.input_message_id", back_populates="input_message")
+    output_query_usages = relationship("QueryUsage", foreign_keys="QueryUsage.output_message_id", back_populates="output_message")
 
     def __repr__(self):
         """
@@ -42,6 +44,7 @@ class Message(BaseModel):
         message_dict = {
             "uuid": base_dict["uuid"],
             "encoded_uuid": base_dict["encoded_uuid"],
+            "id": base_dict["id"],
             "content": self.content,
             "sender_id": self.sender_id,
             "conversation_id": self.conversation_id,

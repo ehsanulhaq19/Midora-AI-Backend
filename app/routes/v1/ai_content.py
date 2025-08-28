@@ -12,6 +12,7 @@ from app.services.conversation_service import ConversationService
 from app.services.message_service import MessageService
 from app.services.bot_user_service import BotUserService
 from app.services.uuid_service import UUIDService
+from app.services.query_usage_service import QueryUsageService
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.core.database import get_db
 from sqlalchemy.orm import Session
@@ -21,8 +22,10 @@ from app.constants.error_types import (
     ERROR_BOT_USER_NOT_FOUND,
     ERROR_CONVERSATION_CREATION_FAILED,
     ERROR_MESSAGE_CREATION_FAILED,
-    ERROR_INVALID_CONVERSATION_UUID
+    ERROR_INVALID_CONVERSATION_UUID,
+    ERROR_UNETHICAL_CONTENT
 )
+from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.utils.error_handler import create_error_response
 
 router = APIRouter()
@@ -178,6 +181,17 @@ async def generate_content(
         max_output_tokens=4000
     )
     
+    # Initialize query usage service
+    query_usage_service = QueryUsageService(db)
+    
+    # Determine status based on result
+    if result.get("error"):
+        status = STATUS_FAILURE
+    elif result.get("is_unethical"):
+        status = STATUS_DECLINED
+    else:
+        status = STATUS_SUCCESS
+    
     if result.get("error"):
         raise HTTPException(
             status_code=400,
@@ -190,6 +204,31 @@ async def generate_content(
         conversation_uuid=conversation_original_uuid
     )
     
+    print("user_message_result = ", user_message_result, user_message_result.get("data"))
+    # Create query usage record after AI message is created
+    query_usage_result = query_usage_service.create_query_usage_record(
+        user_id=current_user["id"],
+        input_content=request.query,
+        output_content=result.get("content", ""),
+        selected_model=result.get("selected_model", "unknown"),
+        selected_provider=result.get("selected_provider", "unknown"),
+        query_category=result.get("query_category", "unknown"),
+        model_selection_type=0,  # Auto selection
+        input_message_id=user_message_result.get("data", {}).get("id"),
+        output_message_id=ai_message_result.get("data", {}).get("id") if ai_message_result.get("success") else None,
+        status=status
+    )
+    
     result["conversation_uuid"] = conversation_uuid
+    
+    if result.get("is_unethical"):
+        raise HTTPException(
+            status_code=400,
+            detail=create_error_response(
+                ERROR_UNETHICAL_CONTENT,
+                "Unethical content detected",
+                error_id="AI_GEN_007"
+            )
+        )
     
     return ContentGenerationResponse(**result) 
