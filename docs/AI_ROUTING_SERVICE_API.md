@@ -224,7 +224,7 @@ async def _generate_with_provider(self,
 The service requires API keys for each AI provider:
 
 - `OPENAI_API_KEY`: OpenAI API key
-- `GEMINI_API_KEY`: Google Gemini API key
+- `GOOGLE_API_KEY`: Google Gemini API key
 - `CLAUDE_API_KEY`: Anthropic Claude API key
 - `DEEPSEEK_API_KEY`: DeepSeek API key
 

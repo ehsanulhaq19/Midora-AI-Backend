@@ -161,7 +161,7 @@ async def test_cost_estimation():
 
 if __name__ == "__main__":
     # Check if API keys are configured
-    required_keys = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY"]
+    required_keys = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "DEEPSEEK_API_KEY"]
     missing_keys = [key for key in required_keys if not os.getenv(key)]
     
     if missing_keys:

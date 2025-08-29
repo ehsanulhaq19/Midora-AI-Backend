@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str
     OPENAI_API_KEY: str
     ANTHROPIC_API_KEY: str
-    GEMINI_API_KEY: str
+    GOOGLE_API_KEY: str
     DEEPSEEK_API_KEY: str
     JWT_SECRET: str
     JWT_ALGORITHM: str
@@ -35,8 +35,8 @@ class Settings(BaseSettings):
         return self.ANTHROPIC_API_KEY
     
     @property
-    def gemini_api_key(self):
-        return self.GEMINI_API_KEY
+    def google_api_key(self):
+        return self.GOOGLE_API_KEY
     
     @property
     def deepseek_api_key(self):

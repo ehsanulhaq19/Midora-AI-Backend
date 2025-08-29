@@ -1,12 +1,11 @@
 """
 OpenAI Service
-Handles communication with OpenAI API for content generation
+Handles communication with OpenAI API for content generation using LLM service
 """
 
-import openai
 from typing import Dict, Any, Optional, List
-from app.core.config import settings
 from app.constants.model_constants import OPENAI_MODELS, DEFAULT_MODELS, FALLBACK_MODELS
+from app.constants.token_constants import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
 from app.constants.error_types import (
     ERROR_INVALID_MODEL, 
     ERROR_AI_PROVIDER_ERROR,
@@ -15,16 +14,18 @@ from app.constants.error_types import (
     ERROR_AI_REQUEST_FAILED
 )
 from app.constants.error_messages import ERROR_MESSAGES
+from app.services.llm_service import LLMService
 
 
 class OpenAIService:
     """
-    Service for interacting with OpenAI API
+    Service for interacting with OpenAI API using LLM service
     """
     
     def __init__(self):
-        """Initialize OpenAI service with API configuration"""
-        self.client = openai.AsyncOpenAI(api_key=settings.openai_api_key)
+        """Initialize OpenAI service with LLM service"""
+        self.llm_service = LLMService()
+        self.provider = "OpenAI"
         
     def _validate_model(self, model_name: str) -> bool:
         """
@@ -36,8 +37,7 @@ class OpenAIService:
         Returns:
             True if model is valid, False otherwise
         """
-        valid_models = [model["model_name"] for model in OPENAI_MODELS]
-        return model_name in valid_models
+        return self.llm_service._validate_model(model_name, self.provider)
     
     def _get_model_mapping(self, model_name: str) -> str:
         """
@@ -49,72 +49,68 @@ class OpenAIService:
         Returns:
             OpenAI API model name
         """
-        for model in OPENAI_MODELS:
-            if model["model_name"] == model_name:
-                return model["api_model_name"]
-        
-        return DEFAULT_MODELS["OpenAI"]
+        return self.llm_service._get_model_mapping(model_name, self.provider)
     
     async def _make_api_request(self, 
                               messages: List[Dict[str, str]], 
                               model_name: str,
-                              max_tokens: int = 4000,
-                              temperature: float = 0.7) -> Optional[Dict[str, Any]]:
+                              max_tokens: int = None,
+                              temperature: float = DEFAULT_TEMPERATURE) -> Optional[Dict[str, Any]]:
         """
-        Make API request to OpenAI
+        Make API request to OpenAI using LLM service
         
         Args:
             messages: List of message dictionaries
             model_name: Model to use
-            max_tokens: Maximum tokens for response
+            max_tokens: Maximum tokens for response (auto-calculated if None)
             temperature: Response creativity (0-2)
             
         Returns:
             API response or None if error
         """
-        if not self.client.api_key:
-            return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
-            
-        if not self._validate_model(model_name):
-            return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
-            
-        api_model = self._get_model_mapping(model_name)
+        if not messages:
+            return {"error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED]}
         
-        try:
-            response = await self.client.chat.completions.create(
-                model=api_model,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature
-            )
-            
-            return {
-                "choices": [{"message": {"content": response.choices[0].message.content}}],
-                "usage": {
-                    "prompt_tokens": response.usage.prompt_tokens,
-                    "completion_tokens": response.usage.completion_tokens,
-                    "total_tokens": response.usage.total_tokens
-                }
-            }
-                    
-        except Exception as e:
-            return {"error": ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}
+        # Extract the last user message as prompt
+        prompt = ""
+        context_messages = []
+        
+        for message in messages:
+            if message.get("role") == "user":
+                if message == messages[-1]:  # Last message
+                    prompt = message.get("content", "")
+                else:
+                    context_messages.append(message)
+            else:
+                context_messages.append(message)
+        
+        # Use LLM service to generate content
+        return await self.llm_service.generate_content(
+            prompt=prompt,
+            model_name=model_name,
+            provider=self.provider,
+            context_messages=context_messages,
+            max_tokens=max_tokens,
+            temperature=temperature
+        )
     
     async def generate_content(self, 
-                             user_query: str, 
+                             user_query: str,
                              model_name: str = None,
-                             max_tokens: int = 4000,
-                             temperature: float = 0.7,
-                             system_prompt: Optional[str] = None) -> Dict[str, Any]:
+                             max_tokens: int = None,
+                             temperature: float = DEFAULT_TEMPERATURE,
+                             system_prompt: Optional[str] = None,
+                             context_messages: List[Dict[str, str]] = None) -> Dict[str, Any]:
         """
-        Generate content using OpenAI API
+        Generate content using OpenAI API with context window support
         
         Args:
             user_query: User's input query
             model_name: Model to use for generation
-            max_tokens: Maximum tokens for response
+            max_tokens: Maximum tokens for response (auto-calculated if None)
             temperature: Response creativity
             system_prompt: Optional system prompt
+            context_messages: List of context messages for conversation
             
         Returns:
             Generated content response
@@ -129,6 +125,7 @@ class OpenAIService:
         if model_name is None:
             model_name = DEFAULT_MODELS["OpenAI"]
         
+        # Prepare messages with context
         messages = []
         
         if system_prompt:
@@ -136,6 +133,10 @@ class OpenAIService:
                 "role": "system",
                 "content": system_prompt
             })
+        
+        # Add context messages if provided
+        if context_messages:
+            messages.extend(context_messages)
         
         messages.append({
             "role": "user",
@@ -158,15 +159,15 @@ class OpenAIService:
             }
         
         try:
-            content = response["choices"][0]["message"]["content"]
-            usage = response.get("usage", {})
-            
+            # Handle unified LLM service response format
+            content = response["text"]
+            # LLM library doesn't provide detailed token usage
             return {
                 "content": content,
                 "model_used": model_name,
-                "input_tokens": usage.get("prompt_tokens", 0),
-                "output_tokens": usage.get("completion_tokens", 0),
-                "total_tokens": usage.get("total_tokens", 0),
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "total_tokens": 0,
                 "error": None
             }
             
@@ -181,7 +182,8 @@ class OpenAIService:
                                    user_query: str,
                                    primary_model: str = None,
                                    fallback_model: str = None,
-                                   max_tokens: int = 4000) -> Dict[str, Any]:
+                                   max_tokens: int = None,
+                                   context_messages: List[Dict[str, str]] = None) -> Dict[str, Any]:
         """
         Generate content with fallback model if primary fails
         
@@ -203,14 +205,16 @@ class OpenAIService:
         result = await self.generate_content(
             user_query=user_query,
             model_name=primary_model,
-            max_tokens=max_tokens
+            max_tokens=max_tokens,
+            context_messages=context_messages
         )
         
         if result.get("error"):
             result = await self.generate_content(
                 user_query=user_query,
                 model_name=fallback_model,
-                max_tokens=max_tokens
+                max_tokens=max_tokens,
+                context_messages=context_messages
             )
             
             if not result.get("error"):
