@@ -98,6 +98,14 @@ ERROR_MESSAGES = {
     ERROR_PLAN_ALREADY_EXISTS: "A plan with this name already exists.",
     ERROR_PLAN_ALLOWANCE_NOT_FOUND: "Plan allowance not found.",
     ERROR_CUSTOM_PLAN_PRICING_NOT_FOUND: "Custom plan pricing not found.",
+    
+    # WebSocket Error Messages
+    ERROR_WEBSOCKET_CONNECTION_FAILED: "WebSocket connection failed. Please try again.",
+    ERROR_WEBSOCKET_AUTHENTICATION_FAILED: "WebSocket authentication failed. Please provide a valid token.",
+    ERROR_WEBSOCKET_MESSAGE_FAILED: "Failed to send WebSocket message. Please try again.",
+    ERROR_WEBSOCKET_BROADCAST_FAILED: "Failed to broadcast WebSocket message. Please try again.",
+    ERROR_WEBSOCKET_INVALID_TOKEN: "Invalid WebSocket authentication token.",
+    ERROR_WEBSOCKET_USER_NOT_FOUND: "WebSocket user not found.",
     ERROR_CUSTOM_PLAN_RULE_NOT_FOUND: "Custom plan rule not found.",
     ERROR_USER_SUBSCRIPTION_NOT_FOUND: "User subscription not found.",
     ERROR_USER_USAGE_NOT_FOUND: "User usage record not found.",

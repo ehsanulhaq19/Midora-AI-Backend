@@ -27,3 +27,4 @@ sendgrid==6.12.4
 llm==0.13.0
 jinja2==3.1.2
 cryptography==41.0.7
+websockets==12.0

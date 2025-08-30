@@ -15,6 +15,7 @@ from app.routes.v1.query_usage_routes import router as query_usage_router
 from app.routes.v1.subscription_business_routes import router as subscription_business_router
 from app.routes.v1.role_routes import router as role_router
 from app.routes.v1.marketing_email_routes import router as marketing_email_router
+from app.websocket.routes import router as websocket_router
 
 router = APIRouter()
 
@@ -38,5 +39,8 @@ router.include_router(message_router, prefix="/messages", tags=["Messages"])
 # Marketing Email Routes
 router.include_router(marketing_email_router, prefix="/marketing-emails", tags=["Marketing Email Management"])
 
-# Query Usage Routes
-router.include_router(query_usage_router, prefix="/v1", tags=["Query Usage Management"])
+# # Query Usage Routes
+# router.include_router(query_usage_router, prefix="/v1", tags=["Query Usage Management"])
+
+# WebSocket Routes
+router.include_router(websocket_router, tags=["WebSocket"])
