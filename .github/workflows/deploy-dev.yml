@@ -25,11 +25,11 @@ jobs:
         with:
           host: ${{ vars.DEV_HOST }}
           username: ${{ vars.DEV_USER }}
-          key: ${{ secrets.DEV_SSH_KEY }}
+          key: ${{ secrets.MIDORA_DEV_SERVER_OPENSSH_PRIVATEKEY }}
           port: 22
           script: |
             set -euo pipefail
-            cd "${{ secrets.DEV_PATH }}"
+            cd "${{ vars.DEV_PATH }}"
             git fetch --all --prune
             git reset --hard origin/dev
             # build & (re)start services
