@@ -20,6 +20,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Debug secrets
+        run: |
+          echo "DEV_HOST=${{ secrets.DEV_HOST }}"
+          echo "DEV_USER=${{ secrets.DEV_USER }}"
+
       - name: Execute remote deploy commands via SSH
         uses: appleboy/ssh-action@v1
         with:
