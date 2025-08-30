@@ -1,0 +1,55 @@
+name: Deploy to Dev
+
+on:
+  push:
+    branches: ["dev"]
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      DEV_HOST: ${{ secrets.DEV_HOST }}
+      DEV_USER: ${{ secrets.DEV_USER }}
+      DEV_PATH: ${{ secrets.DEV_PATH }}
+      COMPOSE_FILE: ${{ secrets.COMPOSE_FILE || 'docker-compose.dev.yml' }}
+      GIT_BRANCH: dev
+
+    steps:
+      - name: Add SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEV_SSH_KEY }}" > ~/.ssh/dev_key
+          chmod 600 ~/.ssh/dev_key
+          # trust host (optional but convenient)
+          ssh-keyscan -H "$DEV_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy over SSH
+        run: |
+          ssh -i ~/.ssh/dev_key ${DEV_USER}@${DEV_HOST} <<EOF
+          set -euo pipefail
+          cd "${DEV_PATH}"
+          # ensure we deploy what's on origin/dev
+          git fetch --all --prune
+          if git show-ref --verify --quiet refs/heads/${GIT_BRANCH}; then
+            git checkout ${GIT_BRANCH}
+          else
+            git checkout -b ${GIT_BRANCH} origin/${GIT_BRANCH}
+          fi
+          git reset --hard origin/${GIT_BRANCH}
+
+          # build & (re)start services
+          sudo docker compose -f ${COMPOSE_FILE} pull || true
+          sudo docker compose -f ${COMPOSE_FILE} up -d --build
+
+          # optional cleanup
+          sudo docker image prune -f || true
+          EOF
