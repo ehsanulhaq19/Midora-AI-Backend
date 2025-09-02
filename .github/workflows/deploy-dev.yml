@@ -33,5 +33,5 @@ jobs:
             git fetch --all --prune
             git reset --hard origin/dev
             # build & (re)start services
-            sudo docker compose -f "${{ vars.COMPOSE_FILE }}" up -d --build
+            sudo docker-compose -f "${{ vars.COMPOSE_FILE }}" up -d --build
             sudo docker image prune -f || true
