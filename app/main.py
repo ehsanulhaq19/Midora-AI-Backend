@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.openapi.utils import get_openapi
 from app.routes.routes import router
 from app.core.database import init_database
 from app.commands.startup.run_startup_commands import run_startup_commands
@@ -11,7 +13,10 @@ run_startup_commands()
 app = FastAPI(
     title="Midora.ai API",
     description="A FastAPI application with JWT authentication for Midora.ai",
-    version="1.0.0"
+    version="1.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json"
 )
 
 app.add_middleware(LoggingMiddleware)
@@ -24,3 +29,13 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api/v1")
+
+# Add custom route for /api/docs to serve the same Swagger UI
+@app.get("/api/docs", include_in_schema=False)
+async def custom_swagger_ui_html():
+    return get_swagger_ui_html(
+        openapi_url="/openapi.json",
+        title=app.title + " - Swagger UI",
+        swagger_js_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js",
+        swagger_css_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css",
+    )
