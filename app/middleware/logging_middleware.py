@@ -6,7 +6,7 @@ from fastapi import Request, Response, HTTPException
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.services.log_service import log_service
-from app.utils.error_handler import handle_system_error
+from app.utils.response_handler import handle_system_error
 from app.constants.error_types import ERROR_INTERNAL_SERVER_ERROR
 
 

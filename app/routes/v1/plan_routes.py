@@ -10,7 +10,7 @@ from app.constants.error_types import (
     ERROR_INVALID_TOKEN,
     ERROR_UNAUTHORIZED
 )
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_legacy_error_response as create_error_response
 
 router = APIRouter(prefix="/plans", tags=["Plan Management"])
 security = HTTPBearer()

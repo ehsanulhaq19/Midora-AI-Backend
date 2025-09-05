@@ -17,7 +17,7 @@ from app.schemas.plan import PlanCreate
 from app.schemas.plan_allowance import PlanAllowanceCreate
 from app.schemas.custom_plan_pricing import CustomPlanPricingCreate
 from app.schemas.custom_plan_rule import CustomPlanRuleCreate
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_legacy_error_response as create_error_response
 
 logger = logging.getLogger(__name__)
 

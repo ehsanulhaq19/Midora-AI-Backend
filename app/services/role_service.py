@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from app.repositories.role_repository import RoleRepository
 from app.repositories.user_repository import UserRepository
 from app.services.uuid_service import uuid_service
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_legacy_error_response as create_error_response
 from app.constants.error_types import (
     ERROR_ROLE_NOT_FOUND,
     ERROR_USER_NOT_FOUND,

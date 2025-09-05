@@ -7,7 +7,7 @@ from typing import Optional, Dict, Any
 from sqlalchemy.orm import Session
 from app.repositories.user_repository import UserRepository
 from app.models.user import USER_TYPE_BOT
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_legacy_error_response as create_error_response
 from app.constants.error_types import (
     ERROR_BOT_USER_CREATION_FAILED,
     ERROR_BOT_USER_NOT_FOUND

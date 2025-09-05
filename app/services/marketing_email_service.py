@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from app.repositories.marketing_email_repository import MarketingEmailRepository
 from app.schemas.marketing_email import MarketingEmailCreate, MarketingEmailResponse
-from app.utils.error_handler import handle_validation_error, handle_database_error
+from app.utils.response_handler import handle_validation_error, handle_database_error
 from app.constants.error_types import (
     ERROR_MARKETING_EMAIL_ALREADY_EXISTS,
     ERROR_MARKETING_EMAIL_CREATION_FAILED

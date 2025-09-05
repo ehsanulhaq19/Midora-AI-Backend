@@ -7,7 +7,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
 from app.repositories.message_repository import MessageRepository
 from app.repositories.conversation_repository import ConversationRepository
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_legacy_error_response as create_error_response
 from app.constants.error_types import (
     ERROR_MESSAGE_NOT_FOUND,
     ERROR_MESSAGE_ACCESS_DENIED,

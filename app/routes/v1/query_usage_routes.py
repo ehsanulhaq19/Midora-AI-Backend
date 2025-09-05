@@ -10,7 +10,7 @@ from app.constants.error_types import (
     ERROR_UNAUTHORIZED,
     ERROR_DATA_ACCESS_DENIED
 )
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_legacy_error_response as create_error_response
 
 router = APIRouter(prefix="/query-usage", tags=["Query Usage Management"])
 security = HTTPBearer()

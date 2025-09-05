@@ -11,17 +11,18 @@ from app.schemas.conversation import (
     ConversationResponse,
     ConversationListResponse
 )
+from app.schemas.response import SuccessResponse, PaginatedSuccessResponse
+from app.utils.response_handler import raise_http_exception, handle_service_response
 from app.constants.error_types import (
     ERROR_INVALID_TOKEN,
     ERROR_UNAUTHORIZED,
     ERROR_INVALID_ENCODED_UUID
 )
-from app.utils.error_handler import create_error_response
 
 router = APIRouter()
 security = HTTPBearer()
 
-@router.get("", response_model=ConversationListResponse)
+@router.get("", response_model=PaginatedSuccessResponse[ConversationResponse])
 async def get_conversations(
     page: int = Query(1, ge=1, description="Page number"),
     per_page: int = Query(10, ge=1, le=100, description="Items per page"),
@@ -46,17 +47,10 @@ async def get_conversations(
     user_info = auth_service.get_current_user(credentials.credentials)
     
     if not user_info:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "success": False,
-                "error": {
-                    "type": ERROR_INVALID_TOKEN,
-                    "message": "Invalid or expired token",
-                    "status_code": 401,
-                    "error_id": "CONV_GET_001"
-                }
-            }
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_GET_001"
         )
     
     conversation_service = ConversationService(db)
@@ -66,15 +60,15 @@ async def get_conversations(
         per_page=per_page
     )
     
-    if not result["success"]:
-        raise HTTPException(
-            status_code=400,
-            detail=result
-        )
+    # Handle service response and get the data
+    conversations_data = handle_service_response(result)
     
-    return result["data"]
+    return {
+        "success": True,
+        "data": conversations_data
+    }
 
-@router.get("/{conversation_uuid}", response_model=ConversationResponse)
+@router.get("/{conversation_uuid}", response_model=SuccessResponse[ConversationResponse])
 async def get_conversation(
     conversation_uuid: str,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -97,27 +91,19 @@ async def get_conversation(
     user_info = auth_service.get_current_user(credentials.credentials)
     
     if not user_info:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "success": False,
-                "error": {
-                    "type": ERROR_INVALID_TOKEN,
-                    "message": "Invalid or expired token",
-                    "status_code": 401,
-                    "error_id": "CONV_GET_002"
-                }
-            }
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_GET_002"
         )
     
     try:
         decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
     except ValueError:
-        error_response = create_error_response(
-            ERROR_INVALID_ENCODED_UUID,
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
             error_id="CONV_GET_003"
         )
-        raise HTTPException(status_code=400, detail=error_response)
     
     conversation_service = ConversationService(db)
     result = conversation_service.get_conversation_by_uuid(
@@ -125,15 +111,15 @@ async def get_conversation(
         user_id=user_info["id"]
     )
     
-    if not result["success"]:
-        raise HTTPException(
-            status_code=400,
-            detail=result
-        )
+    # Handle service response and get the data
+    conversation_data = handle_service_response(result)
     
-    return result["data"]
+    return {
+        "success": True,
+        "data": conversation_data
+    }
 
-@router.post("/", response_model=ConversationResponse)
+@router.post("/", response_model=SuccessResponse[ConversationResponse])
 async def create_conversation(
     conversation_data: ConversationCreate,
     user_ids: List[int] = Query([], description="List of user IDs to add to conversation"),
@@ -158,17 +144,10 @@ async def create_conversation(
     user_info = auth_service.get_current_user(credentials.credentials)
     
     if not user_info:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "success": False,
-                "error": {
-                    "type": ERROR_INVALID_TOKEN,
-                    "message": "Invalid or expired token",
-                    "status_code": 401,
-                    "error_id": "CONV_CREATE_001"
-                }
-            }
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_CREATE_001"
         )
     
     conversation_service = ConversationService(db)
@@ -178,13 +157,13 @@ async def create_conversation(
         user_ids=user_ids
     )
     
-    if not result["success"]:
-        raise HTTPException(
-            status_code=400,
-            detail=result
-        )
+    # Handle service response and get the data
+    conversation_data = handle_service_response(result)
     
-    return result["data"]
+    return {
+        "success": True,
+        "data": conversation_data
+    }
 
 @router.delete("/{conversation_uuid}")
 async def delete_conversation(

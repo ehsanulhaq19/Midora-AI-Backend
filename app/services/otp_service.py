@@ -5,7 +5,7 @@ from app.repositories.otp_repository import OTPRepository
 from app.services.email_service import EmailService
 from app.services.uuid_service import uuid_service
 from app.schemas.otp import OTPVerificationRequest, OTPVerificationResponse, OTPRegenerationRequest, OTPRegenerationResponse
-from app.utils.error_handler import (
+from app.utils.response_handler import (
     handle_not_found_error,
     handle_validation_error,
     handle_email_service_error

@@ -11,7 +11,7 @@ from app.repositories.role_repository import RoleRepository
 from app.services.otp_service import OTPService
 from app.services.uuid_service import uuid_service
 from app.schemas.user import UserCreate, UserLogin, Token, RefreshToken
-from app.utils.error_handler import (
+from app.utils.response_handler import (
     handle_validation_error, 
     handle_authentication_error, 
     handle_verification_error,

@@ -3,7 +3,7 @@ from typing import Dict, Any
 from app.repositories.user_usage_repository import UserUsageRepository
 from app.repositories.plan_repository import PlanRepository
 from app.schemas.user_usage import UserUsageCreate, UserUsageUpdate, UserUsageResponse
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_legacy_error_response as create_error_response
 from app.constants.error_types import (
     ERROR_USER_USAGE_NOT_FOUND, ERROR_PLAN_NOT_FOUND
 )
