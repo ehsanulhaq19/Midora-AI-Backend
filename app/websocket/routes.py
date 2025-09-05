@@ -10,7 +10,7 @@ from typing import Dict, Any
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends
 from fastapi.responses import JSONResponse
 from app.core.websocket_manager import connection_manager, WebSocketAuthenticator
-from app.utils.response_handler import create_legacy_error_response as create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_UNAUTHENTICATED,
     ERROR_INVALID_INPUT,

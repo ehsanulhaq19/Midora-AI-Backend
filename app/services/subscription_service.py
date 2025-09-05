@@ -14,7 +14,7 @@ from app.schemas.custom_plan_pricing import CustomPlanPricingCreate, CustomPlanP
 from app.schemas.custom_plan_rule import CustomPlanRuleCreate, CustomPlanRuleUpdate, CustomPlanRuleResponse
 from app.schemas.user_subscription import UserSubscriptionCreate, UserSubscriptionUpdate, UserSubscriptionResponse
 from app.schemas.user_usage import UserUsageCreate, UserUsageUpdate, UserUsageResponse
-from app.utils.response_handler import create_legacy_error_response as create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_PLAN_NOT_FOUND, ERROR_PLAN_ALREADY_EXISTS, ERROR_PLAN_ALLOWANCE_NOT_FOUND,
     ERROR_CUSTOM_PLAN_PRICING_NOT_FOUND, ERROR_CUSTOM_PLAN_RULE_NOT_FOUND,

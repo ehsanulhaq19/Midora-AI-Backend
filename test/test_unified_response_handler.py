@@ -22,8 +22,6 @@ from app.utils.response_handler import (
     wrap_success_response,
     wrap_paginated_response,
     
-    # Legacy compatibility
-    create_legacy_error_response,
     
     # Specialized error handling
     handle_authentication_error,
@@ -173,9 +171,9 @@ def test_wrapper_functions():
     assert response["data"]["items"] == items
 
 
-def test_legacy_compatibility():
-    """Test legacy compatibility functions work correctly"""
-    response = create_legacy_error_response(
+def test_error_response_format():
+    """Test error response format works correctly"""
+    response = create_error_response(
         error_type="ERROR_TEST",
         custom_message="Test error",
         additional_data={"field": "value"},
@@ -183,10 +181,10 @@ def test_legacy_compatibility():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_TEST"
-    assert response["error"]["message"] == "Test error"
-    assert response["error"]["error_id"] == "TEST_001"
-    assert response["error"]["details"]["field"] == "value"
+    assert response["error_type"] == "ERROR_TEST"
+    assert response["error_message"] == "Test error"
+    assert response["error_id"] == "TEST_001"
+    assert response["details"]["field"] == "value"
 
 
 def test_specialized_error_handling():
@@ -198,9 +196,9 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_UNAUTHENTICATED"
-    assert response["error"]["message"] == "Auth failed"
-    assert response["error"]["error_id"] == "AUTH_001"
+    assert response["error_type"] == "UNAUTHENTICATED"
+    assert response["error_message"] == "Auth failed"
+    assert response["error_id"] == "AUTH_001"
     
     # Test validation error
     response = handle_validation_error(
@@ -209,8 +207,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_INVALID_INPUT"
-    assert response["error"]["details"]["field_errors"]["email"] == "Invalid email"
+    assert response["error_type"] == "INVALID_INPUT"
+    assert response["details"]["field_errors"]["email"] == "Invalid email"
     
     # Test not found error
     response = handle_not_found_error(
@@ -219,8 +217,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_USER_NOT_FOUND"
-    assert response["error"]["details"]["resource_type"] == "user"
+    assert response["error_type"] == "USER_NOT_FOUND"
+    assert response["details"]["resource_type"] == "user"
     
     # Test business logic error
     response = handle_business_logic_error(
@@ -230,8 +228,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_QUOTA_EXCEEDED"
-    assert response["error"]["details"]["business_context"]["quota"] == 100
+    assert response["error_type"] == "ERROR_QUOTA_EXCEEDED"
+    assert response["details"]["business_context"]["quota"] == 100
     
     # Test system error
     response = handle_system_error(
@@ -240,8 +238,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_INTERNAL_SERVER_ERROR"
-    assert response["error"]["message"] == "System error"
+    assert response["error_type"] == "INTERNAL_SERVER_ERROR"
+    assert response["error_message"] == "System error"
     
     # Test verification error
     response = handle_verification_error(
@@ -250,8 +248,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_NOT_VERIFIED_USER"
-    assert response["error"]["details"]["verification_context"]["email"] == "test@example.com"
+    assert response["error_type"] == "NOT_VERIFIED_USER"
+    assert response["details"]["verification_context"]["email"] == "test@example.com"
     
     # Test quota error
     response = handle_quota_error(
@@ -261,8 +259,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_DAILY_QUOTA_EXCEEDED"
-    assert response["error"]["details"]["quota_info"]["limit"] == 100
+    assert response["error_type"] == "ERROR_DAILY_QUOTA_EXCEEDED"
+    assert response["details"]["quota_info"]["limit"] == 100
     
     # Test AI service error
     response = handle_ai_service_error(
@@ -272,8 +270,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_AI_PROVIDER_ERROR"
-    assert response["error"]["details"]["provider_info"]["provider"] == "openai"
+    assert response["error_type"] == "ERROR_AI_PROVIDER_ERROR"
+    assert response["details"]["provider_info"]["provider"] == "openai"
     
     # Test email service error
     response = handle_email_service_error(
@@ -283,8 +281,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_EMAIL_SEND_FAILED"
-    assert response["error"]["details"]["email_context"]["to"] == "test@example.com"
+    assert response["error_type"] == "ERROR_EMAIL_SEND_FAILED"
+    assert response["details"]["email_context"]["to"] == "test@example.com"
     
     # Test database error
     response = handle_database_error(
@@ -294,8 +292,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_DATABASE_QUERY_FAILED"
-    assert response["error"]["details"]["operation_context"]["table"] == "users"
+    assert response["error_type"] == "ERROR_DATABASE_QUERY_FAILED"
+    assert response["details"]["operation_context"]["table"] == "users"
     
     # Test file error
     response = handle_file_error(
@@ -305,8 +303,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_FILE_NOT_FOUND"
-    assert response["error"]["details"]["file_info"]["path"] == "/tmp/test.txt"
+    assert response["error_type"] == "ERROR_FILE_NOT_FOUND"
+    assert response["details"]["file_info"]["path"] == "/tmp/test.txt"
     
     # Test subscription error
     response = handle_subscription_error(
@@ -316,8 +314,8 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_SUBSCRIPTION_EXPIRED"
-    assert response["error"]["details"]["subscription_info"]["plan"] == "premium"
+    assert response["error_type"] == "ERROR_SUBSCRIPTION_EXPIRED"
+    assert response["details"]["subscription_info"]["plan"] == "premium"
     
     # Test permission error
     response = handle_permission_error(
@@ -326,31 +324,28 @@ def test_specialized_error_handling():
     )
     
     assert response["success"] is False
-    assert response["error"]["type"] == "ERROR_UNAUTHORIZED"
-    assert response["error"]["details"]["permission_context"]["resource"] == "admin_panel"
+    assert response["error_type"] == "UNAUTHORIZED"
+    assert response["details"]["permission_context"]["resource"] == "admin_panel"
 
 
 def test_response_format_consistency():
-    """Test that both response formats are consistent in their core data"""
-    # New format
-    new_response = create_error_response(
+    """Test that response format is consistent"""
+    # Test error response format
+    response = create_error_response(
         error_type="ERROR_TEST",
         custom_message="Test error",
         error_id="TEST_001"
     )
     
-    # Legacy format
-    legacy_response = create_legacy_error_response(
-        error_type="ERROR_TEST",
-        custom_message="Test error",
-        error_id="TEST_001"
-    )
-    
-    # Both should have the same core information
-    assert new_response["success"] == legacy_response["success"]
-    assert new_response["error_type"] == legacy_response["error"]["type"]
-    assert new_response["error_message"] == legacy_response["error"]["message"]
-    assert new_response["error_id"] == legacy_response["error"]["error_id"]
+    # Should have consistent structure
+    assert "success" in response
+    assert "error_type" in response
+    assert "error_message" in response
+    assert "error_id" in response
+    assert response["success"] is False
+    assert response["error_type"] == "ERROR_TEST"
+    assert response["error_message"] == "Test error"
+    assert response["error_id"] == "TEST_001"
 
 
 def test_all_functions_exported():
@@ -375,7 +370,6 @@ def test_all_functions_exported():
         'wrap_paginated_response',
         
         # Legacy compatibility
-        'create_legacy_error_response',
         
         # Specialized error handling
         'handle_authentication_error',

@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from typing import Dict, Any
 from app.repositories.plan_repository import PlanRepository
 from app.schemas.plan import PlanCreate, PlanUpdate, PlanResponse, PlanListResponse
-from app.utils.response_handler import create_legacy_error_response as create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import ERROR_PLAN_NOT_FOUND, ERROR_PLAN_ALREADY_EXISTS
 
 class PlanService:

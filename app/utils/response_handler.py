@@ -42,8 +42,7 @@ def create_error_response(
     error_type: str,
     custom_message: Optional[str] = None,
     additional_data: Optional[Dict[str, Any]] = None,
-    error_id: Optional[str] = None,
-    use_legacy_format: bool = False
+    error_id: Optional[str] = None
 ) -> Dict[str, Any]:
     """
     Create a standardized error response.
@@ -53,7 +52,6 @@ def create_error_response(
         custom_message: Optional custom message to override default
         additional_data: Optional additional data to include in response
         error_id: Optional error ID for tracking
-        use_legacy_format: If True, uses the old nested error format for backward compatibility
         
     Returns:
         Dict containing standardized error response
@@ -61,31 +59,15 @@ def create_error_response(
     message = custom_message or ERROR_MESSAGES.get(error_type, "An error occurred")
     final_error_id = error_id or str(uuid.uuid4())
     
-    if use_legacy_format:
-        # Legacy format for backward compatibility with existing services
-        response = {
-            "success": False,
-            "error": {
-                "type": error_type,
-                "message": message,
-                "status_code": ERROR_STATUS_CODES.get(error_type, 500),
-                "error_id": final_error_id
-            }
-        }
-        
-        if additional_data:
-            response["error"]["details"] = additional_data
-    else:
-        # New standardized format
-        response = {
-            "success": False,
-            "error_type": error_type,
-            "error_message": message,
-            "error_id": final_error_id
-        }
-        
-        if additional_data:
-            response["details"] = additional_data
+    response = {
+        "success": False,
+        "error_type": error_type,
+        "error_message": message,
+        "error_id": final_error_id
+    }
+    
+    if additional_data:
+        response["details"] = additional_data
     
     return response
 
@@ -195,12 +177,12 @@ def handle_service_response(service_result: Dict[str, Any]) -> Any:
     Raises:
         HTTPException: If service result indicates failure
     """
+    # Check if this is an error response (new format)
     if "success" in service_result and not service_result["success"]:
-        error_info = service_result.get("error", {})
-        error_type = error_info.get("type", "ERROR_INTERNAL_SERVER_ERROR")
-        custom_message = error_info.get("message")
-        additional_data = error_info.get("details")
-        error_id = error_info.get("error_id")
+        error_type = service_result.get("error_type", "ERROR_INTERNAL_SERVER_ERROR")
+        custom_message = service_result.get("error_message")
+        additional_data = service_result.get("details")
+        error_id = service_result.get("error_id")
         
         raise_http_exception(
             error_type=error_type,
@@ -251,35 +233,6 @@ def wrap_paginated_response(
     return create_paginated_success_response(items, total, page, per_page)
 
 
-# ============================================================================
-# LEGACY COMPATIBILITY FUNCTIONS
-# ============================================================================
-
-def create_legacy_error_response(
-    error_type: str,
-    custom_message: Optional[str] = None,
-    additional_data: Optional[Dict[str, Any]] = None,
-    error_id: Optional[str] = None
-) -> Dict[str, Any]:
-    """
-    Create error response in legacy format for backward compatibility.
-    
-    Args:
-        error_type: Error type constant from error_types.py
-        custom_message: Optional custom message to override default
-        additional_data: Optional additional data to include in response
-        error_id: Optional error ID for tracking
-        
-    Returns:
-        Dict containing legacy error response format
-    """
-    return create_error_response(
-        error_type=error_type,
-        custom_message=custom_message,
-        additional_data=additional_data,
-        error_id=error_id,
-        use_legacy_format=True
-    )
 
 
 # ============================================================================
@@ -302,7 +255,7 @@ def handle_authentication_error(
     Returns:
         Dict containing standardized error response
     """
-    return create_legacy_error_response(error_type, custom_message, error_id=error_id)
+    return create_error_response(error_type, custom_message, error_id=error_id)
 
 
 def handle_validation_error(
@@ -324,7 +277,7 @@ def handle_validation_error(
         Dict containing standardized error response
     """
     additional_data = {"field_errors": field_errors} if field_errors else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_not_found_error(
@@ -346,7 +299,7 @@ def handle_not_found_error(
         Dict containing standardized error response
     """
     additional_data = {"resource_type": resource_type} if resource_type else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_business_logic_error(
@@ -368,7 +321,7 @@ def handle_business_logic_error(
         Dict containing standardized error response
     """
     additional_data = {"business_context": business_context} if business_context else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_system_error(
@@ -387,7 +340,7 @@ def handle_system_error(
     Returns:
         Dict containing standardized error response
     """
-    return create_legacy_error_response(error_type, custom_message, error_id=error_id)
+    return create_error_response(error_type, custom_message, error_id=error_id)
 
 
 def handle_verification_error(
@@ -409,7 +362,7 @@ def handle_verification_error(
         Dict containing standardized error response
     """
     additional_data = {"verification_context": verification_context} if verification_context else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_quota_error(
@@ -431,7 +384,7 @@ def handle_quota_error(
         Dict containing standardized error response
     """
     additional_data = {"quota_info": quota_info} if quota_info else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_ai_service_error(
@@ -453,7 +406,7 @@ def handle_ai_service_error(
         Dict containing standardized error response
     """
     additional_data = {"provider_info": provider_info} if provider_info else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_email_service_error(
@@ -475,7 +428,7 @@ def handle_email_service_error(
         Dict containing standardized error response
     """
     additional_data = {"email_context": email_context} if email_context else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_database_error(
@@ -497,7 +450,7 @@ def handle_database_error(
         Dict containing standardized error response
     """
     additional_data = {"operation_context": operation_context} if operation_context else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_file_error(
@@ -519,7 +472,7 @@ def handle_file_error(
         Dict containing standardized error response
     """
     additional_data = {"file_info": file_info} if file_info else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_subscription_error(
@@ -541,7 +494,7 @@ def handle_subscription_error(
         Dict containing standardized error response
     """
     additional_data = {"subscription_info": subscription_info} if subscription_info else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 def handle_permission_error(
@@ -563,7 +516,7 @@ def handle_permission_error(
         Dict containing standardized error response
     """
     additional_data = {"permission_context": permission_context} if permission_context else None
-    return create_legacy_error_response(error_type, custom_message, additional_data, error_id)
+    return create_error_response(error_type, custom_message, additional_data, error_id)
 
 
 # ============================================================================
@@ -586,9 +539,6 @@ __all__ = [
     # Wrapper functions
     'wrap_success_response',
     'wrap_paginated_response',
-    
-    # Legacy compatibility
-    'create_legacy_error_response',
     
     # Specialized error handling
     'handle_authentication_error',

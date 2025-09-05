@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from typing import Dict, Any, Optional
 from app.repositories.query_usage_repository import QueryUsageRepository
 from app.schemas.query_usage import QueryUsageCreate, QueryUsageUpdate, QueryUsageResponse
-from app.utils.response_handler import create_legacy_error_response as create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_QUERY_USAGE_NOT_FOUND, 
     ERROR_QUERY_USAGE_CREATION_FAILED,

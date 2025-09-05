@@ -6,7 +6,12 @@ from app.services.auth_service import AuthService
 from app.schemas.user import UserCreate, UserLogin, UserResponse, Token, RefreshToken
 from app.schemas.user import ForgotPasswordRequest, PasswordResetRequest, ForgotPasswordResponse, PasswordResetResponse
 from app.schemas.response import SuccessResponse, SimpleSuccessResponse
-from app.utils.response_handler import handle_service_response, create_message_response, raise_http_exception
+from app.utils.response_handler import (
+    handle_service_response, 
+    create_message_response, 
+    raise_http_exception,
+    create_success_response
+)
 from app.constants.error_types import ERROR_INVALID_TOKEN
 
 router = APIRouter()
@@ -21,10 +26,7 @@ async def register(user_data: UserCreate, db: Session = Depends(get_db)):
     # Handle service response and get the data
     user_data = handle_service_response(result)
     
-    return {
-        "success": True,
-        "data": user_data
-    }
+    return create_success_response(user_data)
 
 @router.post("/login", response_model=SuccessResponse[Token])
 async def login(user_data: UserLogin, db: Session = Depends(get_db)):
@@ -35,10 +37,7 @@ async def login(user_data: UserLogin, db: Session = Depends(get_db)):
     # Handle service response and get the data
     token_data = handle_service_response(result)
     
-    return {
-        "success": True,
-        "data": token_data
-    }
+    return create_success_response(token_data)
 
 @router.post("/refresh", response_model=SuccessResponse[Token])
 async def refresh_token(refresh_token_data: RefreshToken, db: Session = Depends(get_db)):
@@ -49,10 +48,7 @@ async def refresh_token(refresh_token_data: RefreshToken, db: Session = Depends(
     # Handle service response and get the data
     token_data = handle_service_response(result)
     
-    return {
-        "success": True,
-        "data": token_data
-    }
+    return create_success_response(token_data)
 
 @router.post("/logout", response_model=SimpleSuccessResponse)
 async def logout(credentials: HTTPAuthorizationCredentials = Depends(security), db: Session = Depends(get_db)):
@@ -60,16 +56,10 @@ async def logout(credentials: HTTPAuthorizationCredentials = Depends(security), 
     auth_service = AuthService(db)
     result = auth_service.logout_user(credentials.credentials)
     
-    if isinstance(result, dict) and "success" in result and not result["success"]:
-        raise HTTPException(
-            status_code=result["error"]["status_code"],
-            detail=result
-        )
+    # Handle service response and get the data
+    logout_data = handle_service_response(result)
     
-    if result:
-        return create_message_response("Successfully logged out")
-    else:
-        raise_http_exception("ERROR_INTERNAL_SERVER_ERROR", "Logout failed")
+    return create_success_response(logout_data)
 
 @router.get("/me", response_model=SuccessResponse[UserResponse])
 async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security), db: Session = Depends(get_db)):
@@ -88,10 +78,7 @@ async def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(s
     user_dict = user.to_dict()
     user_response = UserResponse(**user_dict)
     
-    return {
-        "success": True,
-        "data": user_response
-    }
+    return create_success_response(user_response)
 
 @router.post("/forgot-password", response_model=SuccessResponse[ForgotPasswordResponse])
 async def forgot_password(request: ForgotPasswordRequest, db: Session = Depends(get_db)):
@@ -102,10 +89,7 @@ async def forgot_password(request: ForgotPasswordRequest, db: Session = Depends(
     # Handle service response and get the data
     forgot_password_data = handle_service_response(result)
     
-    return {
-        "success": True,
-        "data": forgot_password_data
-    }
+    return create_success_response(forgot_password_data)
 
 @router.post("/reset-password", response_model=SuccessResponse[PasswordResetResponse])
 async def reset_password(request: PasswordResetRequest, db: Session = Depends(get_db)):
@@ -116,7 +100,4 @@ async def reset_password(request: PasswordResetRequest, db: Session = Depends(ge
     # Handle service response and get the data
     reset_password_data = handle_service_response(result)
     
-    return {
-        "success": True,
-        "data": reset_password_data
-    }
+    return create_success_response(reset_password_data)

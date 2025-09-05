@@ -3,7 +3,7 @@ from typing import Dict, Any
 from app.repositories.custom_plan_rule_repository import CustomPlanRuleRepository
 from app.repositories.plan_repository import PlanRepository
 from app.schemas.custom_plan_rule import CustomPlanRuleCreate, CustomPlanRuleUpdate, CustomPlanRuleResponse
-from app.utils.response_handler import create_legacy_error_response as create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_CUSTOM_PLAN_RULE_NOT_FOUND, ERROR_PLAN_NOT_FOUND
 )
