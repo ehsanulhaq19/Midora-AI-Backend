@@ -91,6 +91,19 @@ class UserRepository:
         """
         return self.db.query(User).filter(User.email == email).first()
 
+    def check_email_exists(self, email: str) -> bool:
+        """
+        Check if email already exists in the system.
+        
+        Args:
+            email: Email address to check
+            
+        Returns:
+            bool: True if email exists, False otherwise
+        """
+        user = self.db.query(User).filter(User.email == email).first()
+        return user is not None
+
     def get_user_by_username(self, username: str) -> Optional[User]:
         """
         Get user by username.
@@ -145,7 +158,8 @@ class UserRepository:
             username=username,
             first_name=user_data.first_name,
             last_name=user_data.last_name,
-            hashed_password=hashed_password
+            hashed_password=hashed_password,
+            meta_data=user_data.meta_data
         )
         self.db.add(db_user)
         self.db.commit()

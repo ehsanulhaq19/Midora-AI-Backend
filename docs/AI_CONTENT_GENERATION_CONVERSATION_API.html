@@ -1,0 +1,211 @@
+<h1 id="ai-content-generation-with-conversation-management-api">AI Content Generation with Conversation Management API<a class="headerlink" href="#ai-content-generation-with-conversation-management-api" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The AI Content Generation API has been enhanced to support conversation management, allowing users to maintain chat history with AI responses. The API now automatically creates conversations, saves user queries and AI responses as messages, and provides conversation UUIDs for continued interactions.</p>
+<h2 id="features">Features<a class="headerlink" href="#features" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Automatic Conversation Creation</strong>: Creates new conversations when no conversation UUID is provided</li>
+<li><strong>Message Persistence</strong>: Saves both user queries and AI responses as messages</li>
+<li><strong>Bot User Integration</strong>: Uses a dedicated bot user for AI responses</li>
+<li><strong>Conversation Continuity</strong>: Supports continuing conversations using conversation UUIDs</li>
+<li><strong>User Authentication</strong>: Requires valid JWT authentication</li>
+<li><strong>Error Handling</strong>: Comprehensive error handling with proper error codes and messages</li>
+</ul>
+<h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="post-apiv1ai-contentgenerate">POST /api/v1/ai-content/generate<a class="headerlink" href="#post-apiv1ai-contentgenerate" title="Link to this section">&para;</a></h3>
+<p>Generate AI content with conversation management.</p>
+<h4 id="request-body">Request Body<a class="headerlink" href="#request-body" title="Link to this section">&para;</a></h4>
+<pre><code class="language-json">{
+  &quot;query&quot;: &quot;string&quot;,
+  &quot;conversation_uuid&quot;: &quot;string (optional)&quot;
+}
+</code></pre>
+<p><strong>Parameters:</strong><br />
+- <code>query</code> (required): The user's input query for AI content generation<br />
+- <code>conversation_uuid</code> (optional): UUID of an existing conversation to continue</p>
+<h4 id="response">Response<a class="headerlink" href="#response" title="Link to this section">&para;</a></h4>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;content&quot;: &quot;Generated AI content&quot;,
+  &quot;error&quot;: null,
+  &quot;model_used&quot;: &quot;gpt-4&quot;,
+  &quot;query_category&quot;: &quot;general&quot;,
+  &quot;category_confidence&quot;: 0.95,
+  &quot;selected_provider&quot;: &quot;OpenAI&quot;,
+  &quot;selected_model&quot;: &quot;gpt-4&quot;,
+  &quot;conversation_uuid&quot;: &quot;encoded-conversation-uuid&quot;
+}
+</code></pre>
+<p><strong>Response Fields:</strong><br />
+- <code>success</code>: Boolean indicating if the request was successful<br />
+- <code>content</code>: Generated AI content (null if error)<br />
+- <code>error</code>: Error message if request failed (null if successful)<br />
+- <code>model_used</code>: AI model used for generation<br />
+- <code>query_category</code>: Categorized query type<br />
+- <code>category_confidence</code>: Confidence score for categorization<br />
+- <code>selected_provider</code>: AI provider used<br />
+- <code>selected_model</code>: Specific model used<br />
+- <code>conversation_uuid</code>: UUID of the conversation (new or existing)</p>
+<h4 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Link to this section">&para;</a></h4>
+<p>Requires valid JWT Bearer token in Authorization header:</p>
+<pre><code>Authorization: Bearer &lt;jwt_token&gt;
+</code></pre>
+<h2 id="flow-description">Flow Description<a class="headerlink" href="#flow-description" title="Link to this section">&para;</a></h2>
+<h3 id="new-conversation-flow">New Conversation Flow<a class="headerlink" href="#new-conversation-flow" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Authentication</strong>: Validates user JWT token</li>
+<li><strong>Bot User Check</strong>: Ensures bot user exists in the system</li>
+<li><strong>Conversation Creation</strong>: Creates new conversation with user and bot</li>
+<li><strong>User Message</strong>: Saves user query as a message</li>
+<li><strong>AI Generation</strong>: Generates content using AI routing service</li>
+<li><strong>AI Message</strong>: Saves AI response as a message</li>
+<li><strong>Response</strong>: Returns generated content with conversation UUID</li>
+</ol>
+<h3 id="existing-conversation-flow">Existing Conversation Flow<a class="headerlink" href="#existing-conversation-flow" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Authentication</strong>: Validates user JWT token</li>
+<li><strong>Bot User Check</strong>: Ensures bot user exists in the system</li>
+<li><strong>Conversation Validation</strong>: Decodes and validates conversation UUID</li>
+<li><strong>User Message</strong>: Saves user query as a message</li>
+<li><strong>AI Generation</strong>: Generates content using AI routing service</li>
+<li><strong>AI Message</strong>: Saves AI response as a message</li>
+<li><strong>Response</strong>: Returns generated content with conversation UUID</li>
+</ol>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="error-response-format">Error Response Format<a class="headerlink" href="#error-response-format" title="Link to this section">&para;</a></h3>
+<pre><code class="language-json">{
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;ERROR_TYPE&quot;,
+    &quot;message&quot;: &quot;Human readable error message&quot;,
+    &quot;error_id&quot;: &quot;UNIQUE_ERROR_ID&quot;
+  }
+}
+</code></pre>
+<h3 id="common-error-codes">Common Error Codes<a class="headerlink" href="#common-error-codes" title="Link to this section">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Error Code</th>
+<th>HTTP Status</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ERROR_INVALID_TOKEN</code></td>
+<td>401</td>
+<td>Invalid or expired JWT token</td>
+</tr>
+<tr>
+<td><code>ERROR_BOT_USER_NOT_FOUND</code></td>
+<td>500</td>
+<td>Bot user not found in system</td>
+</tr>
+<tr>
+<td><code>ERROR_CONVERSATION_CREATION_FAILED</code></td>
+<td>500</td>
+<td>Failed to create conversation</td>
+</tr>
+<tr>
+<td><code>ERROR_MESSAGE_CREATION_FAILED</code></td>
+<td>500</td>
+<td>Failed to save message</td>
+</tr>
+<tr>
+<td><code>ERROR_INVALID_CONVERSATION_UUID</code></td>
+<td>400/404</td>
+<td>Invalid or not found conversation UUID</td>
+</tr>
+<tr>
+<td><code>ERROR_CONTENT_GENERATION_FAILED</code></td>
+<td>400</td>
+<td>AI content generation failed</td>
+</tr>
+</tbody>
+</table>
+<h2 id="database-schema">Database Schema<a class="headerlink" href="#database-schema" title="Link to this section">&para;</a></h2>
+<h3 id="user-model-updates">User Model Updates<a class="headerlink" href="#user-model-updates" title="Link to this section">&para;</a></h3>
+<p>The User model now includes a <code>user_type</code> field using integer constants:</p>
+<pre><code class="language-python"># User type constants
+USER_TYPE_USER = 1
+USER_TYPE_BOT = 2
+
+class User(BaseModel):
+    # ... existing fields ...
+    user_type = Column(SmallInteger, default=USER_TYPE_USER, nullable=True)
+</code></pre>
+<h3 id="bot-user">Bot User<a class="headerlink" href="#bot-user" title="Link to this section">&para;</a></h3>
+<p>A dedicated bot user is automatically created on application startup:<br />
+- <strong>Email</strong>: bot@midora.ai<br />
+- <strong>Username</strong>: midora_bot<br />
+- <strong>Name</strong>: Midora Bot<br />
+- <strong>Type</strong>: 2 (BOT)<br />
+- <strong>Status</strong>: Active and verified</p>
+<h2 id="implementation-details">Implementation Details<a class="headerlink" href="#implementation-details" title="Link to this section">&para;</a></h2>
+<h3 id="services-used">Services Used<a class="headerlink" href="#services-used" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>AuthService</strong>: User authentication and token validation</li>
+<li><strong>BotUserService</strong>: Bot user management</li>
+<li><strong>ConversationService</strong>: Conversation creation and management</li>
+<li><strong>MessageService</strong>: Message creation and management</li>
+<li><strong>AIRoutingService</strong>: AI content generation</li>
+<li><strong>UUIDService</strong>: UUID encoding/decoding</li>
+</ol>
+<h3 id="repository-pattern">Repository Pattern<a class="headerlink" href="#repository-pattern" title="Link to this section">&para;</a></h3>
+<p>All database operations are handled through repositories:<br />
+- <strong>UserRepository</strong>: User and bot user operations<br />
+- <strong>ConversationRepository</strong>: Conversation operations<br />
+- <strong>MessageRepository</strong>: Message operations</p>
+<h3 id="error-handling_1">Error Handling<a class="headerlink" href="#error-handling_1" title="Link to this section">&para;</a></h3>
+<p>Uses centralized error handling with:<br />
+- <strong>Error Types</strong>: Defined in <code>app/constants/error_types.py</code><br />
+- <strong>Error Messages</strong>: Defined in <code>app/constants/error_messages.py</code><br />
+- <strong>Error Handler</strong>: <code>app/utils/error_handler.py</code></p>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="starting-a-new-conversation">Starting a New Conversation<a class="headerlink" href="#starting-a-new-conversation" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/ai-content/generate&quot; \
+  -H &quot;Authorization: Bearer &lt;jwt_token&gt;&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;query&quot;: &quot;What is artificial intelligence?&quot;
+  }'
+</code></pre>
+<h3 id="continuing-an-existing-conversation">Continuing an Existing Conversation<a class="headerlink" href="#continuing-an-existing-conversation" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/ai-content/generate&quot; \
+  -H &quot;Authorization: Bearer &lt;jwt_token&gt;&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;query&quot;: &quot;Can you explain more about machine learning?&quot;,
+    &quot;conversation_uuid&quot;: &quot;encoded-conversation-uuid&quot;
+  }'
+</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>JWT Authentication</strong>: All requests require valid JWT tokens</li>
+<li><strong>UUID Encoding</strong>: Conversation UUIDs are encoded for security</li>
+<li><strong>User Access Control</strong>: Users can only access their own conversations</li>
+<li><strong>Input Validation</strong>: All inputs are validated and sanitized</li>
+<li><strong>Error Information</strong>: Error responses don't expose sensitive information</li>
+</ol>
+<h2 id="performance-considerations">Performance Considerations<a class="headerlink" href="#performance-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Database Transactions</strong>: All database operations use transactions</li>
+<li><strong>Error Recovery</strong>: Failed operations are rolled back</li>
+<li><strong>Async Operations</strong>: AI generation is handled asynchronously</li>
+<li><strong>Connection Management</strong>: Database connections are properly managed</li>
+</ol>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<p>The API includes comprehensive unit tests covering:<br />
+- Authentication scenarios<br />
+- Conversation creation and management<br />
+- Message creation and persistence<br />
+- Error handling and edge cases<br />
+- Bot user integration</p>
+<h2 id="migration">Migration<a class="headerlink" href="#migration" title="Link to this section">&para;</a></h2>
+<p>To apply the database changes:</p>
+<pre><code class="language-bash">alembic upgrade head
+</code></pre>
+<p>This will add the <code>user_type</code> field to the users table and create the bot user on application startup. </p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

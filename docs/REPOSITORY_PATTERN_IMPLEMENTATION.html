@@ -1,0 +1,269 @@
+<h1 id="repository-pattern-implementation">Repository Pattern Implementation<a class="headerlink" href="#repository-pattern-implementation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document describes the implementation of the Repository Pattern in the conversation and message modules. The pattern separates business logic from data access logic, improving code maintainability, testability, and adherence to SOLID principles.</p>
+<h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Link to this section">&para;</a></h2>
+<h3 id="repository-pattern-structure">Repository Pattern Structure<a class="headerlink" href="#repository-pattern-structure" title="Link to this section">&para;</a></h3>
+<p>The system follows a layered architecture with clear separation of concerns:</p>
+<pre><code>┌─────────────────┐
+│   API Routes    │  ← HTTP endpoints and request handling
+├─────────────────┤
+│   Services      │  ← Business logic and orchestration
+├─────────────────┤
+│  Repositories   │  ← Data access and database operations
+├─────────────────┤
+│     Models      │  ← Database entities and relationships
+└─────────────────┘
+</code></pre>
+<h3 id="key-principles">Key Principles<a class="headerlink" href="#key-principles" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Single Responsibility Principle</strong>: Each class has one reason to change</li>
+<li><strong>Dependency Inversion</strong>: High-level modules don't depend on low-level modules</li>
+<li><strong>Separation of Concerns</strong>: Business logic is separated from data access logic</li>
+<li><strong>Testability</strong>: Each layer can be tested independently</li>
+</ol>
+<h2 id="repository-layer">Repository Layer<a class="headerlink" href="#repository-layer" title="Link to this section">&para;</a></h2>
+<h3 id="conversationrepository">ConversationRepository<a class="headerlink" href="#conversationrepository" title="Link to this section">&para;</a></h3>
+<p><strong>Location</strong>: <code>app/repositories/conversation_repository.py</code></p>
+<p><strong>Responsibilities</strong>:<br />
+- Database operations for conversations<br />
+- User access validation<br />
+- Conversation participant management<br />
+- UUID encoding/decoding for external APIs</p>
+<p><strong>Key Methods</strong>:</p>
+<pre><code class="language-python">class ConversationRepository:
+    def create_conversation(self, name: str, created_by: int) -&gt; Conversation
+    def add_conversation_users(self, conversation_id: int, user_ids: List[int]) -&gt; None
+    def get_conversation_by_encoded_uuid(self, encoded_uuid: str) -&gt; Optional[Conversation]
+    def get_conversations_for_user(self, user_id: int, page: int, per_page: int) -&gt; Dict[str, Any]
+    def check_user_access_to_conversation(self, conversation_id: int, user_id: int) -&gt; bool
+    def check_user_is_creator(self, conversation_id: int, user_id: int) -&gt; bool
+    def delete_conversation(self, conversation_id: int) -&gt; bool
+    def get_conversation_participants(self, conversation_id: int) -&gt; List[int]
+    def update_conversation_name(self, conversation_id: int, new_name: str) -&gt; bool
+</code></pre>
+<h3 id="messagerepository">MessageRepository<a class="headerlink" href="#messagerepository" title="Link to this section">&para;</a></h3>
+<p><strong>Location</strong>: <code>app/repositories/message_repository.py</code></p>
+<p><strong>Responsibilities</strong>:<br />
+- Database operations for messages<br />
+- Message-user relationship management<br />
+- Conversation access validation for messages<br />
+- Message ownership validation</p>
+<p><strong>Key Methods</strong>:</p>
+<pre><code class="language-python">class MessageRepository:
+    def create_message(self, content: str, sender_id: int, conversation_id: int) -&gt; Message
+    def add_message_users(self, message_id: int, user_ids: List[int]) -&gt; None
+    def get_message_by_encoded_uuid(self, encoded_uuid: str) -&gt; Optional[Message]
+    def get_messages_for_conversation(self, conversation_id: int, user_id: int, page: int, per_page: int) -&gt; Dict[str, Any]
+    def check_user_is_sender(self, message_id: int, user_id: int) -&gt; bool
+    def update_message_content(self, message_id: int, new_content: str) -&gt; bool
+    def delete_message(self, message_id: int) -&gt; bool
+    def get_conversation_by_encoded_uuid(self, encoded_uuid: str) -&gt; Optional[Conversation]
+    def check_user_access_to_conversation(self, conversation_id: int, user_id: int) -&gt; bool
+    def get_conversation_participants(self, conversation_id: int) -&gt; List[int]
+</code></pre>
+<h2 id="service-layer">Service Layer<a class="headerlink" href="#service-layer" title="Link to this section">&para;</a></h2>
+<h3 id="conversationservice">ConversationService<a class="headerlink" href="#conversationservice" title="Link to this section">&para;</a></h3>
+<p><strong>Location</strong>: <code>app/services/conversation_service.py</code></p>
+<p><strong>Responsibilities</strong>:<br />
+- Business logic for conversation operations<br />
+- Input validation<br />
+- Error handling and response formatting<br />
+- Orchestration of repository operations</p>
+<p><strong>Key Methods</strong>:</p>
+<pre><code class="language-python">class ConversationService:
+    def create_conversation(self, name: str, created_by: int, user_ids: List[int]) -&gt; Dict[str, Any]
+    def get_conversations_for_user(self, user_id: int, page: int, per_page: int) -&gt; Dict[str, Any]
+    def get_conversation_by_uuid(self, encoded_uuid: str, user_id: int) -&gt; Dict[str, Any]
+    def delete_conversation(self, encoded_uuid: str, user_id: int) -&gt; Dict[str, Any]
+</code></pre>
+<h3 id="messageservice">MessageService<a class="headerlink" href="#messageservice" title="Link to this section">&para;</a></h3>
+<p><strong>Location</strong>: <code>app/services/message_service.py</code></p>
+<p><strong>Responsibilities</strong>:<br />
+- Business logic for message operations<br />
+- Input validation<br />
+- Error handling and response formatting<br />
+- Orchestration of repository operations</p>
+<p><strong>Key Methods</strong>:</p>
+<pre><code class="language-python">class MessageService:
+    def create_message(self, content: str, sender_id: int, conversation_uuid: str) -&gt; Dict[str, Any]
+    def get_messages_for_conversation(self, conversation_uuid: str, user_id: int, page: int, per_page: int) -&gt; Dict[str, Any]
+    def update_message(self, message_uuid: str, content: str, user_id: int) -&gt; Dict[str, Any]
+    def delete_message(self, message_uuid: str, user_id: int) -&gt; Dict[str, Any]
+</code></pre>
+<h2 id="benefits-of-repository-pattern">Benefits of Repository Pattern<a class="headerlink" href="#benefits-of-repository-pattern" title="Link to this section">&para;</a></h2>
+<h3 id="1-separation-of-concerns">1. Separation of Concerns<a class="headerlink" href="#1-separation-of-concerns" title="Link to this section">&para;</a></h3>
+<p><strong>Before (Mixed Responsibilities)</strong>:</p>
+<pre><code class="language-python"># Old service with mixed concerns
+def create_conversation(self, name: str, created_by: int, user_ids: List[int]):
+    # Business validation
+    if not name or not name.strip():
+        return create_error_response(...)
+
+    # Database operations
+    conversation = Conversation(name=name.strip(), created_by=created_by)
+    self.db.add(conversation)
+    self.db.flush()
+
+    # More database operations
+    for user_id in user_ids:
+        conversation_user = ConversationUser(...)
+        self.db.add(conversation_user)
+
+    self.db.commit()
+    return {&quot;success&quot;: True, &quot;data&quot;: conversation.to_dict()}
+</code></pre>
+<p><strong>After (Separated Concerns)</strong>:</p>
+<pre><code class="language-python"># Service with business logic only
+def create_conversation(self, name: str, created_by: int, user_ids: List[int]):
+    # Business validation
+    if not name or not name.strip():
+        return create_error_response(...)
+
+    # Delegate to repository
+    conversation = self.conversation_repository.create_conversation(name, created_by)
+    self.conversation_repository.add_conversation_users(conversation.id, user_ids)
+
+    self.db.commit()
+    return {&quot;success&quot;: True, &quot;data&quot;: conversation.to_dict()}
+</code></pre>
+<h3 id="2-improved-testability">2. Improved Testability<a class="headerlink" href="#2-improved-testability" title="Link to this section">&para;</a></h3>
+<p><strong>Repository Testing</strong>:</p>
+<pre><code class="language-python">def test_create_conversation_success(self, conversation_repository, mock_db):
+    with patch('app.repositories.conversation_repository.Conversation') as mock_class:
+        mock_class.return_value = sample_conversation
+        result = conversation_repository.create_conversation(&quot;Test&quot;, 1)
+        assert result == sample_conversation
+</code></pre>
+<p><strong>Service Testing</strong>:</p>
+<pre><code class="language-python">def test_create_conversation_validation(self, conversation_service):
+    with patch.object(conversation_service.conversation_repository, 'create_conversation'):
+        result = conversation_service.create_conversation(&quot;&quot;, 1, [])
+        assert result[&quot;success&quot;] is False
+        assert &quot;EMPTY_CONVERSATION_NAME&quot; in result[&quot;error&quot;][&quot;type&quot;]
+</code></pre>
+<h3 id="3-database-abstraction">3. Database Abstraction<a class="headerlink" href="#3-database-abstraction" title="Link to this section">&para;</a></h3>
+<p>The repository pattern provides a clean abstraction over the database:</p>
+<pre><code class="language-python"># Repository handles all database complexity
+def get_conversations_for_user(self, user_id: int, page: int, per_page: int):
+    offset = (page - 1) * per_page
+    conversations_query = self.db.query(Conversation).join(
+        ConversationUser,
+        Conversation.id == ConversationUser.conversation_id
+    ).filter(ConversationUser.user_id == user_id)
+
+    total = conversations_query.count()
+    conversations = conversations_query.offset(offset).limit(per_page).all()
+
+    return {
+        &quot;conversations&quot;: conversations,
+        &quot;total&quot;: total,
+        &quot;page&quot;: page,
+        &quot;per_page&quot;: per_page,
+        &quot;total_pages&quot;: (total + per_page - 1) // per_page
+    }
+</code></pre>
+<h3 id="4-uuid-handling">4. UUID Handling<a class="headerlink" href="#4-uuid-handling" title="Link to this section">&para;</a></h3>
+<p>Repositories handle UUID encoding/decoding transparently:</p>
+<pre><code class="language-python">def get_conversation_by_encoded_uuid(self, encoded_uuid: str) -&gt; Optional[Conversation]:
+    try:
+        conversation_uuid = uuid_service.decode_uuid(encoded_uuid)
+        return self.get_conversation_by_uuid(conversation_uuid)
+    except ValueError:
+        return None
+</code></pre>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="repository-layer-errors">Repository Layer Errors<a class="headerlink" href="#repository-layer-errors" title="Link to this section">&para;</a></h3>
+<p>Repositories return simple success/failure indicators:</p>
+<pre><code class="language-python">def delete_conversation(self, conversation_id: int) -&gt; bool:
+    conversation = self.db.query(Conversation).filter(Conversation.id == conversation_id).first()
+    if conversation:
+        self.db.delete(conversation)
+        return True
+    return False
+</code></pre>
+<h3 id="service-layer-error-handling">Service Layer Error Handling<a class="headerlink" href="#service-layer-error-handling" title="Link to this section">&para;</a></h3>
+<p>Services handle error formatting and business logic errors:</p>
+<pre><code class="language-python">def delete_conversation(self, encoded_uuid: str, user_id: int) -&gt; Dict[str, Any]:
+    try:
+        conversation = self.conversation_repository.get_conversation_by_encoded_uuid(encoded_uuid)
+
+        if not conversation:
+            return create_error_response(ERROR_CONVERSATION_NOT_FOUND, error_id=&quot;CONV_DELETE_001&quot;)
+
+        if not self.conversation_repository.check_user_is_creator(conversation.id, user_id):
+            return create_error_response(ERROR_CONVERSATION_ACCESS_DENIED, error_id=&quot;CONV_DELETE_002&quot;)
+
+        if self.conversation_repository.delete_conversation(conversation.id):
+            self.db.commit()
+            return {&quot;success&quot;: True, &quot;message&quot;: &quot;Conversation deleted successfully&quot;}
+        else:
+            return create_error_response(ERROR_CONVERSATION_DELETION_FAILED, error_id=&quot;CONV_DELETE_004&quot;)
+
+    except Exception as e:
+        self.db.rollback()
+        return create_error_response(ERROR_CONVERSATION_DELETION_FAILED, error_id=&quot;CONV_DELETE_004&quot;)
+</code></pre>
+<h2 id="testing-strategy">Testing Strategy<a class="headerlink" href="#testing-strategy" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Repository Tests</strong>: Test database operations in isolation</li>
+<li><strong>Service Tests</strong>: Test business logic with mocked repositories</li>
+<li><strong>Integration Tests</strong>: Test complete workflows</li>
+</ol>
+<h3 id="test-structure">Test Structure<a class="headerlink" href="#test-structure" title="Link to this section">&para;</a></h3>
+<pre><code>test/unit/
+├── test_conversation_repository.py  # Repository unit tests
+├── test_message_repository.py       # Repository unit tests
+├── test_conversation_service.py     # Service unit tests (updated)
+└── test_message_service.py          # Service unit tests (updated)
+</code></pre>
+<h2 id="migration-guide">Migration Guide<a class="headerlink" href="#migration-guide" title="Link to this section">&para;</a></h2>
+<h3 id="for-developers">For Developers<a class="headerlink" href="#for-developers" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>New Features</strong>: Add repository methods first, then service methods</li>
+<li><strong>Database Changes</strong>: Modify repositories, services remain unchanged</li>
+<li><strong>Business Logic</strong>: Modify services, repositories remain unchanged</li>
+<li><strong>Testing</strong>: Test repositories and services separately</li>
+</ol>
+<h3 id="code-review-checklist">Code Review Checklist<a class="headerlink" href="#code-review-checklist" title="Link to this section">&para;</a></h3>
+<ul>
+<li>[ ] Repository methods handle only database operations</li>
+<li>[ ] Service methods contain only business logic</li>
+<li>[ ] Error handling is appropriate for each layer</li>
+<li>[ ] UUID encoding/decoding is handled in repositories</li>
+<li>[ ] Unit tests cover both layers independently</li>
+</ul>
+<h2 id="performance-considerations">Performance Considerations<a class="headerlink" href="#performance-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="repository-optimizations">Repository Optimizations<a class="headerlink" href="#repository-optimizations" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Query Optimization</strong>: Use appropriate joins and filters</li>
+<li><strong>Pagination</strong>: Implement efficient pagination in repositories</li>
+<li><strong>Caching</strong>: Consider caching frequently accessed data</li>
+</ol>
+<h3 id="service-optimizations">Service Optimizations<a class="headerlink" href="#service-optimizations" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Validation</strong>: Early validation to avoid unnecessary database calls</li>
+<li><strong>Batch Operations</strong>: Use repository batch methods when possible</li>
+<li><strong>Error Handling</strong>: Fail fast with proper error responses</li>
+</ol>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Generic Repository</strong>: Create base repository class for common operations</li>
+<li><strong>Caching Layer</strong>: Add caching between service and repository layers</li>
+<li><strong>Event System</strong>: Implement domain events for complex workflows</li>
+<li><strong>Audit Trail</strong>: Add audit logging for data changes</li>
+</ol>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The Repository Pattern implementation provides:</p>
+<ul>
+<li><strong>Clean Architecture</strong>: Clear separation of concerns</li>
+<li><strong>Maintainability</strong>: Easy to modify and extend</li>
+<li><strong>Testability</strong>: Independent testing of each layer</li>
+<li><strong>Scalability</strong>: Easy to add new features and optimizations</li>
+<li><strong>SOLID Principles</strong>: Adherence to software design principles</li>
+</ul>
+<p>This pattern ensures that the codebase remains clean, maintainable, and follows best practices for enterprise applications. </p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

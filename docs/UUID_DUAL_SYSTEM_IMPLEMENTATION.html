@@ -1,0 +1,360 @@
+<h1 id="dual-uuid-system-implementation">Dual UUID System Implementation<a class="headerlink" href="#dual-uuid-system-implementation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document summarizes the implementation of a dual UUID system in the Midora AI backend application. The system provides enhanced security by maintaining both original UUIDs (for internal use) and encoded UUIDs (for API responses), ensuring that original UUIDs are never exposed to end users.</p>
+<h2 id="key-changes-made">Key Changes Made<a class="headerlink" href="#key-changes-made" title="Link to this section">&para;</a></h2>
+<h3 id="1-base-model-updates-appmodelsbasepy">1. Base Model Updates (<code>app/models/base.py</code>)<a class="headerlink" href="#1-base-model-updates-appmodelsbasepy" title="Link to this section">&para;</a></h3>
+<p><strong>Before:</strong></p>
+<pre><code class="language-python">def to_dict(self):
+    return {
+        &quot;id&quot;: self.id,
+        &quot;uuid&quot;: uuid_service.encode_uuid(self.uuid) if self.uuid else None,
+        &quot;created_at&quot;: self.created_at.isoformat() if self.created_at else None,
+        &quot;updated_at&quot;: self.updated_at.isoformat() if self.updated_at else None
+    }
+</code></pre>
+<p><strong>After:</strong></p>
+<pre><code class="language-python">def to_dict(self):
+    return {
+        &quot;id&quot;: self.id,
+        &quot;uuid&quot;: self.uuid,  # Original UUID
+        &quot;encoded_uuid&quot;: uuid_service.encode_uuid(self.uuid) if self.uuid else None,  # Encoded UUID
+        &quot;created_at&quot;: self.created_at.isoformat() if self.created_at else None,
+        &quot;updated_at&quot;: self.updated_at.isoformat() if self.updated_at else None
+    }
+</code></pre>
+<h3 id="2-model-updates">2. Model Updates<a class="headerlink" href="#2-model-updates" title="Link to this section">&para;</a></h3>
+<p>Updated all models to include both UUIDs in their <code>to_dict()</code> methods:</p>
+<ul>
+<li><strong>User Model</strong> (<code>app/models/user.py</code>)</li>
+<li><strong>Conversation Model</strong> (<code>app/models/conversation.py</code>)</li>
+<li><strong>Message Model</strong> (<code>app/models/message.py</code>)</li>
+<li><strong>ConversationUser Model</strong> (<code>app/models/conversation_user.py</code>)</li>
+<li><strong>MessageUser Model</strong> (<code>app/models/message_user.py</code>)</li>
+<li><strong>VerifyToken Model</strong> (<code>app/models/verify_token.py</code>)</li>
+</ul>
+<p><strong>Pattern Applied:</strong></p>
+<pre><code class="language-python">def to_dict(self):
+    base_dict = super().to_dict()
+    model_dict = {
+        &quot;uuid&quot;: base_dict[&quot;uuid&quot;],           # Original UUID
+        &quot;encoded_uuid&quot;: base_dict[&quot;encoded_uuid&quot;],  # Encoded UUID
+        # ... model-specific fields
+    }
+    return model_dict
+</code></pre>
+<h3 id="3-schema-based-uuid-encoding-appschemasbasepy">3. Schema-Based UUID Encoding (<code>app/schemas/base.py</code>)<a class="headerlink" href="#3-schema-based-uuid-encoding-appschemasbasepy" title="Link to this section">&para;</a></h3>
+<p>Created a new base schema system that automatically handles UUID encoding:</p>
+<pre><code class="language-python">class BaseResponseSchema(BaseModel):
+    &quot;&quot;&quot;
+    Base response schema that automatically handles UUID encoding.
+    &quot;&quot;&quot;
+
+    @model_validator(mode='before')
+    @classmethod
+    def encode_uuid_fields(cls, data):
+        &quot;&quot;&quot;
+        Model validator that automatically encodes UUID fields.
+        &quot;&quot;&quot;
+        if isinstance(data, dict):
+            # If the dict has both uuid and encoded_uuid, use encoded_uuid as uuid
+            if 'uuid' in data and 'encoded_uuid' in data:
+                data['uuid'] = data['encoded_uuid']
+                # Remove the encoded_uuid field to hide it from the response
+                del data['encoded_uuid']
+            # If only uuid exists, encode it
+            elif 'uuid' in data and data['uuid']:
+                try:
+                    data['uuid'] = uuid_service.encode_uuid(data['uuid'])
+                except (ValueError, TypeError):
+                    # If encoding fails, keep the original UUID
+                    pass
+        return data
+
+    class Config:
+        from_attributes = True
+</code></pre>
+<h3 id="4-response-schema-updates">4. Response Schema Updates<a class="headerlink" href="#4-response-schema-updates" title="Link to this section">&para;</a></h3>
+<p>Updated all response schemas to inherit from <code>BaseResponseSchema</code>:</p>
+<h4 id="user-schema-appschemasuserpy">User Schema (<code>app/schemas/user.py</code>)<a class="headerlink" href="#user-schema-appschemasuserpy" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">class UserResponse(UserBase, BaseResponseSchema):
+    &quot;&quot;&quot;
+    User response model with automatic UUID encoding.
+    &quot;&quot;&quot;
+    uuid: str  # This will automatically contain the encoded UUID
+    username: str
+    is_active: bool
+    is_verified: bool
+</code></pre>
+<h4 id="conversation-schema-appschemasconversationpy">Conversation Schema (<code>app/schemas/conversation.py</code>)<a class="headerlink" href="#conversation-schema-appschemasconversationpy" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">class ConversationResponse(ConversationBase, BaseResponseSchema):
+    &quot;&quot;&quot;
+    Conversation response model with automatic UUID encoding.
+    &quot;&quot;&quot;
+    uuid: str  # This will automatically contain the encoded UUID
+    created_at: Optional[datetime]
+    updated_at: Optional[datetime]
+</code></pre>
+<h4 id="message-schema-appschemasmessagepy">Message Schema (<code>app/schemas/message.py</code>)<a class="headerlink" href="#message-schema-appschemasmessagepy" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">class MessageResponse(MessageBase, BaseResponseSchema):
+    &quot;&quot;&quot;
+    Message response model with automatic UUID encoding.
+    &quot;&quot;&quot;
+    uuid: str  # This will automatically contain the encoded UUID
+    created_at: Optional[datetime]
+    updated_at: Optional[datetime]
+</code></pre>
+<h3 id="5-service-layer-simplification">5. Service Layer Simplification<a class="headerlink" href="#5-service-layer-simplification" title="Link to this section">&para;</a></h3>
+<p>Removed formatting function calls from all services:</p>
+<h4 id="conversation-service-appservicesconversation_servicepy">Conversation Service (<code>app/services/conversation_service.py</code>)<a class="headerlink" href="#conversation-service-appservicesconversation_servicepy" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python"># Before
+return {
+    &quot;success&quot;: True,
+    &quot;data&quot;: format_model_response(conversation.to_dict())
+}
+
+# After
+return {
+    &quot;success&quot;: True,
+    &quot;data&quot;: conversation.to_dict()
+}
+</code></pre>
+<h4 id="message-service-appservicesmessage_servicepy">Message Service (<code>app/services/message_service.py</code>)<a class="headerlink" href="#message-service-appservicesmessage_servicepy" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python"># Before
+return {
+    &quot;success&quot;: True,
+    &quot;data&quot;: format_model_response(message.to_dict())
+}
+
+# After
+return {
+    &quot;success&quot;: True,
+    &quot;data&quot;: message.to_dict()
+}
+</code></pre>
+<h3 id="6-api-route-simplification">6. API Route Simplification<a class="headerlink" href="#6-api-route-simplification" title="Link to this section">&para;</a></h3>
+<p>Removed formatting function calls from API routes:</p>
+<h4 id="auth-routes-approutesv1auth_routespy">Auth Routes (<code>app/routes/v1/auth_routes.py</code>)<a class="headerlink" href="#auth-routes-approutesv1auth_routespy" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python"># Before
+user_dict = format_model_response(user.to_dict())
+return UserResponse(**user_dict)
+
+# After
+user_dict = user.to_dict()
+return UserResponse(**user_dict)
+</code></pre>
+<h2 id="uuid-flow-architecture">UUID Flow Architecture<a class="headerlink" href="#uuid-flow-architecture" title="Link to this section">&para;</a></h2>
+<h3 id="1-database-storage">1. Database Storage<a class="headerlink" href="#1-database-storage" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Original UUID</strong>: Stored in database as <code>uuid</code> field</li>
+<li><strong>Format</strong>: Standard UUID4 format (e.g., <code>550e8400-e29b-41d4-a716-446655440000</code>)</li>
+</ul>
+<h3 id="2-internal-operations">2. Internal Operations<a class="headerlink" href="#2-internal-operations" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Model Instances</strong>: Contain original UUID in <code>uuid</code> field</li>
+<li><strong>to_dict() Method</strong>: Returns both original and encoded UUIDs</li>
+<li><strong>Repository Operations</strong>: Use original UUID for database queries</li>
+</ul>
+<h3 id="3-api-request-flow">3. API Request Flow<a class="headerlink" href="#3-api-request-flow" title="Link to this section">&para;</a></h3>
+<pre><code>Client Request (encoded UUID) 
+    ↓
+Route Handler (decode UUID)
+    ↓
+Service Layer (use decoded UUID)
+    ↓
+Repository (query with original UUID)
+    ↓
+Database (return model with original UUID)
+</code></pre>
+<h3 id="4-api-response-flow">4. API Response Flow<a class="headerlink" href="#4-api-response-flow" title="Link to this section">&para;</a></h3>
+<pre><code>Database (model with original UUID)
+    ↓
+Repository (return model)
+    ↓
+Service Layer (return model.to_dict())
+    ↓
+Route Handler (create schema instance)
+    ↓
+Schema (auto-encode UUID)
+    ↓
+Client Response (encoded UUID only)
+</code></pre>
+<h2 id="security-benefits">Security Benefits<a class="headerlink" href="#security-benefits" title="Link to this section">&para;</a></h2>
+<h3 id="1-uuid-obfuscation">1. UUID Obfuscation<a class="headerlink" href="#1-uuid-obfuscation" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Original UUIDs are never exposed in API responses</li>
+<li>Encoded UUIDs provide an additional security layer</li>
+<li>Prevents UUID enumeration attacks</li>
+</ul>
+<h3 id="2-internal-flexibility">2. Internal Flexibility<a class="headerlink" href="#2-internal-flexibility" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Services have access to both UUIDs internally</li>
+<li>No need to decode UUIDs multiple times</li>
+<li>Efficient database operations with original UUIDs</li>
+</ul>
+<h3 id="3-api-consistency">3. API Consistency<a class="headerlink" href="#3-api-consistency" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All API responses use encoded UUIDs</li>
+<li>Consistent security across all endpoints</li>
+<li>Clear separation between internal and external data</li>
+</ul>
+<h2 id="implementation-guidelines">Implementation Guidelines<a class="headerlink" href="#implementation-guidelines" title="Link to this section">&para;</a></h2>
+<h3 id="1-creating-new-models">1. Creating New Models<a class="headerlink" href="#1-creating-new-models" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.models.base import BaseModel
+
+class NewModel(BaseModel):
+    __tablename__ = &quot;new_table&quot;
+
+    # Add model-specific fields
+    name = Column(String, nullable=False)
+
+    def to_dict(self):
+        base_dict = super().to_dict()
+        return {
+            &quot;uuid&quot;: base_dict[&quot;uuid&quot;],
+            &quot;encoded_uuid&quot;: base_dict[&quot;encoded_uuid&quot;],
+            &quot;name&quot;: self.name,
+            &quot;created_at&quot;: base_dict[&quot;created_at&quot;],
+            &quot;updated_at&quot;: base_dict[&quot;updated_at&quot;]
+        }
+</code></pre>
+<h3 id="2-creating-new-response-schemas">2. Creating New Response Schemas<a class="headerlink" href="#2-creating-new-response-schemas" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.schemas.base import BaseResponseSchema
+
+class NewModelResponse(BaseResponseSchema):
+    &quot;&quot;&quot;
+    New model response with automatic UUID encoding.
+    &quot;&quot;&quot;
+    uuid: str  # Will automatically contain encoded UUID
+    name: str
+    # ... other fields
+</code></pre>
+<h3 id="3-creating-new-services">3. Creating New Services<a class="headerlink" href="#3-creating-new-services" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">class NewService:
+    def get_item(self, item_id: int):
+        item = self.repository.get_item_by_id(item_id)
+        return {
+            &quot;success&quot;: True,
+            &quot;data&quot;: item.to_dict()  # No formatting needed
+        }
+
+    def get_items(self):
+        items = self.repository.get_items()
+        return {
+            &quot;success&quot;: True,
+            &quot;data&quot;: [item.to_dict() for item in items]  # No formatting needed
+        }
+</code></pre>
+<h3 id="4-creating-new-api-routes">4. Creating New API Routes<a class="headerlink" href="#4-creating-new-api-routes" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.services.uuid_service import uuid_service
+from app.schemas.new_model import NewModelResponse
+
+@router.get(&quot;/{item_uuid}&quot;, response_model=NewModelResponse)
+async def get_item(item_uuid: str):
+    # Decode UUID from request
+    try:
+        decoded_uuid = uuid_service.decode_uuid(item_uuid)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=&quot;Invalid UUID&quot;)
+
+    # Use decoded UUID for service call
+    result = service.get_item_by_uuid(decoded_uuid)
+
+    # Create schema instance (UUID encoding happens automatically)
+    return NewModelResponse(**result[&quot;data&quot;])
+</code></pre>
+<h2 id="testing-considerations">Testing Considerations<a class="headerlink" href="#testing-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="1-unit-tests-for-schemas">1. Unit Tests for Schemas<a class="headerlink" href="#1-unit-tests-for-schemas" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">def test_schema_uuid_encoding():
+    # Test data with both UUIDs
+    test_data = {
+        &quot;uuid&quot;: &quot;550e8400-e29b-41d4-a716-446655440000&quot;,
+        &quot;encoded_uuid&quot;: &quot;00004455-5666-41d4-a716-e29b550e8400&quot;,
+        &quot;name&quot;: &quot;Test Item&quot;
+    }
+
+    schema = NewModelResponse(**test_data)
+
+    # Verify encoded UUID is used
+    assert schema.uuid == &quot;00004455-5666-41d4-a716-e29b550e8400&quot;
+    # Verify encoded_uuid field is not accessible
+    assert not hasattr(schema, 'encoded_uuid')
+</code></pre>
+<h3 id="2-integration-tests">2. Integration Tests<a class="headerlink" href="#2-integration-tests" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">def test_api_uuid_flow():
+    # Create model
+    model = NewModel()
+    db.add(model)
+    db.commit()
+
+    # Get encoded UUID for API
+    encoded_uuid = uuid_service.encode_uuid(model.uuid)
+
+    # Simulate API request
+    decoded_uuid = uuid_service.decode_uuid(encoded_uuid)
+    retrieved_model = db.query(NewModel).filter(NewModel.uuid == decoded_uuid).first()
+
+    # Create schema instance
+    schema = NewModelResponse(**retrieved_model.to_dict())
+
+    assert schema.uuid == encoded_uuid
+    assert retrieved_model.uuid != encoded_uuid
+</code></pre>
+<h2 id="migration-notes">Migration Notes<a class="headerlink" href="#migration-notes" title="Link to this section">&para;</a></h2>
+<h3 id="1-existing-code-compatibility">1. Existing Code Compatibility<a class="headerlink" href="#1-existing-code-compatibility" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All existing API endpoints continue to work</li>
+<li>No breaking changes to external APIs</li>
+<li>Internal code has access to both UUIDs</li>
+</ul>
+<h3 id="2-database-schema">2. Database Schema<a class="headerlink" href="#2-database-schema" title="Link to this section">&para;</a></h3>
+<ul>
+<li>No changes required to existing database schema</li>
+<li>Original UUIDs remain in the <code>uuid</code> field</li>
+<li>No migration scripts needed</li>
+</ul>
+<h3 id="3-performance-impact">3. Performance Impact<a class="headerlink" href="#3-performance-impact" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Minimal performance impact</li>
+<li>UUID encoding/decoding is fast</li>
+<li>Schema validation adds negligible overhead</li>
+</ul>
+<h2 id="schema-based-benefits">Schema-Based Benefits<a class="headerlink" href="#schema-based-benefits" title="Link to this section">&para;</a></h2>
+<h3 id="1-cleaner-code">1. Cleaner Code<a class="headerlink" href="#1-cleaner-code" title="Link to this section">&para;</a></h3>
+<ul>
+<li>No need for formatting functions</li>
+<li>UUID encoding is handled automatically by schemas</li>
+<li>Less boilerplate code in services and routes</li>
+</ul>
+<h3 id="2-better-type-safety">2. Better Type Safety<a class="headerlink" href="#2-better-type-safety" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Pydantic provides runtime type validation</li>
+<li>Automatic serialization/deserialization</li>
+<li>Better IDE support and autocomplete</li>
+</ul>
+<h3 id="3-consistent-behavior">3. Consistent Behavior<a class="headerlink" href="#3-consistent-behavior" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All response schemas handle UUID encoding the same way</li>
+<li>Centralized logic in base schema</li>
+<li>Easier to maintain and update</li>
+</ul>
+<h3 id="4-automatic-documentation">4. Automatic Documentation<a class="headerlink" href="#4-automatic-documentation" title="Link to this section">&para;</a></h3>
+<ul>
+<li>OpenAPI/Swagger documentation is automatically generated</li>
+<li>Schema validation is documented</li>
+<li>Better API documentation</li>
+</ul>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The schema-based dual UUID system provides enhanced security while maintaining flexibility for internal operations. The implementation ensures that:</p>
+<ol>
+<li><strong>Original UUIDs are never exposed</strong> in API responses</li>
+<li><strong>Internal operations have access</strong> to both UUIDs for efficiency</li>
+<li><strong>API consistency</strong> is maintained across all endpoints</li>
+<li><strong>Security is enhanced</strong> through UUID obfuscation</li>
+<li><strong>Code is cleaner</strong> with automatic schema-based UUID encoding</li>
+<li><strong>Type safety</strong> is improved with Pydantic validation</li>
+</ol>
+<p>This system follows the principle of defense in depth by adding an additional security layer while maintaining the usability and performance of the application. The schema-based approach provides a more elegant and maintainable solution compared to the previous formatting function approach. </p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

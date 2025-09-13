@@ -1,0 +1,456 @@
+<h1 id="base-model-api-documentation">Base Model API Documentation<a class="headerlink" href="#base-model-api-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The <code>BaseModel</code> class provides a foundation for all database models in the Midora AI backend application. It implements common fields and functionality that are shared across all entities, including a dual UUID system for enhanced security and internal flexibility.</p>
+<h2 id="class-definition">Class Definition<a class="headerlink" href="#class-definition" title="Link to this section">&para;</a></h2>
+<pre><code class="language-python">class BaseModel(Base):
+    __abstract__ = True
+
+    id = Column(Integer, primary_key=True, index=True)
+    uuid = Column(String(36), unique=True, index=True, nullable=False, default=lambda: str(uuid.uuid4()))
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+</code></pre>
+<h2 id="fields">Fields<a class="headerlink" href="#fields" title="Link to this section">&para;</a></h2>
+<h3 id="id">id<a class="headerlink" href="#id" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Type</strong>: <code>Integer</code></li>
+<li><strong>Primary Key</strong>: Yes</li>
+<li><strong>Indexed</strong>: Yes</li>
+<li><strong>Description</strong>: Internal database identifier for the record</li>
+</ul>
+<h3 id="uuid">uuid<a class="headerlink" href="#uuid" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Type</strong>: <code>String(36)</code></li>
+<li><strong>Unique</strong>: Yes</li>
+<li><strong>Indexed</strong>: Yes</li>
+<li><strong>Nullable</strong>: No</li>
+<li><strong>Default</strong>: Auto-generated UUID4 string</li>
+<li><strong>Description</strong>: Original UUID stored in the database</li>
+</ul>
+<h3 id="created_at">created_at<a class="headerlink" href="#created_at" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Type</strong>: <code>DateTime(timezone=True)</code></li>
+<li><strong>Default</strong>: Current timestamp (server-side)</li>
+<li><strong>Description</strong>: Timestamp when the record was created</li>
+</ul>
+<h3 id="updated_at">updated_at<a class="headerlink" href="#updated_at" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Type</strong>: <code>DateTime(timezone=True)</code></li>
+<li><strong>Default</strong>: Current timestamp on update</li>
+<li><strong>Description</strong>: Timestamp when the record was last modified</li>
+</ul>
+<h2 id="methods">Methods<a class="headerlink" href="#methods" title="Link to this section">&para;</a></h2>
+<h3 id="repr"><strong>repr</strong>()<a class="headerlink" href="#repr" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">def __repr__(self):
+    return f&quot;&lt;{self.__class__.__name__}(id={self.id}, uuid={self.uuid})&gt;&quot;
+</code></pre>
+<p><strong>Returns</strong>: String representation of the model instance</p>
+<h3 id="to_dict">to_dict()<a class="headerlink" href="#to_dict" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">def to_dict(self):
+    return {
+        &quot;id&quot;: self.id,
+        &quot;uuid&quot;: self.uuid,  # Original UUID
+        &quot;encoded_uuid&quot;: uuid_service.encode_uuid(self.uuid) if self.uuid else None,  # Encoded UUID
+        &quot;created_at&quot;: self.created_at.isoformat() if self.created_at else None,
+        &quot;updated_at&quot;: self.updated_at.isoformat() if self.updated_at else None
+    }
+</code></pre>
+<p><strong>Returns</strong>: Dictionary representation of the model with both original and encoded UUIDs, plus ISO-formatted timestamps</p>
+<p><strong>Note</strong>: This method returns both UUIDs for internal use. For API responses, use the <code>format_model_response()</code> utility function to expose only the encoded UUID.</p>
+<h2 id="uuid-handling-pattern">UUID Handling Pattern<a class="headerlink" href="#uuid-handling-pattern" title="Link to this section">&para;</a></h2>
+<h3 id="internal-vs-external-uuids">Internal vs External UUIDs<a class="headerlink" href="#internal-vs-external-uuids" title="Link to this section">&para;</a></h3>
+<p>The system implements a dual UUID approach:</p>
+<ol>
+<li><strong>Original UUID (<code>uuid</code>)</strong>: The actual UUID stored in the database</li>
+<li><strong>Encoded UUID (<code>encoded_uuid</code>)</strong>: A securely encoded version for API responses</li>
+</ol>
+<h3 id="internal-usage">Internal Usage<a class="headerlink" href="#internal-usage" title="Link to this section">&para;</a></h3>
+<p>For internal operations, both UUIDs are available:</p>
+<pre><code class="language-python"># Model instance contains both UUIDs
+model_dict = my_model.to_dict()
+print(model_dict[&quot;uuid&quot;])        # Original UUID: &quot;550e8400-e29b-41d4-a716-446655440000&quot;
+print(model_dict[&quot;encoded_uuid&quot;]) # Encoded UUID: &quot;00004455-5666-41d4-a716-e29b550e8400&quot;
+</code></pre>
+<h3 id="api-response-formatting">API Response Formatting<a class="headerlink" href="#api-response-formatting" title="Link to this section">&para;</a></h3>
+<p>For API responses, use the <code>format_model_response()</code> utility:</p>
+<pre><code class="language-python">from app.utils.error_handler import format_model_response
+
+# Format for API response
+api_response = format_model_response(model.to_dict())
+# Result: {&quot;uuid&quot;: &quot;00004455-5666-41d4-a716-e29b550e8400&quot;, ...}
+# Note: encoded_uuid field is removed, original UUID is hidden
+</code></pre>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="creating-a-model-that-inherits-from-basemodel">Creating a Model that Inherits from BaseModel<a class="headerlink" href="#creating-a-model-that-inherits-from-basemodel" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.models.base import BaseModel
+from sqlalchemy import Column, String
+
+class MyModel(BaseModel):
+    __tablename__ = &quot;my_table&quot;
+
+    name = Column(String, nullable=False)
+    description = Column(String, nullable=True)
+</code></pre>
+<h3 id="accessing-base-model-fields">Accessing Base Model Fields<a class="headerlink" href="#accessing-base-model-fields" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python"># Create a new instance
+my_instance = MyModel(name=&quot;Test Item&quot;)
+
+# Access base fields
+print(my_instance.id)        # None (not yet saved)
+print(my_instance.uuid)      # Auto-generated UUID
+print(my_instance.created_at) # None (not yet saved)
+print(my_instance.updated_at) # None (not yet saved)
+
+# Save to database
+db.add(my_instance)
+db.commit()
+
+# After saving
+print(my_instance.id)        # Database-generated ID
+print(my_instance.uuid)      # Auto-generated UUID
+print(my_instance.created_at) # Current timestamp
+print(my_instance.updated_at) # None (not yet updated)
+</code></pre>
+<h3 id="converting-to-dictionary">Converting to Dictionary<a class="headerlink" href="#converting-to-dictionary" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python"># Convert model to dictionary (internal use)
+model_dict = my_instance.to_dict()
+
+# Result:
+# {
+#     &quot;id&quot;: 1,
+#     &quot;uuid&quot;: &quot;550e8400-e29b-41d4-a716-446655440000&quot;,  # Original UUID
+#     &quot;encoded_uuid&quot;: &quot;00004455-5666-41d4-a716-e29b550e8400&quot;,  # Encoded UUID
+#     &quot;created_at&quot;: &quot;2024-01-01T12:00:00+00:00&quot;,
+#     &quot;updated_at&quot;: None
+# }
+
+# Format for API response
+from app.utils.error_handler import format_model_response
+api_dict = format_model_response(model_dict)
+
+# Result:
+# {
+#     &quot;id&quot;: 1,
+#     &quot;uuid&quot;: &quot;00004455-5666-41d4-a716-e29b550e8400&quot;,  # Only encoded UUID
+#     &quot;created_at&quot;: &quot;2024-01-01T12:00:00+00:00&quot;,
+#     &quot;updated_at&quot;: None
+# }
+</code></pre>
+<h2 id="service-layer-implementation">Service Layer Implementation<a class="headerlink" href="#service-layer-implementation" title="Link to this section">&para;</a></h2>
+<h3 id="service-response-formatting">Service Response Formatting<a class="headerlink" href="#service-response-formatting" title="Link to this section">&para;</a></h3>
+<p>All services should use the formatting utilities for API responses:</p>
+<pre><code class="language-python">from app.utils.error_handler import format_model_response, format_model_list_response
+
+class MyService:
+    def get_item(self, item_id: int):
+        item = self.repository.get_item_by_id(item_id)
+        return {
+            &quot;success&quot;: True,
+            &quot;data&quot;: format_model_response(item.to_dict())
+        }
+
+    def get_items(self, page: int = 1):
+        items = self.repository.get_items(page)
+        return {
+            &quot;success&quot;: True,
+            &quot;data&quot;: {
+                &quot;items&quot;: format_model_list_response([item.to_dict() for item in items]),
+                &quot;page&quot;: page
+            }
+        }
+</code></pre>
+<h3 id="repository-pattern">Repository Pattern<a class="headerlink" href="#repository-pattern" title="Link to this section">&para;</a></h3>
+<p>Repositories work with original UUIDs for database operations:</p>
+<pre><code class="language-python">class MyRepository:
+    def get_by_uuid(self, uuid: str):
+        # Use original UUID for database queries
+        return self.db.query(MyModel).filter(MyModel.uuid == uuid).first()
+
+    def get_by_encoded_uuid(self, encoded_uuid: str):
+        # Decode UUID for database queries
+        from app.services.uuid_service import uuid_service
+        original_uuid = uuid_service.decode_uuid(encoded_uuid)
+        return self.get_by_uuid(original_uuid)
+</code></pre>
+<h2 id="database-schema">Database Schema<a class="headerlink" href="#database-schema" title="Link to this section">&para;</a></h2>
+<h3 id="table-structure">Table Structure<a class="headerlink" href="#table-structure" title="Link to this section">&para;</a></h3>
+<p>All tables inheriting from <code>BaseModel</code> will have the following structure:</p>
+<pre><code class="language-sql">CREATE TABLE table_name (
+    id SERIAL PRIMARY KEY,
+    uuid VARCHAR(36) UNIQUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE,
+    -- Additional model-specific columns
+);
+</code></pre>
+<h3 id="indexes">Indexes<a class="headerlink" href="#indexes" title="Link to this section">&para;</a></h3>
+<p>The following indexes are automatically created:</p>
+<ol>
+<li><strong>Primary Key Index</strong>: <code>id</code></li>
+<li><strong>Unique Index</strong>: <code>uuid</code></li>
+<li><strong>Regular Index</strong>: <code>uuid</code> (for query performance)</li>
+</ol>
+<h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Link to this section">&para;</a></h2>
+<h3 id="1-model-inheritance">1. Model Inheritance<a class="headerlink" href="#1-model-inheritance" title="Link to this section">&para;</a></h3>
+<p>Always inherit from <code>BaseModel</code> for new models:</p>
+<pre><code class="language-python"># ✅ Correct
+class User(BaseModel):
+    __tablename__ = &quot;users&quot;
+    # model-specific fields
+
+# ❌ Incorrect
+class User(Base):
+    __tablename__ = &quot;users&quot;
+    # Missing common fields
+</code></pre>
+<h3 id="2-uuid-usage-in-services">2. UUID Usage in Services<a class="headerlink" href="#2-uuid-usage-in-services" title="Link to this section">&para;</a></h3>
+<p>Use appropriate UUID handling in services:</p>
+<pre><code class="language-python"># ✅ Correct - Use formatting for API responses
+def get_user_response(user):
+    return format_model_response(user.to_dict())
+
+# ✅ Correct - Use original UUID for internal operations
+def get_user_by_uuid(uuid):
+    return db.query(User).filter(User.uuid == uuid).first()
+
+# ✅ Correct - Decode UUID from API requests
+def get_user_by_encoded_uuid(encoded_uuid):
+    original_uuid = uuid_service.decode_uuid(encoded_uuid)
+    return get_user_by_uuid(original_uuid)
+</code></pre>
+<h3 id="3-api-route-implementation">3. API Route Implementation<a class="headerlink" href="#3-api-route-implementation" title="Link to this section">&para;</a></h3>
+<p>Handle UUID encoding/decoding in routes:</p>
+<pre><code class="language-python">@router.get(&quot;/{item_uuid}&quot;)
+async def get_item(item_uuid: str):
+    # Decode UUID from request
+    try:
+        decoded_uuid = uuid_service.decode_uuid(item_uuid)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=&quot;Invalid UUID&quot;)
+
+    # Use decoded UUID for service call
+    result = service.get_item_by_uuid(decoded_uuid)
+
+    # Service returns formatted response with encoded UUID
+    return result[&quot;data&quot;]
+</code></pre>
+<h3 id="4-timestamp-handling">4. Timestamp Handling<a class="headerlink" href="#4-timestamp-handling" title="Link to this section">&para;</a></h3>
+<p>Use ISO format for API responses:</p>
+<pre><code class="language-python"># ✅ Correct
+def to_api_dict(self):
+    return {
+        &quot;uuid&quot;: self.encoded_uuid,  # Use encoded UUID for API
+        &quot;created_at&quot;: self.created_at.isoformat() if self.created_at else None,
+        &quot;updated_at&quot;: self.updated_at.isoformat() if self.updated_at else None
+    }
+</code></pre>
+<h3 id="5-database-queries">5. Database Queries<a class="headerlink" href="#5-database-queries" title="Link to this section">&para;</a></h3>
+<p>Use appropriate fields for different query types:</p>
+<pre><code class="language-python"># Internal operations - use original UUID
+user = db.query(User).filter(User.uuid == user_uuid).first()
+
+# External operations - decode encoded UUID
+user = db.query(User).filter(User.uuid == uuid_service.decode_uuid(encoded_uuid)).first()
+
+# Timestamp queries
+recent_users = db.query(User).filter(
+    User.created_at &gt;= datetime.utcnow() - timedelta(days=7)
+).all()
+</code></pre>
+<h3 id="6-model-relationships">6. Model Relationships<a class="headerlink" href="#6-model-relationships" title="Link to this section">&para;</a></h3>
+<p>Use ID-based relationships for better performance:</p>
+<pre><code class="language-python"># ✅ Correct - Use ID for foreign keys
+class VerifyToken(BaseModel):
+    user_id = Column(Integer, ForeignKey(&quot;users.id&quot;), nullable=False)
+    user = relationship(&quot;User&quot;, back_populates=&quot;verify_tokens&quot;)
+
+# ❌ Incorrect - Don't use UUID for foreign keys
+class VerifyToken(BaseModel):
+    user_uuid = Column(String(36), ForeignKey(&quot;users.uuid&quot;), nullable=False)
+</code></pre>
+<p><strong>Benefits of ID-based relationships:</strong><br />
+- Better database performance<br />
+- Smaller storage footprint<br />
+- Faster joins and queries<br />
+- Simpler indexing</p>
+<h2 id="migration-considerations">Migration Considerations<a class="headerlink" href="#migration-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="adding-basemodel-to-existing-models">Adding BaseModel to Existing Models<a class="headerlink" href="#adding-basemodel-to-existing-models" title="Link to this section">&para;</a></h3>
+<ol>
+<li>
+<p><strong>Add UUID Column</strong>:<br />
+<code>sql
+   ALTER TABLE existing_table ADD COLUMN uuid VARCHAR(36) UNIQUE;</code></p>
+</li>
+<li>
+<p><strong>Generate UUIDs for Existing Records</strong>:<br />
+<code>sql
+   UPDATE existing_table SET uuid = gen_random_uuid() WHERE uuid IS NULL;</code></p>
+</li>
+<li>
+<p><strong>Update Model Class</strong>:<br />
+   ```python<br />
+   # Before<br />
+   class ExistingModel(Base):<br />
+<strong>tablename</strong> = "existing_table"<br />
+       id = Column(Integer, primary_key=True)<br />
+       # other fields</p>
+</li>
+</ol>
+<p># After<br />
+   class ExistingModel(BaseModel):<br />
+<strong>tablename</strong> = "existing_table"<br />
+       # other fields (id, uuid, timestamps inherited)<br />
+   ```</p>
+<h3 id="foreign-key-relationships">Foreign Key Relationships<a class="headerlink" href="#foreign-key-relationships" title="Link to this section">&para;</a></h3>
+<p>Update foreign key relationships to use UUIDs:</p>
+<pre><code class="language-python"># Before
+user_id = Column(Integer, ForeignKey(&quot;users.id&quot;))
+
+# After
+user_uuid = Column(String(36), ForeignKey(&quot;users.uuid&quot;))
+</code></pre>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="common-issues">Common Issues<a class="headerlink" href="#common-issues" title="Link to this section">&para;</a></h3>
+<ol>
+<li>
+<p><strong>UUID Generation Failure</strong>:<br />
+<code>python
+   try:
+       new_instance = MyModel()
+       db.add(new_instance)
+       db.commit()
+   except Exception as e:
+       # Handle UUID generation or uniqueness constraint errors
+       db.rollback()</code></p>
+</li>
+<li>
+<p><strong>UUID Decoding Errors</strong>:<br />
+<code>python
+   try:
+       decoded_uuid = uuid_service.decode_uuid(encoded_uuid)
+   except ValueError:
+       # Handle invalid encoded UUID
+       raise HTTPException(status_code=400, detail="Invalid UUID")</code></p>
+</li>
+<li>
+<p><strong>Timestamp Issues</strong>:<br />
+<code>python
+   # Handle timezone-aware timestamps
+   if instance.created_at:
+       formatted_time = instance.created_at.isoformat()
+   else:
+       formatted_time = None</code></p>
+</li>
+</ol>
+<h2 id="performance-considerations">Performance Considerations<a class="headerlink" href="#performance-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="index-usage">Index Usage<a class="headerlink" href="#index-usage" title="Link to this section">&para;</a></h3>
+<ul>
+<li>UUID indexes improve query performance for external lookups</li>
+<li>Consider composite indexes for common query patterns</li>
+<li>Monitor index usage and performance</li>
+</ul>
+<h3 id="storage-overhead">Storage Overhead<a class="headerlink" href="#storage-overhead" title="Link to this section">&para;</a></h3>
+<ul>
+<li>UUID storage: 36 bytes per record</li>
+<li>Index storage: Additional space for UUID indexes</li>
+<li>Consider storage requirements for large datasets</li>
+</ul>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">def test_base_model_creation():
+    model = MyModel()
+    assert model.uuid is not None
+    assert len(model.uuid) == 36
+    assert model.created_at is None  # Not saved yet
+
+def test_base_model_save():
+    model = MyModel()
+    db.add(model)
+    db.commit()
+
+    assert model.id is not None
+    assert model.created_at is not None
+    assert model.updated_at is None
+
+def test_base_model_update():
+    model = MyModel()
+    db.add(model)
+    db.commit()
+
+    original_updated_at = model.updated_at
+    model.name = &quot;Updated Name&quot;
+    db.commit()
+
+    assert model.updated_at != original_updated_at
+
+def test_uuid_encoding():
+    model = MyModel()
+    model_dict = model.to_dict()
+
+    assert &quot;uuid&quot; in model_dict
+    assert &quot;encoded_uuid&quot; in model_dict
+    assert model_dict[&quot;uuid&quot;] != model_dict[&quot;encoded_uuid&quot;]
+
+def test_response_formatting():
+    model = MyModel()
+    model_dict = model.to_dict()
+    api_response = format_model_response(model_dict)
+
+    assert &quot;uuid&quot; in api_response
+    assert &quot;encoded_uuid&quot; not in api_response
+    assert api_response[&quot;uuid&quot;] == model_dict[&quot;encoded_uuid&quot;]
+</code></pre>
+<h3 id="integration-tests">Integration Tests<a class="headerlink" href="#integration-tests" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">def test_uuid_uniqueness():
+    model1 = MyModel()
+    model2 = MyModel()
+
+    db.add_all([model1, model2])
+    db.commit()
+
+    assert model1.uuid != model2.uuid
+    assert model1.id != model2.id
+
+def test_api_uuid_flow():
+    # Create model
+    model = MyModel()
+    db.add(model)
+    db.commit()
+
+    # Get encoded UUID for API
+    encoded_uuid = uuid_service.encode_uuid(model.uuid)
+
+    # Simulate API request with encoded UUID
+    decoded_uuid = uuid_service.decode_uuid(encoded_uuid)
+    retrieved_model = db.query(MyModel).filter(MyModel.uuid == decoded_uuid).first()
+
+    assert retrieved_model.id == model.id
+    assert retrieved_model.uuid == model.uuid
+</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="uuid-security">UUID Security<a class="headerlink" href="#uuid-security" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Original UUIDs are never exposed in API responses</li>
+<li>Encoded UUIDs provide additional security layer</li>
+<li>Use UUID service for encoding/decoding operations</li>
+<li>Implement proper access controls for UUID-based operations</li>
+</ul>
+<h3 id="information-disclosure">Information Disclosure<a class="headerlink" href="#information-disclosure" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Never expose internal IDs in API responses</li>
+<li>Use encoded UUIDs for all external identifiers</li>
+<li>Implement proper validation for UUID inputs</li>
+<li>Original UUIDs are only available internally</li>
+</ul>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The <code>BaseModel</code> provides a robust foundation for all database models in the application with enhanced security through dual UUID handling. It ensures consistency, security, and maintainability across the codebase while providing the necessary functionality for modern web applications.</p>
+<p>Key benefits:<br />
+- <strong>Consistency</strong>: Standardized fields across all models<br />
+- <strong>Security</strong>: Dual UUID system with encoded external identifiers<br />
+- <strong>Flexibility</strong>: Internal access to both original and encoded UUIDs<br />
+- <strong>Maintainability</strong>: Centralized common functionality<br />
+- <strong>Performance</strong>: Optimized database structure and indexing </p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

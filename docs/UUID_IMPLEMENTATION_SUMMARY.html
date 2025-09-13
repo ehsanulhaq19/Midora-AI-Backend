@@ -1,0 +1,136 @@
+<h1 id="uuid-implementation-summary">UUID Implementation Summary<a class="headerlink" href="#uuid-implementation-summary" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document provides a quick reference for the UUID implementation changes in the Midora AI backend.</p>
+<h2 id="key-changes">Key Changes<a class="headerlink" href="#key-changes" title="Link to this section">&para;</a></h2>
+<h3 id="1-base-model-appmodelsbasepy">1. Base Model (<code>app/models/base.py</code>)<a class="headerlink" href="#1-base-model-appmodelsbasepy" title="Link to this section">&para;</a></h3>
+<ul>
+<li>New abstract base class with common fields</li>
+<li>Auto-generated UUIDs for all models</li>
+<li><strong>UUID service encoding</strong> in to_dict() method</li>
+<li>Timestamp management</li>
+<li>Standardized serialization</li>
+</ul>
+<h3 id="2-uuid-service-appservicesuuid_servicepy">2. UUID Service (<code>app/services/uuid_service.py</code>)<a class="headerlink" href="#2-uuid-service-appservicesuuid_servicepy" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Fernet encryption for UUID encoding/decoding</li>
+<li>User ID encoding/decoding</li>
+<li>Validation utilities</li>
+<li>Global service instance</li>
+</ul>
+<h3 id="3-updated-models">3. Updated Models<a class="headerlink" href="#3-updated-models" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>User Model</strong>: Inherits from BaseModel, uses encoded UUID in responses</li>
+<li><strong>VerifyToken Model</strong>: Inherits from BaseModel, <strong>ID-based relationships</strong></li>
+</ul>
+<h3 id="4-updated-services">4. Updated Services<a class="headerlink" href="#4-updated-services" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Auth Service</strong>: Returns encoded UUIDs instead of user IDs</li>
+<li><strong>OTP Service</strong>: Uses encoded UUIDs in verification responses</li>
+</ul>
+<h3 id="5-updated-schemas">5. Updated Schemas<a class="headerlink" href="#5-updated-schemas" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>User Schemas</strong>: UUID field instead of ID</li>
+<li><strong>OTP Schemas</strong>: Encoded user UUID in responses</li>
+</ul>
+<h3 id="6-updated-repositories">6. Updated Repositories<a class="headerlink" href="#6-updated-repositories" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>User Repository</strong>: UUID-based queries, enhanced documentation</li>
+<li><strong>OTP Repository</strong>: <strong>ID-based relationships</strong>, string timestamps</li>
+</ul>
+<h2 id="quick-reference">Quick Reference<a class="headerlink" href="#quick-reference" title="Link to this section">&para;</a></h2>
+<h3 id="creating-new-models">Creating New Models<a class="headerlink" href="#creating-new-models" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.models.base import BaseModel
+
+class MyModel(BaseModel):
+    __tablename__ = &quot;my_table&quot;
+    # Add your fields here
+</code></pre>
+<h3 id="using-uuid-service">Using UUID Service<a class="headerlink" href="#using-uuid-service" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.services.uuid_service import uuid_service
+
+# Encode UUID for API response
+encoded = uuid_service.encode_uuid(user.uuid)
+
+# Decode UUID from API request
+decoded = uuid_service.decode_uuid(encoded_uuid)
+</code></pre>
+<h3 id="api-response-format">API Response Format<a class="headerlink" href="#api-response-format" title="Link to this section">&para;</a></h3>
+<pre><code class="language-json">{
+  &quot;uuid&quot;: &quot;encrypted-uuid-string&quot;,
+  &quot;email&quot;: &quot;user@example.com&quot;,
+  &quot;created_at&quot;: &quot;2024-01-01T00:00:00Z&quot;
+}
+</code></pre>
+<h3 id="database-queries">Database Queries<a class="headerlink" href="#database-queries" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python"># Internal operations (use ID)
+user = db.query(User).filter(User.id == user_id).first()
+
+# External operations (use UUID)
+user = db.query(User).filter(User.uuid == user_uuid).first()
+</code></pre>
+<h3 id="model-relationships">Model Relationships<a class="headerlink" href="#model-relationships" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python"># ✅ Correct - Use ID for relationships
+class VerifyToken(BaseModel):
+    user_id = Column(Integer, ForeignKey(&quot;users.id&quot;), nullable=False)
+    user = relationship(&quot;User&quot;, back_populates=&quot;verify_tokens&quot;)
+
+# ❌ Incorrect - Don't use UUID for relationships
+class VerifyToken(BaseModel):
+    user_uuid = Column(String(36), ForeignKey(&quot;users.uuid&quot;), nullable=False)
+</code></pre>
+<h2 id="migration-steps">Migration Steps<a class="headerlink" href="#migration-steps" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Add UUID columns to existing tables</strong></li>
+<li><strong>Generate UUIDs for existing records</strong></li>
+<li><strong>Update foreign key relationships to use IDs</strong></li>
+<li><strong>Deploy application with new models</strong></li>
+<li><strong>Update API responses to use encoded UUIDs</strong></li>
+</ol>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
+<pre><code class="language-bash"># Required for production
+UUID_ENCRYPTION_KEY=your-32-byte-base64-encoded-key
+</code></pre>
+<h2 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Link to this section">&para;</a></h2>
+<p>Added to <code>requirements.txt</code>:</p>
+<pre><code>cryptography==41.0.7
+</code></pre>
+<h2 id="security-benefits">Security Benefits<a class="headerlink" href="#security-benefits" title="Link to this section">&para;</a></h2>
+<ul>
+<li>Non-guessable identifiers</li>
+<li>Encrypted UUID transmission</li>
+<li>No internal ID exposure</li>
+<li>Secure API responses</li>
+<li><strong>Automatic UUID encoding</strong> in BaseModel</li>
+</ul>
+<h2 id="performance-impact">Performance Impact<a class="headerlink" href="#performance-impact" title="Link to this section">&para;</a></h2>
+<ul>
+<li>Minimal encryption overhead</li>
+<li>UUID indexing for queries</li>
+<li>Standardized response format</li>
+<li>Improved security posture</li>
+<li><strong>ID-based relationships</strong> for better performance</li>
+</ul>
+<h2 id="key-design-decisions">Key Design Decisions<a class="headerlink" href="#key-design-decisions" title="Link to this section">&para;</a></h2>
+<h3 id="1-uuid-encoding-in-basemodel">1. UUID Encoding in BaseModel<a class="headerlink" href="#1-uuid-encoding-in-basemodel" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All models automatically encode UUIDs in responses</li>
+<li>Consistent security across all endpoints</li>
+<li>No need to manually encode in each service</li>
+</ul>
+<h3 id="2-id-based-relationships">2. ID-based Relationships<a class="headerlink" href="#2-id-based-relationships" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Foreign keys use internal IDs for performance</li>
+<li>Relationships mapped on IDs, not UUIDs</li>
+<li>Better database performance and indexing</li>
+<li>Simpler query operations</li>
+</ul>
+<h3 id="3-encoded-uuids-in-api-responses">3. Encoded UUIDs in API Responses<a class="headerlink" href="#3-encoded-uuids-in-api-responses" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All external identifiers are encrypted</li>
+<li>Consistent security model</li>
+<li>No internal ID exposure </li>
+</ul>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

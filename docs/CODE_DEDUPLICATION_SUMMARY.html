@@ -1,0 +1,215 @@
+<h1 id="code-deduplication-summary">Code Deduplication Summary<a class="headerlink" href="#code-deduplication-summary" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document summarizes the code deduplication changes made to remove duplicated functions from the conversation and message repositories and services. The goal was to eliminate code duplication while maintaining clean separation of concerns.</p>
+<h2 id="duplicated-functions-identified">Duplicated Functions Identified<a class="headerlink" href="#duplicated-functions-identified" title="Link to this section">&para;</a></h2>
+<h3 id="messagerepository-duplications">MessageRepository Duplications<a class="headerlink" href="#messagerepository-duplications" title="Link to this section">&para;</a></h3>
+<p>The following conversation-related methods were duplicated in <code>MessageRepository</code> and were removed:</p>
+<ol>
+<li><strong><code>get_conversation_by_uuid()</code></strong> - Duplicated from <code>ConversationRepository</code></li>
+<li><strong><code>get_conversation_by_encoded_uuid()</code></strong> - Duplicated from <code>ConversationRepository</code></li>
+<li><strong><code>check_user_access_to_conversation()</code></strong> - Duplicated from <code>ConversationRepository</code></li>
+<li><strong><code>get_conversation_participants()</code></strong> - Duplicated from <code>ConversationRepository</code></li>
+</ol>
+<h2 id="changes-made">Changes Made<a class="headerlink" href="#changes-made" title="Link to this section">&para;</a></h2>
+<h3 id="1-removed-duplicated-methods-from-messagerepository">1. Removed Duplicated Methods from MessageRepository<a class="headerlink" href="#1-removed-duplicated-methods-from-messagerepository" title="Link to this section">&para;</a></h3>
+<p><strong>File</strong>: <code>app/repositories/message_repository.py</code></p>
+<p><strong>Removed Methods</strong>:</p>
+<pre><code class="language-python"># REMOVED - These were duplicated from ConversationRepository
+def get_conversation_by_uuid(self, conversation_uuid: str) -&gt; Optional[Conversation]:
+    &quot;&quot;&quot;Get conversation by UUID.&quot;&quot;&quot;
+    return self.db.query(Conversation).filter(Conversation.uuid == conversation_uuid).first()
+
+def get_conversation_by_encoded_uuid(self, encoded_uuid: str) -&gt; Optional[Conversation]:
+    &quot;&quot;&quot;Get conversation by encoded UUID.&quot;&quot;&quot;
+    try:
+        conversation_uuid = uuid_service.decode_uuid(encoded_uuid)
+        return self.get_conversation_by_uuid(conversation_uuid)
+    except ValueError:
+        return None
+
+def check_user_access_to_conversation(self, conversation_id: int, user_id: int) -&gt; bool:
+    &quot;&quot;&quot;Check if user has access to a conversation.&quot;&quot;&quot;
+    conversation_user = self.db.query(ConversationUser).filter(
+        and_(
+            ConversationUser.conversation_id == conversation_id,
+            ConversationUser.user_id == user_id
+        )
+    ).first()
+    return conversation_user is not None
+
+def get_conversation_participants(self, conversation_id: int) -&gt; List[int]:
+    &quot;&quot;&quot;Get list of user IDs participating in a conversation.&quot;&quot;&quot;
+    conversation_users = self.db.query(ConversationUser).filter(
+        ConversationUser.conversation_id == conversation_id
+    ).all()
+    return [cu.user_id for cu in conversation_users]
+</code></pre>
+<p><strong>Removed Imports</strong>:</p>
+<pre><code class="language-python"># REMOVED - No longer needed
+from app.models.conversation import Conversation
+from app.models.conversation_user import ConversationUser
+</code></pre>
+<h3 id="2-updated-messageservice-dependencies">2. Updated MessageService Dependencies<a class="headerlink" href="#2-updated-messageservice-dependencies" title="Link to this section">&para;</a></h3>
+<p><strong>File</strong>: <code>app/services/message_service.py</code></p>
+<p><strong>Added Import</strong>:</p>
+<pre><code class="language-python"># ADDED - New dependency for conversation operations
+from app.repositories.conversation_repository import ConversationRepository
+</code></pre>
+<p><strong>Updated Constructor</strong>:</p>
+<pre><code class="language-python">def __init__(self, db: Session):
+    self.db = db
+    self.message_repository = MessageRepository(db)
+    self.conversation_repository = ConversationRepository(db)  # ADDED
+</code></pre>
+<p><strong>Updated Method Calls</strong>:</p>
+<pre><code class="language-python"># BEFORE - Using MessageRepository for conversation operations
+conversation = self.message_repository.get_conversation_by_encoded_uuid(conversation_uuid)
+if not self.message_repository.check_user_access_to_conversation(conversation.id, sender_id):
+participant_ids = self.message_repository.get_conversation_participants(conversation.id)
+
+# AFTER - Using ConversationRepository for conversation operations
+conversation = self.conversation_repository.get_conversation_by_encoded_uuid(conversation_uuid)
+if not self.conversation_repository.check_user_access_to_conversation(conversation.id, sender_id):
+participant_ids = self.conversation_repository.get_conversation_participants(conversation.id)
+</code></pre>
+<h3 id="3-updated-unit-tests">3. Updated Unit Tests<a class="headerlink" href="#3-updated-unit-tests" title="Link to this section">&para;</a></h3>
+<p><strong>File</strong>: <code>test/unit/test_message_repository.py</code></p>
+<p><strong>Removed Test Methods</strong>:</p>
+<pre><code class="language-python"># REMOVED - Tests for duplicated conversation methods
+def test_get_conversation_by_uuid_success(self, message_repository, mock_db, sample_conversation):
+def test_get_conversation_by_encoded_uuid_success(self, message_repository, sample_conversation):
+def test_check_user_access_to_conversation_true(self, message_repository, mock_db):
+def test_check_user_access_to_conversation_false(self, message_repository, mock_db):
+def test_get_conversation_participants_success(self, message_repository, mock_db):
+</code></pre>
+<p><strong>Removed Fixtures</strong>:</p>
+<pre><code class="language-python"># REMOVED - No longer needed
+@pytest.fixture
+def sample_conversation(self):
+    &quot;&quot;&quot;Sample conversation object for testing.&quot;&quot;&quot;
+    # ... removed
+</code></pre>
+<p><strong>Removed Imports</strong>:</p>
+<pre><code class="language-python"># REMOVED - No longer needed
+from app.models.conversation import Conversation
+from app.models.conversation_user import ConversationUser
+</code></pre>
+<p><strong>File</strong>: <code>test/unit/test_message_service.py</code></p>
+<p><strong>Updated Test Methods</strong>:</p>
+<pre><code class="language-python"># BEFORE - Mocking direct database operations
+with patch('app.services.uuid_service.uuid_service.decode_uuid') as mock_decode:
+    mock_decode.return_value = &quot;test-conversation-uuid-123&quot;
+    with patch('app.models.Message') as mock_message_class:
+        # ... complex database mocking
+
+# AFTER - Mocking repository methods
+with patch.object(message_service.conversation_repository, 'get_conversation_by_encoded_uuid', return_value=mock_conversation):
+    with patch.object(message_service.conversation_repository, 'check_user_access_to_conversation', return_value=True):
+        with patch.object(message_service.message_repository, 'create_message', return_value=mock_message):
+            # ... clean repository mocking
+</code></pre>
+<h2 id="benefits-achieved">Benefits Achieved<a class="headerlink" href="#benefits-achieved" title="Link to this section">&para;</a></h2>
+<h3 id="1-single-responsibility-principle">1. Single Responsibility Principle<a class="headerlink" href="#1-single-responsibility-principle" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>MessageRepository</strong>: Now only handles message-related operations</li>
+<li><strong>ConversationRepository</strong>: Handles all conversation-related operations</li>
+<li><strong>Clear Boundaries</strong>: Each repository has a single, well-defined responsibility</li>
+</ul>
+<h3 id="2-eliminated-code-duplication">2. Eliminated Code Duplication<a class="headerlink" href="#2-eliminated-code-duplication" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Before</strong>: 4 duplicated methods across repositories</li>
+<li><strong>After</strong>: Each method exists in only one repository</li>
+<li><strong>Maintenance</strong>: Changes to conversation logic only need to be made in one place</li>
+</ul>
+<h3 id="3-improved-testability">3. Improved Testability<a class="headerlink" href="#3-improved-testability" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Repository Tests</strong>: Focused on domain-specific operations</li>
+<li><strong>Service Tests</strong>: Clean mocking of repository dependencies</li>
+<li><strong>Reduced Complexity</strong>: Simpler test setup and maintenance</li>
+</ul>
+<h3 id="4-better-architecture">4. Better Architecture<a class="headerlink" href="#4-better-architecture" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Dependency Clarity</strong>: Services clearly show their dependencies</li>
+<li><strong>Domain Separation</strong>: Clear separation between conversation and message domains</li>
+<li><strong>Scalability</strong>: Easy to extend without duplicating code</li>
+</ul>
+<h2 id="repository-responsibilities-after-deduplication">Repository Responsibilities After Deduplication<a class="headerlink" href="#repository-responsibilities-after-deduplication" title="Link to this section">&para;</a></h2>
+<h3 id="conversationrepository">ConversationRepository<a class="headerlink" href="#conversationrepository" title="Link to this section">&para;</a></h3>
+<ul>
+<li>✅ Create conversations</li>
+<li>✅ Add conversation participants</li>
+<li>✅ Get conversations by UUID (encoded and raw)</li>
+<li>✅ Get conversations for user with pagination</li>
+<li>✅ Check user access to conversations</li>
+<li>✅ Check if user is conversation creator</li>
+<li>✅ Delete conversations</li>
+<li>✅ Get conversation participants</li>
+<li>✅ Update conversation names</li>
+</ul>
+<h3 id="messagerepository">MessageRepository<a class="headerlink" href="#messagerepository" title="Link to this section">&para;</a></h3>
+<ul>
+<li>✅ Create messages</li>
+<li>✅ Add message-user relationships</li>
+<li>✅ Get messages by UUID (encoded and raw)</li>
+<li>✅ Get messages for conversation with pagination</li>
+<li>✅ Check if user is message sender</li>
+<li>✅ Update message content</li>
+<li>✅ Delete messages</li>
+</ul>
+<h2 id="service-dependencies-after-deduplication">Service Dependencies After Deduplication<a class="headerlink" href="#service-dependencies-after-deduplication" title="Link to this section">&para;</a></h2>
+<h3 id="conversationservice">ConversationService<a class="headerlink" href="#conversationservice" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Dependencies</strong>: <code>ConversationRepository</code> only</li>
+<li><strong>Responsibilities</strong>: Business logic for conversation operations</li>
+</ul>
+<h3 id="messageservice">MessageService<a class="headerlink" href="#messageservice" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Dependencies</strong>: <code>MessageRepository</code> + <code>ConversationRepository</code></li>
+<li><strong>Responsibilities</strong>: Business logic for message operations + conversation validation</li>
+</ul>
+<h2 id="impact-analysis">Impact Analysis<a class="headerlink" href="#impact-analysis" title="Link to this section">&para;</a></h2>
+<h3 id="positive-impacts">Positive Impacts<a class="headerlink" href="#positive-impacts" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Reduced Code Duplication</strong>: Eliminated 4 duplicated methods</li>
+<li><strong>Improved Maintainability</strong>: Single source of truth for each operation</li>
+<li><strong>Better Testability</strong>: Cleaner test structure with focused responsibilities</li>
+<li><strong>Clearer Architecture</strong>: Explicit dependencies and responsibilities</li>
+</ol>
+<h3 id="no-breaking-changes">No Breaking Changes<a class="headerlink" href="#no-breaking-changes" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>API Endpoints</strong>: All external APIs remain unchanged</li>
+<li><strong>Response Format</strong>: Same response structure</li>
+<li><strong>Error Handling</strong>: Same error response format</li>
+<li><strong>Functionality</strong>: All features work exactly the same</li>
+</ol>
+<h3 id="performance-impact">Performance Impact<a class="headerlink" href="#performance-impact" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>No Performance Degradation</strong>: Same database queries and operations</li>
+<li><strong>Slightly Better</strong>: Cleaner code paths and reduced method calls</li>
+</ul>
+<h2 id="future-considerations">Future Considerations<a class="headerlink" href="#future-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="when-adding-new-features">When Adding New Features<a class="headerlink" href="#when-adding-new-features" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Conversation Features</strong>: Add to <code>ConversationRepository</code></li>
+<li><strong>Message Features</strong>: Add to <code>MessageRepository</code></li>
+<li><strong>Cross-Domain Features</strong>: Consider creating a new repository or service</li>
+</ol>
+<h3 id="code-review-guidelines">Code Review Guidelines<a class="headerlink" href="#code-review-guidelines" title="Link to this section">&para;</a></h3>
+<ul>
+<li>[ ] No duplicated methods between repositories</li>
+<li>[ ] Each repository handles only its domain</li>
+<li>[ ] Services use appropriate repository dependencies</li>
+<li>[ ] Tests focus on repository responsibilities</li>
+</ul>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The code deduplication successfully:</p>
+<p>✅ <strong>Eliminated 4 duplicated methods</strong> from MessageRepository<br />
+✅ <strong>Maintained all functionality</strong> without breaking changes<br />
+✅ <strong>Improved code organization</strong> with clear responsibilities<br />
+✅ <strong>Enhanced testability</strong> with focused repository tests<br />
+✅ <strong>Reduced maintenance burden</strong> with single source of truth</p>
+<p>The refactoring follows the DRY (Don't Repeat Yourself) principle and improves the overall code quality while maintaining the existing functionality and API contracts. </p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

@@ -5,6 +5,7 @@ from app.core.database import get_db
 from app.services.auth_service import AuthService
 from app.schemas.user import UserCreate, UserLogin, UserResponse, Token, RefreshToken
 from app.schemas.user import ForgotPasswordRequest, PasswordResetRequest, ForgotPasswordResponse, PasswordResetResponse
+from app.schemas.user import EmailCheckRequest, EmailCheckResponse
 from app.schemas.response import SuccessResponse, SimpleSuccessResponse
 from app.utils.response_handler import (
     handle_service_response, 
@@ -16,6 +17,17 @@ from app.constants.error_types import ERROR_INVALID_TOKEN
 
 router = APIRouter()
 security = HTTPBearer()
+
+@router.post("/check-email", response_model=SuccessResponse[EmailCheckResponse])
+async def check_email(request: EmailCheckRequest, db: Session = Depends(get_db)):
+    """Check if email already exists in the system"""
+    auth_service = AuthService(db)
+    result = auth_service.check_email_exists(request.email)
+    
+    # Handle service response and get the data
+    email_check_data = handle_service_response(result)
+    
+    return create_success_response(email_check_data)
 
 @router.post("/register", response_model=SuccessResponse[UserResponse])
 async def register(user_data: UserCreate, db: Session = Depends(get_db)):

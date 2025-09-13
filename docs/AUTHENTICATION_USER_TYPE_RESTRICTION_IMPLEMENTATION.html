@@ -1,0 +1,136 @@
+<h1 id="authentication-user-type-restriction-implementation-summary">Authentication User Type Restriction Implementation Summary<a class="headerlink" href="#authentication-user-type-restriction-implementation-summary" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document summarizes the implementation of user type restrictions in the authentication system, ensuring that only regular users (user_type = 1) can access the login functionality while bot users (user_type = 2) are restricted.</p>
+<h2 id="problem-statement">Problem Statement<a class="headerlink" href="#problem-statement" title="Link to this section">&para;</a></h2>
+<p>The authentication system needed to be updated to restrict login access based on user types. Only regular users should be able to login through the authentication API, while bot users should be prevented from accessing login functionality for security reasons.</p>
+<h2 id="solution-implementation">Solution Implementation<a class="headerlink" href="#solution-implementation" title="Link to this section">&para;</a></h2>
+<h3 id="1-user-type-constants">1. User Type Constants<a class="headerlink" href="#1-user-type-constants" title="Link to this section">&para;</a></h3>
+<p>The system already had user type constants defined in <code>app/models/user.py</code>:</p>
+<pre><code class="language-python">USER_TYPE_USER = 1  # Regular users
+USER_TYPE_BOT = 2   # Bot users
+</code></pre>
+<h3 id="2-authentication-service-update">2. Authentication Service Update<a class="headerlink" href="#2-authentication-service-update" title="Link to this section">&para;</a></h3>
+<p><strong>File:</strong> <code>app/services/auth_service.py</code></p>
+<p><strong>Changes Made:</strong><br />
+- Added user type validation in the <code>login_user</code> method<br />
+- Added check for <code>user.user_type != 1</code> before allowing login<br />
+- Returns <code>ERROR_INSUFFICIENT_PERMISSIONS</code> with error ID <code>LOGIN_004</code> for restricted users</p>
+<p><strong>Code Addition:</strong></p>
+<pre><code class="language-python"># Check if user type is allowed to login (only user_type = 1 can login)
+if user.user_type != 1:
+    return handle_authentication_error(
+        error_type=ERROR_INSUFFICIENT_PERMISSIONS,
+        error_id=&quot;LOGIN_004&quot;
+    )
+</code></pre>
+<h3 id="3-error-message-addition">3. Error Message Addition<a class="headerlink" href="#3-error-message-addition" title="Link to this section">&para;</a></h3>
+<p><strong>File:</strong> <code>app/constants/error_messages.py</code></p>
+<p><strong>Changes Made:</strong><br />
+- Added error message for <code>ERROR_INSUFFICIENT_PERMISSIONS</code><br />
+- Message: "You do not have sufficient permissions to perform this action."</p>
+<h3 id="4-unit-test-updates">4. Unit Test Updates<a class="headerlink" href="#4-unit-test-updates" title="Link to this section">&para;</a></h3>
+<p><strong>File:</strong> <code>test/unit/test_auth_service.py</code></p>
+<p><strong>Changes Made:</strong><br />
+- Added new test case <code>test_login_user_restricted_user_type</code> to verify bot users cannot login<br />
+- Updated existing test <code>test_login_user_success</code> to include user_type field<br />
+- Test verifies that users with user_type = 2 receive 403 status code with appropriate error message</p>
+<p><strong>New Test Case:</strong></p>
+<pre><code class="language-python">def test_login_user_restricted_user_type(self):
+    &quot;&quot;&quot;Test login with restricted user type (bot users cannot login)&quot;&quot;&quot;
+    user_data = UserLogin(email=&quot;bot@example.com&quot;, password=&quot;password&quot;)
+    mock_user = Mock()
+    mock_user.id = 1
+    mock_user.email = &quot;bot@example.com&quot;
+    mock_user.is_active = True
+    mock_user.is_verified = True
+    mock_user.user_type = 2  # Bot user type
+
+    self.auth_service.authenticate_user = Mock(return_value={&quot;id&quot;: 1, &quot;email&quot;: &quot;bot@example.com&quot;, &quot;username&quot;: &quot;botuser&quot;})
+    self.auth_service.user_repository.get_user_by_id.return_value = mock_user
+
+    with pytest.raises(HTTPException) as exc_info:
+        self.auth_service.login_user(user_data)
+    assert exc_info.value.status_code == 403
+    assert &quot;You do not have sufficient permissions&quot; in str(exc_info.value.detail)
+</code></pre>
+<h3 id="5-api-documentation">5. API Documentation<a class="headerlink" href="#5-api-documentation" title="Link to this section">&para;</a></h3>
+<p><strong>File:</strong> <code>docs/AUTHENTICATION_API.md</code></p>
+<p><strong>Changes Made:</strong><br />
+- Created comprehensive authentication API documentation<br />
+- Documented the new user type restriction feature<br />
+- Added error response examples for restricted user types<br />
+- Included security features section highlighting user type restrictions<br />
+- Added error codes table with the new LOGIN_004 error</p>
+<h2 id="security-benefits">Security Benefits<a class="headerlink" href="#security-benefits" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Access Control</strong>: Prevents bot users from accessing regular user authentication</li>
+<li><strong>Security Isolation</strong>: Maintains clear separation between user types</li>
+<li><strong>API Protection</strong>: Ensures authentication endpoints are only accessible to intended users</li>
+<li><strong>Audit Trail</strong>: Clear error logging for restricted access attempts</li>
+</ol>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<p>The implementation uses the existing error handling framework:</p>
+<ul>
+<li><strong>Error Type</strong>: <code>ERROR_INSUFFICIENT_PERMISSIONS</code></li>
+<li><strong>Error ID</strong>: <code>LOGIN_004</code></li>
+<li><strong>HTTP Status</strong>: 403 Forbidden</li>
+<li><strong>Message</strong>: "You do not have sufficient permissions to perform this action."</li>
+</ul>
+<h2 id="testing-strategy">Testing Strategy<a class="headerlink" href="#testing-strategy" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Test successful login for regular users (user_type = 1)</li>
+<li>Test restricted login for bot users (user_type = 2)</li>
+<li>Verify proper error responses and status codes</li>
+</ul>
+<h3 id="integration-considerations">Integration Considerations<a class="headerlink" href="#integration-considerations" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Existing bot user creation and management remains unaffected</li>
+<li>Only login endpoint is restricted for bot users</li>
+<li>Other authentication endpoints (register, forgot password) remain accessible</li>
+</ul>
+<h2 id="user-type-flow">User Type Flow<a class="headerlink" href="#user-type-flow" title="Link to this section">&para;</a></h2>
+<h3 id="regular-users-user_type-1">Regular Users (user_type = 1)<a class="headerlink" href="#regular-users-user_type-1" title="Link to this section">&para;</a></h3>
+<ol>
+<li>Can register new accounts</li>
+<li>Can login successfully</li>
+<li>Can access all authentication features</li>
+<li>Can refresh tokens</li>
+<li>Can logout</li>
+</ol>
+<h3 id="bot-users-user_type-2">Bot Users (user_type = 2)<a class="headerlink" href="#bot-users-user_type-2" title="Link to this section">&para;</a></h3>
+<ol>
+<li>Cannot login through authentication API</li>
+<li>Receive 403 error with insufficient permissions message</li>
+<li>Other authentication features remain accessible if needed</li>
+<li>Bot user management handled through separate services</li>
+</ol>
+<h2 id="implementation-notes">Implementation Notes<a class="headerlink" href="#implementation-notes" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Backward Compatibility</strong>: Existing regular users are unaffected</li>
+<li><strong>Database Impact</strong>: No database schema changes required</li>
+<li><strong>Performance</strong>: Minimal performance impact with simple integer comparison</li>
+<li><strong>Maintainability</strong>: Clear separation of concerns with proper error handling</li>
+<li><strong>Documentation</strong>: Comprehensive API documentation with examples</li>
+</ul>
+<h2 id="future-considerations">Future Considerations<a class="headerlink" href="#future-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Role-Based Access</strong>: Could extend to role-based restrictions</li>
+<li><strong>Audit Logging</strong>: Enhanced logging for restricted access attempts</li>
+<li><strong>Configuration</strong>: Make user type restrictions configurable</li>
+<li><strong>Monitoring</strong>: Add metrics for restricted login attempts</li>
+</ol>
+<h2 id="files-modified">Files Modified<a class="headerlink" href="#files-modified" title="Link to this section">&para;</a></h2>
+<ol>
+<li><code>app/services/auth_service.py</code> - Added user type validation</li>
+<li><code>app/constants/error_messages.py</code> - Added error message</li>
+<li><code>test/unit/test_auth_service.py</code> - Added test cases</li>
+<li><code>docs/AUTHENTICATION_API.md</code> - Created API documentation</li>
+<li><code>docs/AUTHENTICATION_USER_TYPE_RESTRICTION_IMPLEMENTATION.md</code> - This summary</li>
+</ol>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The user type restriction implementation successfully prevents bot users from accessing the login functionality while maintaining security and providing clear error responses. The implementation follows the existing code patterns and maintains backward compatibility for regular users.</p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

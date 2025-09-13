@@ -10,7 +10,7 @@ from app.repositories.user_repository import UserRepository
 from app.repositories.role_repository import RoleRepository
 from app.services.otp_service import OTPService
 from app.services.uuid_service import uuid_service
-from app.schemas.user import UserCreate, UserLogin, Token, RefreshToken
+from app.schemas.user import UserCreate, UserLogin, Token, RefreshToken, EmailCheckRequest, EmailCheckResponse
 from app.utils.response_handler import (
     handle_validation_error, 
     handle_authentication_error, 
@@ -544,6 +544,35 @@ class AuthService:
             )
         
         return True
+
+    def check_email_exists(self, email: str) -> Dict[str, Any]:
+        """
+        Check if email already exists in the system.
+        
+        Args:
+            email: Email address to check
+            
+        Returns:
+            dict: Response indicating if email exists or not
+        """
+        email_exists = self.user_repository.check_email_exists(email)
+        
+        if email_exists:
+            return {
+                "success": True,
+                "data": {
+                    "exists": True,
+                    "message": "Email already exists in the system"
+                }
+            }
+        else:
+            return {
+                "success": True,
+                "data": {
+                    "exists": False,
+                    "message": "Email is available for registration"
+                }
+            }
 
     def forgot_password(self, email: str) -> Dict[str, Any]:
         """

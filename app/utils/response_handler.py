@@ -3,7 +3,7 @@ Unified Response Handler Utilities
 Provides all utility functions for creating consistent API responses and error handling
 """
 
-from typing import Any, Optional, Dict, List
+from typing import Any, Optional, Dict, List, Union
 from fastapi import HTTPException
 from app.constants.error_types import (
     ERROR_STATUS_CODES,
@@ -164,12 +164,12 @@ def raise_http_exception(
 # SERVICE RESPONSE HANDLING
 # ============================================================================
 
-def handle_service_response(service_result: Dict[str, Any]) -> Any:
+def handle_service_response(service_result: Union[Dict[str, Any], Any]) -> Any:
     """
     Handle service response and either return data or raise HTTPException.
     
     Args:
-        service_result: Result from service layer
+        service_result: Result from service layer (can be dict or Pydantic model)
         
     Returns:
         The data from successful service response
@@ -178,7 +178,7 @@ def handle_service_response(service_result: Dict[str, Any]) -> Any:
         HTTPException: If service result indicates failure
     """
     # Check if this is an error response (new format)
-    if "success" in service_result and not service_result["success"]:
+    if isinstance(service_result, dict) and "success" in service_result and not service_result["success"]:
         error_type = service_result.get("error_type", "ERROR_INTERNAL_SERVER_ERROR")
         custom_message = service_result.get("error_message")
         additional_data = service_result.get("details")
@@ -191,8 +191,12 @@ def handle_service_response(service_result: Dict[str, Any]) -> Any:
             error_id=error_id
         )
     
-    # Return the data from successful response
-    return service_result.get("data", service_result)
+    # If it's a dictionary, return the data or the whole result
+    if isinstance(service_result, dict):
+        return service_result.get("data", service_result)
+    
+    # If it's a Pydantic model or other object, return it directly
+    return service_result
 
 
 # ============================================================================

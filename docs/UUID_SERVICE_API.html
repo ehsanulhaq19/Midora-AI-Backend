@@ -1,0 +1,123 @@
+<h1 id="uuid-service-api-documentation">UUID Service API Documentation<a class="headerlink" href="#uuid-service-api-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The <code>UUIDService</code> provides secure encoding and decoding of UUIDs for API transmission. It uses Fernet symmetric encryption to create non-guessable, encrypted identifiers.</p>
+<h2 id="class-definition">Class Definition<a class="headerlink" href="#class-definition" title="Link to this section">&para;</a></h2>
+<pre><code class="language-python">class UUIDService:
+    def __init__(self):
+        self.key = getattr(settings, 'UUID_ENCRYPTION_KEY', None)
+        if not self.key:
+            self.key = Fernet.generate_key()
+        self.cipher = Fernet(self.key)
+</code></pre>
+<h2 id="methods">Methods<a class="headerlink" href="#methods" title="Link to this section">&para;</a></h2>
+<h3 id="encode_uuiduuid_value">encode_uuid(uuid_value)<a class="headerlink" href="#encode_uuiduuid_value" title="Link to this section">&para;</a></h3>
+<p>Encrypts a UUID into a secure base64 string.</p>
+<p><strong>Parameters:</strong><br />
+- <code>uuid_value</code>: UUID string or UUID object</p>
+<p><strong>Returns:</strong> Base64 encoded string</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">encoded = uuid_service.encode_uuid(&quot;550e8400-e29b-41d4-a716-446655440000&quot;)
+# Returns: &quot;gAAAAABk...&quot;
+</code></pre>
+<h3 id="decode_uuidencoded_uuid">decode_uuid(encoded_uuid)<a class="headerlink" href="#decode_uuidencoded_uuid" title="Link to this section">&para;</a></h3>
+<p>Decrypts a base64 encoded string back to UUID.</p>
+<p><strong>Parameters:</strong><br />
+- <code>encoded_uuid</code>: Base64 encoded string</p>
+<p><strong>Returns:</strong> UUID string</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">decoded = uuid_service.decode_uuid(&quot;gAAAAABk...&quot;)
+# Returns: &quot;550e8400-e29b-41d4-a716-446655440000&quot;
+</code></pre>
+<h3 id="encode_user_iduser_id">encode_user_id(user_id)<a class="headerlink" href="#encode_user_iduser_id" title="Link to this section">&para;</a></h3>
+<p>Encodes a user ID by converting to UUID format then encoding.</p>
+<p><strong>Parameters:</strong><br />
+- <code>user_id</code>: Integer user ID</p>
+<p><strong>Returns:</strong> Base64 encoded string</p>
+<h3 id="decode_user_idencoded_id">decode_user_id(encoded_id)<a class="headerlink" href="#decode_user_idencoded_id" title="Link to this section">&para;</a></h3>
+<p>Decodes an encoded user ID back to integer.</p>
+<p><strong>Parameters:</strong><br />
+- <code>encoded_id</code>: Base64 encoded string</p>
+<p><strong>Returns:</strong> Integer user ID</p>
+<h3 id="is_valid_encoded_uuidencoded_uuid">is_valid_encoded_uuid(encoded_uuid)<a class="headerlink" href="#is_valid_encoded_uuidencoded_uuid" title="Link to this section">&para;</a></h3>
+<p>Validates if a string is a valid encoded UUID.</p>
+<p><strong>Parameters:</strong><br />
+- <code>encoded_uuid</code>: String to validate</p>
+<p><strong>Returns:</strong> Boolean</p>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="basic-uuid-encodingdecoding">Basic UUID Encoding/Decoding<a class="headerlink" href="#basic-uuid-encodingdecoding" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.services.uuid_service import uuid_service
+
+# Encode UUID
+original_uuid = &quot;550e8400-e29b-41d4-a716-446655440000&quot;
+encoded = uuid_service.encode_uuid(original_uuid)
+
+# Decode UUID
+decoded = uuid_service.decode_uuid(encoded)
+assert decoded == original_uuid
+</code></pre>
+<h3 id="user-id-encoding">User ID Encoding<a class="headerlink" href="#user-id-encoding" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python"># Encode user ID for API response
+user_id = 123
+encoded_id = uuid_service.encode_user_id(user_id)
+
+# Decode in API endpoint
+decoded_id = uuid_service.decode_user_id(encoded_id)
+assert decoded_id == user_id
+</code></pre>
+<h3 id="validation">Validation<a class="headerlink" href="#validation" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python"># Validate encoded UUID
+is_valid = uuid_service.is_valid_encoded_uuid(encoded_uuid)
+if is_valid:
+    # Process the UUID
+    pass
+</code></pre>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
+<h3 id="environment-variables">Environment Variables<a class="headerlink" href="#environment-variables" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">UUID_ENCRYPTION_KEY=your-32-byte-base64-encoded-key
+</code></pre>
+<h3 id="settings">Settings<a class="headerlink" href="#settings" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">class Settings(BaseSettings):
+    UUID_ENCRYPTION_KEY: Optional[str] = None
+</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ul>
+<li>Uses Fernet symmetric encryption</li>
+<li>Base64 URL-safe encoding</li>
+<li>Configurable encryption key</li>
+<li>Automatic key generation (development only)</li>
+</ul>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<pre><code class="language-python">try:
+    decoded = uuid_service.decode_uuid(encoded_uuid)
+except ValueError as e:
+    # Handle invalid encoded UUID
+    pass
+</code></pre>
+<h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Use for API Responses</strong>: Always encode UUIDs before sending in API responses</li>
+<li><strong>Validate Inputs</strong>: Check encoded UUIDs before decoding</li>
+<li><strong>Key Management</strong>: Use environment variables for production keys</li>
+<li><strong>Error Handling</strong>: Implement proper error handling for invalid UUIDs</li>
+</ol>
+<h2 id="performance">Performance<a class="headerlink" href="#performance" title="Link to this section">&para;</a></h2>
+<ul>
+<li>Encryption/decryption overhead is minimal</li>
+<li>Consider caching for frequently accessed UUIDs</li>
+<li>Batch operations for bulk processing</li>
+</ul>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<pre><code class="language-python">def test_uuid_encoding():
+    original = &quot;550e8400-e29b-41d4-a716-446655440000&quot;
+    encoded = uuid_service.encode_uuid(original)
+    decoded = uuid_service.decode_uuid(encoded)
+    assert decoded == original
+
+def test_invalid_uuid():
+    with pytest.raises(ValueError):
+        uuid_service.decode_uuid(&quot;invalid&quot;)
+</code></pre>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

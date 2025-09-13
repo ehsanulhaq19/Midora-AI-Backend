@@ -1,0 +1,293 @@
+<h1 id="role-management-api-documentation">Role Management API Documentation<a class="headerlink" href="#role-management-api-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The Role Management API provides comprehensive functionality for managing user roles and permissions in the system. This implementation includes role creation, assignment, removal, and authorization checking capabilities.</p>
+<h2 id="features">Features<a class="headerlink" href="#features" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Role Management</strong>: Create, view, and manage system roles</li>
+<li><strong>User-Role Assignment</strong>: Assign and remove roles from users</li>
+<li><strong>Authorization</strong>: Enhanced authentication with role-based access control</li>
+<li><strong>Admin User Creation</strong>: Automatic admin user creation during startup</li>
+<li><strong>Role-Based API Protection</strong>: Protect APIs with role requirements</li>
+</ul>
+<h2 id="database-models">Database Models<a class="headerlink" href="#database-models" title="Link to this section">&para;</a></h2>
+<h3 id="role-model">Role Model<a class="headerlink" href="#role-model" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">class Role(BaseModel):
+    __tablename__ = &quot;roles&quot;
+
+    name = Column(String, unique=True, index=True, nullable=False)
+    description = Column(String, nullable=True)
+    is_active = Column(Boolean, default=True)
+    user_roles = relationship(&quot;UserRole&quot;, back_populates=&quot;role&quot;)
+</code></pre>
+<h3 id="userrole-model">UserRole Model<a class="headerlink" href="#userrole-model" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">class UserRole(BaseModel):
+    __tablename__ = &quot;user_roles&quot;
+
+    user_id = Column(Integer, ForeignKey(&quot;users.id&quot;), nullable=False)
+    role_id = Column(Integer, ForeignKey(&quot;roles.id&quot;), nullable=False)
+
+    user = relationship(&quot;User&quot;, back_populates=&quot;user_roles&quot;)
+    role = relationship(&quot;Role&quot;, back_populates=&quot;user_roles&quot;)
+</code></pre>
+<h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="1-create-role">1. Create Role<a class="headerlink" href="#1-create-role" title="Link to this section">&para;</a></h3>
+<p><strong>POST</strong> <code>/api/v1/roles/</code></p>
+<p>Creates a new role in the system. Only admin users can create roles.</p>
+<p><strong>Request Body:</strong></p>
+<pre><code class="language-json">{
+    &quot;name&quot;: &quot;moderator&quot;,
+    &quot;description&quot;: &quot;Moderator role with limited administrative access&quot;
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+    &quot;uuid&quot;: &quot;encoded_uuid_here&quot;,
+    &quot;name&quot;: &quot;moderator&quot;,
+    &quot;description&quot;: &quot;Moderator role with limited administrative access&quot;,
+    &quot;is_active&quot;: true,
+    &quot;created_at&quot;: &quot;2024-01-01T00:00:00&quot;,
+    &quot;updated_at&quot;: &quot;2024-01-01T00:00:00&quot;
+}
+</code></pre>
+<p><strong>Error Responses:</strong><br />
+- <code>403 Forbidden</code>: Admin access required<br />
+- <code>400 Bad Request</code>: Role already exists or validation error</p>
+<h3 id="2-get-all-roles">2. Get All Roles<a class="headerlink" href="#2-get-all-roles" title="Link to this section">&para;</a></h3>
+<p><strong>GET</strong> <code>/api/v1/roles/</code></p>
+<p>Retrieves all active roles in the system. Only admin users can view all roles.</p>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+    &quot;roles&quot;: [
+        {
+            &quot;uuid&quot;: &quot;encoded_uuid_here&quot;,
+            &quot;name&quot;: &quot;admin&quot;,
+            &quot;description&quot;: &quot;Administrator role with full system access&quot;,
+            &quot;is_active&quot;: true,
+            &quot;created_at&quot;: &quot;2024-01-01T00:00:00&quot;,
+            &quot;updated_at&quot;: &quot;2024-01-01T00:00:00&quot;
+        }
+    ]
+}
+</code></pre>
+<p><strong>Error Responses:</strong><br />
+- <code>403 Forbidden</code>: Admin access required</p>
+<h3 id="3-get-role-by-uuid">3. Get Role by UUID<a class="headerlink" href="#3-get-role-by-uuid" title="Link to this section">&para;</a></h3>
+<p><strong>GET</strong> <code>/api/v1/roles/{role_uuid}</code></p>
+<p>Retrieves a specific role by its encoded UUID. Only admin users can view role details.</p>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+    &quot;uuid&quot;: &quot;encoded_uuid_here&quot;,
+    &quot;name&quot;: &quot;admin&quot;,
+    &quot;description&quot;: &quot;Administrator role with full system access&quot;,
+    &quot;is_active&quot;: true,
+    &quot;created_at&quot;: &quot;2024-01-01T00:00:00&quot;,
+    &quot;updated_at&quot;: &quot;2024-01-01T00:00:00&quot;
+}
+</code></pre>
+<p><strong>Error Responses:</strong><br />
+- <code>403 Forbidden</code>: Admin access required<br />
+- <code>404 Not Found</code>: Role not found</p>
+<h3 id="4-assign-role-to-user">4. Assign Role to User<a class="headerlink" href="#4-assign-role-to-user" title="Link to this section">&para;</a></h3>
+<p><strong>POST</strong> <code>/api/v1/roles/assign</code></p>
+<p>Assigns a role to a user. Only admin users can assign roles.</p>
+<p><strong>Request Body:</strong></p>
+<pre><code class="language-json">{
+    &quot;user_uuid&quot;: &quot;encoded_user_uuid&quot;,
+    &quot;role_uuid&quot;: &quot;encoded_role_uuid&quot;
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+    &quot;message&quot;: &quot;Role 'admin' assigned to user successfully&quot;,
+    &quot;user_uuid&quot;: &quot;encoded_user_uuid&quot;,
+    &quot;role_uuid&quot;: &quot;encoded_role_uuid&quot;
+}
+</code></pre>
+<p><strong>Error Responses:</strong><br />
+- <code>403 Forbidden</code>: Admin access required<br />
+- <code>400 Bad Request</code>: User already has role, user not found, or role not found</p>
+<h3 id="5-remove-role-from-user">5. Remove Role from User<a class="headerlink" href="#5-remove-role-from-user" title="Link to this section">&para;</a></h3>
+<p><strong>DELETE</strong> <code>/api/v1/roles/remove?user_uuid={user_uuid}&amp;role_uuid={role_uuid}</code></p>
+<p>Removes a role from a user. Only admin users can remove roles.</p>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+    &quot;message&quot;: &quot;Role 'admin' removed from user successfully&quot;,
+    &quot;user_uuid&quot;: &quot;encoded_user_uuid&quot;,
+    &quot;role_uuid&quot;: &quot;encoded_role_uuid&quot;
+}
+</code></pre>
+<p><strong>Error Responses:</strong><br />
+- <code>403 Forbidden</code>: Admin access required<br />
+- <code>400 Bad Request</code>: User does not have role, user not found, or role not found</p>
+<h3 id="6-get-user-roles">6. Get User Roles<a class="headerlink" href="#6-get-user-roles" title="Link to this section">&para;</a></h3>
+<p><strong>GET</strong> <code>/api/v1/roles/user/{user_uuid}</code></p>
+<p>Retrieves all roles assigned to a specific user. Only admin users can view user roles.</p>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+    &quot;user_uuid&quot;: &quot;encoded_user_uuid&quot;,
+    &quot;roles&quot;: [
+        {
+            &quot;uuid&quot;: &quot;encoded_uuid_here&quot;,
+            &quot;name&quot;: &quot;admin&quot;,
+            &quot;description&quot;: &quot;Administrator role with full system access&quot;,
+            &quot;is_active&quot;: true,
+            &quot;created_at&quot;: &quot;2024-01-01T00:00:00&quot;,
+            &quot;updated_at&quot;: &quot;2024-01-01T00:00:00&quot;
+        }
+    ]
+}
+</code></pre>
+<p><strong>Error Responses:</strong><br />
+- <code>403 Forbidden</code>: Admin access required<br />
+- <code>404 Not Found</code>: User not found</p>
+<h2 id="enhanced-authentication">Enhanced Authentication<a class="headerlink" href="#enhanced-authentication" title="Link to this section">&para;</a></h2>
+<h3 id="new-authservice-methods">New AuthService Methods<a class="headerlink" href="#new-authservice-methods" title="Link to this section">&para;</a></h3>
+<h4 id="1-get_current_user_with_roles">1. get_current_user_with_roles()<a class="headerlink" href="#1-get_current_user_with_roles" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">def get_current_user_with_roles(self, access_token: str) -&gt; Optional[dict]:
+    &quot;&quot;&quot;
+    Get current user from access token with role information.
+    &quot;&quot;&quot;
+</code></pre>
+<p><strong>Returns:</strong></p>
+<pre><code class="language-json">{
+    &quot;id&quot;: 1,
+    &quot;uuid&quot;: &quot;encoded_uuid&quot;,
+    &quot;email&quot;: &quot;user@example.com&quot;,
+    &quot;username&quot;: &quot;username&quot;,
+    &quot;first_name&quot;: &quot;John&quot;,
+    &quot;last_name&quot;: &quot;Doe&quot;,
+    &quot;is_active&quot;: true,
+    &quot;is_verified&quot;: true,
+    &quot;roles&quot;: [&quot;admin&quot;, &quot;moderator&quot;]
+}
+</code></pre>
+<h4 id="2-authenticate_and_authorize">2. authenticate_and_authorize()<a class="headerlink" href="#2-authenticate_and_authorize" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">def authenticate_and_authorize(self, access_token: str, required_roles: list = None) -&gt; Optional[dict]:
+    &quot;&quot;&quot;
+    Authenticate user and check authorization for specific roles.
+    &quot;&quot;&quot;
+</code></pre>
+<p><strong>Usage:</strong></p>
+<pre><code class="language-python"># Check for admin role
+user_info = auth_service.authenticate_and_authorize(token, required_roles=[&quot;admin&quot;])
+
+# Check for multiple roles
+user_info = auth_service.authenticate_and_authorize(token, required_roles=[&quot;admin&quot;, &quot;moderator&quot;])
+</code></pre>
+<h4 id="3-require_admin_access">3. require_admin_access()<a class="headerlink" href="#3-require_admin_access" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">def require_admin_access(self, access_token: str) -&gt; Optional[dict]:
+    &quot;&quot;&quot;
+    Authenticate user and require admin role access.
+    &quot;&quot;&quot;
+</code></pre>
+<h2 id="usage-in-api-routes">Usage in API Routes<a class="headerlink" href="#usage-in-api-routes" title="Link to this section">&para;</a></h2>
+<h3 id="basic-authentication-with-roles">Basic Authentication (with roles)<a class="headerlink" href="#basic-authentication-with-roles" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">@router.get(&quot;/messages&quot;)
+async def get_messages(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user_with_roles(credentials.credentials)
+
+    if not user_info:
+        raise HTTPException(status_code=401, detail=&quot;Invalid token&quot;)
+
+    # user_info now includes roles
+    user_roles = user_info.get(&quot;roles&quot;, [])
+</code></pre>
+<h3 id="role-based-authorization">Role-Based Authorization<a class="headerlink" href="#role-based-authorization" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">@router.post(&quot;/admin-only&quot;)
+async def admin_only_endpoint(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    auth_service = AuthService(db)
+    user_info = auth_service.require_admin_access(credentials.credentials)
+
+    if not user_info:
+        raise HTTPException(status_code=403, detail=&quot;Admin access required&quot;)
+
+    # Only admin users can access this endpoint
+</code></pre>
+<h3 id="custom-role-requirements">Custom Role Requirements<a class="headerlink" href="#custom-role-requirements" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">@router.post(&quot;/moderator-or-admin&quot;)
+async def moderator_endpoint(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    auth_service = AuthService(db)
+    user_info = auth_service.authenticate_and_authorize(
+        credentials.credentials, 
+        required_roles=[&quot;admin&quot;, &quot;moderator&quot;]
+    )
+
+    if not user_info:
+        raise HTTPException(status_code=403, detail=&quot;Insufficient permissions&quot;)
+
+    # Only users with admin or moderator roles can access this endpoint
+</code></pre>
+<h2 id="commands">Commands<a class="headerlink" href="#commands" title="Link to this section">&para;</a></h2>
+<h3 id="create-admin-user-command">Create Admin User Command<a class="headerlink" href="#create-admin-user-command" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">python -m app.commands.create_admin_user
+</code></pre>
+<p><strong>Default Admin Credentials:</strong><br />
+- Email: admin@midora.ai<br />
+- Username: admin<br />
+- Password: Admin@123<br />
+- First Name: Admin<br />
+- Last Name: User</p>
+<h3 id="startup-command">Startup Command<a class="headerlink" href="#startup-command" title="Link to this section">&para;</a></h3>
+<p>The admin user is automatically created during application startup via the startup command system.</p>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="error-types">Error Types<a class="headerlink" href="#error-types" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>ERROR_INSUFFICIENT_PERMISSIONS</code>: User lacks required permissions</li>
+<li><code>ERROR_ROLE_NOT_FOUND</code>: Role does not exist</li>
+<li><code>ERROR_USER_ROLE_NOT_FOUND</code>: User-role relationship not found</li>
+<li><code>ERROR_ROLE_ALREADY_ASSIGNED</code>: Role already assigned to user</li>
+<li><code>ERROR_ROLE_ASSIGNMENT_FAILED</code>: Failed to assign role</li>
+<li><code>ERROR_ROLE_REMOVAL_FAILED</code>: Failed to remove role</li>
+<li><code>ERROR_ADMIN_ACCESS_REQUIRED</code>: Admin access required for operation</li>
+</ul>
+<h3 id="error-response-format">Error Response Format<a class="headerlink" href="#error-response-format" title="Link to this section">&para;</a></h3>
+<pre><code class="language-json">{
+    &quot;success&quot;: false,
+    &quot;error&quot;: {
+        &quot;type&quot;: &quot;ADMIN_ACCESS_REQUIRED&quot;,
+        &quot;message&quot;: &quot;Admin access required to create roles&quot;,
+        &quot;status_code&quot;: 403,
+        &quot;error_id&quot;: &quot;ROLE_CREATE_001&quot;
+    }
+}
+</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Role-Based Access Control</strong>: All role management operations require admin privileges</li>
+<li><strong>Token Validation</strong>: All endpoints validate JWT tokens</li>
+<li><strong>UUID Encoding</strong>: All UUIDs are encoded for security</li>
+<li><strong>Input Validation</strong>: All inputs are validated using Pydantic schemas</li>
+<li><strong>Error Handling</strong>: Comprehensive error handling with specific error codes</li>
+</ol>
+<h2 id="database-migrations">Database Migrations<a class="headerlink" href="#database-migrations" title="Link to this section">&para;</a></h2>
+<p>The role management system requires the following database tables:<br />
+- <code>roles</code>: Stores role information<br />
+- <code>user_roles</code>: Many-to-many relationship between users and roles</p>
+<p>Ensure these tables are created before using the role management features.</p>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Role creation and management</li>
+<li>User-role assignment and removal</li>
+<li>Authentication and authorization</li>
+<li>Error handling</li>
+</ul>
+<h3 id="integration-tests">Integration Tests<a class="headerlink" href="#integration-tests" title="Link to this section">&para;</a></h3>
+<ul>
+<li>API endpoint functionality</li>
+<li>Role-based access control</li>
+<li>Database operations</li>
+</ul>
+<h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Always check roles</strong>: Use the enhanced authentication methods for role-based access</li>
+<li><strong>Validate permissions</strong>: Check user roles before performing sensitive operations</li>
+<li><strong>Use encoded UUIDs</strong>: Always use encoded UUIDs in API responses</li>
+<li><strong>Handle errors gracefully</strong>: Implement proper error handling for authorization failures</li>
+<li><strong>Log access attempts</strong>: Log authentication and authorization attempts for security monitoring </li>
+</ol>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, SmallInteger
+from sqlalchemy import Column, String, Boolean, SmallInteger, JSON
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
 
@@ -27,6 +27,7 @@ class User(BaseModel):
     access_token_expires_at = Column(String, nullable=True)
     refresh_token_expires_at = Column(String, nullable=True)
     user_type = Column(SmallInteger, default=USER_TYPE_USER, nullable=True)
+    meta_data = Column(JSON, nullable=True)
 
     verify_tokens = relationship("VerifyToken", back_populates="user")
     user_roles = relationship("UserRole", back_populates="user")
@@ -65,6 +66,7 @@ class User(BaseModel):
             "is_active": self.is_active,
             "is_verified": self.is_verified,
             "user_type": user_type_str,
+            "meta_data": self.meta_data,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

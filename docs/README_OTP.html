@@ -1,0 +1,276 @@
+<h1 id="otp-verification-module">OTP Verification Module<a class="headerlink" href="#otp-verification-module" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This module implements a complete OTP (One-Time Password) verification system for user registration. It provides secure email verification with automatic OTP generation, email delivery, and verification endpoints.</p>
+<h2 id="features">Features<a class="headerlink" href="#features" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Automatic OTP Generation</strong>: 6-digit numeric codes generated during registration</li>
+<li><strong>Email Delivery</strong>: Professional HTML email templates with OTP codes</li>
+<li><strong>Token Management</strong>: Secure storage and validation of OTP tokens</li>
+<li><strong>Expiration Handling</strong>: 1-hour token expiration for security</li>
+<li><strong>Type-based Tokens</strong>: Support for different token types (Registration, Forgot Password)</li>
+<li><strong>Verification Status</strong>: Automatic user verification status updates</li>
+<li><strong>Regeneration Support</strong>: Ability to regenerate OTP codes if needed</li>
+</ul>
+<h2 id="quick-start">Quick Start<a class="headerlink" href="#quick-start" title="Link to this section">&para;</a></h2>
+<h3 id="1-database-setup">1. Database Setup<a class="headerlink" href="#1-database-setup" title="Link to this section">&para;</a></h3>
+<p>Run the database migration to create the required tables:</p>
+<pre><code class="language-bash">alembic upgrade head
+</code></pre>
+<h3 id="2-environment-configuration">2. Environment Configuration<a class="headerlink" href="#2-environment-configuration" title="Link to this section">&para;</a></h3>
+<p>Ensure the following environment variables are set:</p>
+<pre><code class="language-bash">SENDGRID_API_KEY=your_sendgrid_api_key
+DATABASE_URL=your_database_connection_string
+</code></pre>
+<h3 id="3-api-usage">3. API Usage<a class="headerlink" href="#3-api-usage" title="Link to this section">&para;</a></h3>
+<h4 id="registration-flow">Registration Flow<a class="headerlink" href="#registration-flow" title="Link to this section">&para;</a></h4>
+<pre><code class="language-bash"># 1. Register user (automatically sends OTP)
+curl -X POST &quot;http://localhost:8000/api/v1/auth/register&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;email&quot;: &quot;user@example.com&quot;,
+    &quot;first_name&quot;: &quot;John&quot;,
+    &quot;last_name&quot;: &quot;Doe&quot;,
+    &quot;password&quot;: &quot;password123&quot;
+  }'
+
+# Response includes message about email verification
+{
+  &quot;id&quot;: 1,
+  &quot;email&quot;: &quot;user@example.com&quot;,
+  &quot;username&quot;: &quot;johndoe123&quot;,
+  &quot;first_name&quot;: &quot;John&quot;,
+  &quot;last_name&quot;: &quot;Doe&quot;,
+  &quot;is_active&quot;: true,
+  &quot;is_verified&quot;: false,
+  &quot;created_at&quot;: &quot;2023-01-01T12:00:00&quot;,
+  &quot;message&quot;: &quot;Registration successful. Please check your email for verification code.&quot;
+}
+</code></pre>
+<h4 id="verification-flow">Verification Flow<a class="headerlink" href="#verification-flow" title="Link to this section">&para;</a></h4>
+<pre><code class="language-bash"># 2. Verify OTP code
+curl -X POST &quot;http://localhost:8000/api/v1/otp/verify&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;email&quot;: &quot;user@example.com&quot;,
+    &quot;otp_code&quot;: &quot;123456&quot;
+  }'
+
+# Response
+{
+  &quot;message&quot;: &quot;Email verified successfully&quot;,
+  &quot;user_id&quot;: 1,
+  &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<h4 id="regeneration-flow">Regeneration Flow<a class="headerlink" href="#regeneration-flow" title="Link to this section">&para;</a></h4>
+<pre><code class="language-bash"># 3. Regenerate OTP if needed
+curl -X POST &quot;http://localhost:8000/api/v1/otp/regenerate&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;email&quot;: &quot;user@example.com&quot;
+  }'
+
+# Response
+{
+  &quot;message&quot;: &quot;OTP code regenerated and sent successfully&quot;,
+  &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<h4 id="login-after-verification">Login After Verification<a class="headerlink" href="#login-after-verification" title="Link to this section">&para;</a></h4>
+<pre><code class="language-bash"># 4. Login (only works after verification)
+curl -X POST &quot;http://localhost:8000/api/v1/auth/login&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;email&quot;: &quot;user@example.com&quot;,
+    &quot;password&quot;: &quot;password123&quot;
+  }'
+
+# Response
+{
+  &quot;access_token&quot;: &quot;eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...&quot;,
+  &quot;refresh_token&quot;: &quot;eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9...&quot;,
+  &quot;token_type&quot;: &quot;bearer&quot;
+}
+</code></pre>
+<h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Link to this section">&para;</a></h2>
+<h3 id="components">Components<a class="headerlink" href="#components" title="Link to this section">&para;</a></h3>
+<ol>
+<li>
+<p><strong>Models</strong> (<code>app/models/verify_token.py</code>)<br />
+   - <code>VerifyToken</code>: Database model for OTP tokens</p>
+</li>
+<li>
+<p><strong>Schemas</strong> (<code>app/schemas/otp.py</code>)<br />
+   - Request/response models for API endpoints</p>
+</li>
+<li>
+<p><strong>Repository</strong> (<code>app/repository/otp_repository.py</code>)<br />
+   - Data access layer for OTP operations</p>
+</li>
+<li>
+<p><strong>Service</strong> (<code>app/services/otp_service.py</code>)<br />
+   - Business logic for OTP functionality</p>
+</li>
+<li>
+<p><strong>Routes</strong> (<code>app/routes/v1/otp_routes.py</code>)<br />
+   - API endpoints for OTP operations</p>
+</li>
+<li>
+<p><strong>Templates</strong> (<code>app/templates/emails/otp_verification.html</code>)<br />
+   - HTML email template for OTP delivery</p>
+</li>
+</ol>
+<h3 id="database-schema">Database Schema<a class="headerlink" href="#database-schema" title="Link to this section">&para;</a></h3>
+<pre><code class="language-sql">CREATE TABLE verify_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    otp_code VARCHAR NOT NULL,
+    expiry_datetime TIMESTAMP WITH TIME ZONE NOT NULL,
+    is_valid BOOLEAN DEFAULT TRUE,
+    type INTEGER NOT NULL, -- 1: Registration, 2: Forgot Password
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+</code></pre>
+<h2 id="security-features">Security Features<a class="headerlink" href="#security-features" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Token Expiration</strong>: All OTP tokens expire after 1 hour</li>
+<li><strong>Single Use</strong>: Tokens are invalidated after successful verification</li>
+<li><strong>Type Isolation</strong>: Different token types are managed separately</li>
+<li><strong>Email Validation</strong>: Only verified emails can be used for OTP</li>
+<li><strong>Secure Generation</strong>: Cryptographically secure random OTP generation</li>
+</ul>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<p>The module provides comprehensive error handling:</p>
+<table>
+<thead>
+<tr>
+<th>Error</th>
+<th>Status Code</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>User not found</td>
+<td>404</td>
+<td>Email address not registered</td>
+</tr>
+<tr>
+<td>Invalid OTP</td>
+<td>400</td>
+<td>OTP code is incorrect or expired</td>
+</tr>
+<tr>
+<td>Already verified</td>
+<td>400</td>
+<td>User is already verified</td>
+</tr>
+<tr>
+<td>Email sending failure</td>
+<td>500</td>
+<td>Failed to send verification email</td>
+</tr>
+</tbody>
+</table>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<p>Run the test suite:</p>
+<pre><code class="language-bash"># Unit tests
+pytest test/test_otp_verification.py -v
+
+# Integration tests
+pytest test/test_otp_api.py -v
+</code></pre>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
+<h3 id="email-service">Email Service<a class="headerlink" href="#email-service" title="Link to this section">&para;</a></h3>
+<p>The module uses SendGrid for email delivery. Configure your SendGrid API key:</p>
+<pre><code class="language-bash">export SENDGRID_API_KEY=&quot;your_sendgrid_api_key&quot;
+</code></pre>
+<h3 id="database">Database<a class="headerlink" href="#database" title="Link to this section">&para;</a></h3>
+<p>Ensure your database connection is properly configured:</p>
+<pre><code class="language-bash">export DATABASE_URL=&quot;postgresql://user:password@localhost/dbname&quot;
+</code></pre>
+<h2 id="customization">Customization<a class="headerlink" href="#customization" title="Link to this section">&para;</a></h2>
+<h3 id="email-template">Email Template<a class="headerlink" href="#email-template" title="Link to this section">&para;</a></h3>
+<p>The email template can be customized by modifying <code>app/templates/emails/otp_verification.html</code>. The template supports the following variables:</p>
+<ul>
+<li><code>{{ full_name }}</code>: User's full name</li>
+<li><code>{{ otp_code }}</code>: 6-digit verification code</li>
+</ul>
+<h3 id="otp-configuration">OTP Configuration<a class="headerlink" href="#otp-configuration" title="Link to this section">&para;</a></h3>
+<p>You can customize OTP settings in the service:</p>
+<pre><code class="language-python"># In app/services/otp_service.py
+def generate_and_send_otp(self, user_email: str, user_id: int, token_type: int = 1, expiry_hours: int = 1):
+    # Customize expiry time
+    pass
+</code></pre>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this section">&para;</a></h2>
+<h3 id="common-issues">Common Issues<a class="headerlink" href="#common-issues" title="Link to this section">&para;</a></h3>
+<ol>
+<li>
+<p><strong>Email not received</strong><br />
+   - Check SendGrid API key configuration<br />
+   - Verify email address is correct<br />
+   - Check spam folder</p>
+</li>
+<li>
+<p><strong>OTP verification fails</strong><br />
+   - Ensure OTP code is entered correctly<br />
+   - Check if OTP has expired (1 hour limit)<br />
+   - Verify user email exists in system</p>
+</li>
+<li>
+<p><strong>Database errors</strong><br />
+   - Run database migrations: <code>alembic upgrade head</code><br />
+   - Check database connection string<br />
+   - Verify table structure</p>
+</li>
+</ol>
+<h3 id="logs">Logs<a class="headerlink" href="#logs" title="Link to this section">&para;</a></h3>
+<p>Enable debug logging to troubleshoot issues:</p>
+<pre><code class="language-python">import logging
+logging.basicConfig(level=logging.DEBUG)
+</code></pre>
+<h2 id="api-reference">API Reference<a class="headerlink" href="#api-reference" title="Link to this section">&para;</a></h2>
+<h3 id="post-apiv1otpverify">POST /api/v1/otp/verify<a class="headerlink" href="#post-apiv1otpverify" title="Link to this section">&para;</a></h3>
+<p>Verify OTP code for email verification.</p>
+<p><strong>Request:</strong></p>
+<pre><code class="language-json">{
+  &quot;email&quot;: &quot;user@example.com&quot;,
+  &quot;otp_code&quot;: &quot;123456&quot;
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;Email verified successfully&quot;,
+  &quot;user_id&quot;: 1,
+  &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<h3 id="post-apiv1otpregenerate">POST /api/v1/otp/regenerate<a class="headerlink" href="#post-apiv1otpregenerate" title="Link to this section">&para;</a></h3>
+<p>Regenerate OTP code for email verification.</p>
+<p><strong>Request:</strong></p>
+<pre><code class="language-json">{
+  &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;OTP code regenerated and sent successfully&quot;,
+  &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<h2 id="contributing">Contributing<a class="headerlink" href="#contributing" title="Link to this section">&para;</a></h2>
+<p>When contributing to this module:</p>
+<ol>
+<li>Follow SOLID principles</li>
+<li>Add comprehensive tests</li>
+<li>Update documentation</li>
+<li>Ensure security best practices</li>
+<li>Add proper error handling</li>
+</ol>
+<h2 id="license">License<a class="headerlink" href="#license" title="Link to this section">&para;</a></h2>
+<p>This module is part of the Midora AI backend system. </p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>
