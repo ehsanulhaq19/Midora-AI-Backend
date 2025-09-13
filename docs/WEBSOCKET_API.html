@@ -1,0 +1,513 @@
+<h1 id="websocket-api-documentation">WebSocket API Documentation<a class="headerlink" href="#websocket-api-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The WebSocket API provides real-time communication capabilities for the Midora.ai application. It supports authenticated connections, broadcasting, and personal messaging between users.</p>
+<h2 id="base-url">Base URL<a class="headerlink" href="#base-url" title="Link to this section">&para;</a></h2>
+<pre><code>WebSocket: ws://localhost:8000/api/v1/ws
+REST API: http://localhost:8000/api/v1/ws
+</code></pre>
+<h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Link to this section">&para;</a></h2>
+<p>All WebSocket connections require authentication using JWT tokens. The token should be passed as a query parameter in the WebSocket URL.</p>
+<p><strong>Format:</strong></p>
+<pre><code>ws://localhost:8000/api/v1/ws/general?token=YOUR_JWT_TOKEN
+</code></pre>
+<h2 id="websocket-endpoints">WebSocket Endpoints<a class="headerlink" href="#websocket-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="1-general-websocket-connection">1. General WebSocket Connection<a class="headerlink" href="#1-general-websocket-connection" title="Link to this section">&para;</a></h3>
+<p>Establishes a WebSocket connection for real-time communication.</p>
+<p><strong>Endpoint:</strong> <code>ws://localhost:8000/api/v1/ws/general</code></p>
+<p><strong>Method:</strong> WebSocket</p>
+<p><strong>Authentication:</strong> Required (JWT token as query parameter)</p>
+<p><strong>Query Parameters:</strong><br />
+| Parameter | Type | Required | Description |<br />
+|-----------|------|----------|-------------|<br />
+| token | string | Yes | JWT access token for authentication |</p>
+<h4 id="connection-flow">Connection Flow<a class="headerlink" href="#connection-flow" title="Link to this section">&para;</a></h4>
+<ol>
+<li>
+<p><strong>Connect with Token</strong><br />
+<code>javascript
+   const token = 'your_jwt_token';
+   const ws = new WebSocket(`ws://localhost:8000/api/v1/ws/general?token=${token}`);</code></p>
+</li>
+<li>
+<p><strong>Receive Welcome Message</strong><br />
+<code>json
+   {
+     "type": "connection_established",
+     "message": "Successfully connected to general WebSocket",
+     "connection_id": "uuid-connection-id",
+     "user_info": {
+       "user_id": "encoded_user_id",
+       "email": "user@example.com",
+       "roles": ["user"]
+     }
+   }</code></p>
+</li>
+<li>
+<p><strong>Receive Connection Stats</strong><br />
+<code>json
+   {
+     "type": "connection_stats",
+     "total_connections": 5,
+     "authenticated_users": 3
+   }</code></p>
+</li>
+</ol>
+<h4 id="sending-messages">Sending Messages<a class="headerlink" href="#sending-messages" title="Link to this section">&para;</a></h4>
+<p><strong>Message Format:</strong></p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;Your message content&quot;,
+  &quot;timestamp&quot;: 1234567890
+}
+</code></pre>
+<p><strong>Example:</strong></p>
+<pre><code class="language-javascript">const messageData = {
+  message: &quot;Hello everyone!&quot;,
+  timestamp: Date.now()
+};
+ws.send(JSON.stringify(messageData));
+</code></pre>
+<h4 id="receiving-messages">Receiving Messages<a class="headerlink" href="#receiving-messages" title="Link to this section">&para;</a></h4>
+<p><strong>Message Types:</strong></p>
+<ol>
+<li>
+<p><strong>Broadcast Messages</strong> (from other users)<br />
+<code>json
+   {
+     "type": "broadcast",
+     "message": "Hello everyone!",
+     "sender": {
+       "user_id": "encoded_user_id",
+       "email": "sender@example.com"
+     },
+     "timestamp": 1234567890
+   }</code></p>
+</li>
+<li>
+<p><strong>System Broadcast Messages</strong> (from system)<br />
+<code>json
+   {
+     "type": "system_broadcast",
+     "message": "System announcement",
+     "timestamp": 1234567890
+   }</code></p>
+</li>
+<li>
+<p><strong>Message Confirmation</strong><br />
+<code>json
+   {
+     "type": "message_sent",
+     "message": "Message broadcasted successfully",
+     "recipients_count": 3
+   }</code></p>
+</li>
+<li>
+<p><strong>Error Messages</strong><br />
+<code>json
+   {
+     "type": "error",
+     "message": "Invalid message format. Expected JSON with 'message' field.",
+     "error_code": "INVALID_MESSAGE_FORMAT"
+   }</code></p>
+</li>
+</ol>
+<h4 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h4>
+<p><strong>Connection Errors:</strong><br />
+- <strong>4001</strong>: Authentication failed<br />
+- <strong>4002</strong>: Invalid token<br />
+- <strong>4003</strong>: User not found</p>
+<p><strong>Message Errors:</strong><br />
+- <strong>INVALID_MESSAGE_FORMAT</strong>: Message format is invalid<br />
+- <strong>INVALID_JSON</strong>: JSON parsing failed<br />
+- <strong>MESSAGE_TOO_LONG</strong>: Message exceeds length limit</p>
+<h2 id="rest-api-endpoints">REST API Endpoints<a class="headerlink" href="#rest-api-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="1-get-websocket-statistics">1. Get WebSocket Statistics<a class="headerlink" href="#1-get-websocket-statistics" title="Link to this section">&para;</a></h3>
+<p>Returns current WebSocket connection statistics.</p>
+<p><strong>Endpoint:</strong> <code>GET /api/v1/ws/stats</code></p>
+<p><strong>Authentication:</strong> Not required</p>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;data&quot;: {
+    &quot;total_connections&quot;: 5,
+    &quot;authenticated_users&quot;: 3,
+    &quot;user_connections&quot;: {
+      &quot;user1&quot;: 2,
+      &quot;user2&quot;: 1,
+      &quot;user3&quot;: 1
+    }
+  }
+}
+</code></pre>
+<p><strong>Response Fields:</strong><br />
+| Field | Type | Description |<br />
+|-------|------|-------------|<br />
+| total_connections | integer | Total number of active WebSocket connections |<br />
+| authenticated_users | integer | Number of authenticated users with active connections |<br />
+| user_connections | object | Map of user IDs to their connection counts |</p>
+<h3 id="2-broadcast-message">2. Broadcast Message<a class="headerlink" href="#2-broadcast-message" title="Link to this section">&para;</a></h3>
+<p>Broadcasts a message to all authenticated WebSocket users.</p>
+<p><strong>Endpoint:</strong> <code>POST /api/v1/ws/broadcast</code></p>
+<p><strong>Authentication:</strong> Required (JWT token in Authorization header)</p>
+<p><strong>Headers:</strong></p>
+<pre><code>Authorization: Bearer YOUR_JWT_TOKEN
+Content-Type: application/json
+</code></pre>
+<p><strong>Request Body:</strong></p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;System announcement&quot;,
+  &quot;timestamp&quot;: 1234567890
+}
+</code></pre>
+<p><strong>Request Fields:</strong><br />
+| Field | Type | Required | Description |<br />
+|-------|------|----------|-------------|<br />
+| message | string | Yes | Message content to broadcast |<br />
+| timestamp | integer | No | Unix timestamp (optional) |</p>
+<p><strong>Success Response (200):</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;data&quot;: {
+    &quot;message&quot;: &quot;Message broadcasted successfully&quot;,
+    &quot;recipients_count&quot;: 3,
+    &quot;broadcast_message&quot;: {
+      &quot;type&quot;: &quot;system_broadcast&quot;,
+      &quot;message&quot;: &quot;System announcement&quot;,
+      &quot;timestamp&quot;: 1234567890
+    }
+  }
+}
+</code></pre>
+<p><strong>Error Response (400):</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;INVALID_INPUT&quot;,
+    &quot;message&quot;: &quot;Message data must contain a 'message' field&quot;,
+    &quot;status_code&quot;: 400,
+    &quot;error_id&quot;: &quot;WS_BROADCAST_001&quot;
+  }
+}
+</code></pre>
+<p><strong>Error Response (500):</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;WEBSOCKET_CONNECTION_FAILED&quot;,
+    &quot;message&quot;: &quot;Failed to broadcast message&quot;,
+    &quot;status_code&quot;: 500,
+    &quot;error_id&quot;: &quot;WS_BROADCAST_002&quot;
+  }
+} 
+</code></pre>
+<h2 id="client-examples">Client Examples<a class="headerlink" href="#client-examples" title="Link to this section">&para;</a></h2>
+<h3 id="javascript-client">JavaScript Client<a class="headerlink" href="#javascript-client" title="Link to this section">&para;</a></h3>
+<pre><code class="language-javascript">class WebSocketClient {
+    constructor(token) {
+        this.token = token;
+        this.ws = null;
+        this.isConnected = false;
+    }
+
+    connect() {
+        const url = `ws://localhost:8000/api/v1/ws/general?token=${this.token}`;
+        this.ws = new WebSocket(url);
+
+        this.ws.onopen = () =&gt; {
+            console.log('Connected to WebSocket');
+            this.isConnected = true;
+        };
+
+        this.ws.onmessage = (event) =&gt; {
+            const data = JSON.parse(event.data);
+            this.handleMessage(data);
+        };
+
+        this.ws.onclose = () =&gt; {
+            console.log('Disconnected from WebSocket');
+            this.isConnected = false;
+        };
+
+        this.ws.onerror = (error) =&gt; {
+            console.error('WebSocket error:', error);
+        };
+    }
+
+    handleMessage(data) {
+        switch(data.type) {
+            case 'connection_established':
+                console.log('Connection established:', data.connection_id);
+                break;
+            case 'connection_stats':
+                console.log('Stats:', data.total_connections, 'connections');
+                break;
+            case 'broadcast':
+                console.log('Broadcast from', data.sender.email, ':', data.message);
+                break;
+            case 'system_broadcast':
+                console.log('System announcement:', data.message);
+                break;
+            case 'message_sent':
+                console.log('Message sent to', data.recipients_count, 'recipients');
+                break;
+            case 'error':
+                console.error('Error:', data.message);
+                break;
+            default:
+                console.log('Unknown message type:', data);
+        }
+    }
+
+    sendMessage(message) {
+        if (!this.isConnected) {
+            console.error('Not connected to WebSocket');
+            return;
+        }
+
+        const messageData = {
+            message: message,
+            timestamp: Date.now()
+        };
+
+        this.ws.send(JSON.stringify(messageData));
+    }
+
+    disconnect() {
+        if (this.ws) {
+            this.ws.close();
+        }
+    }
+}
+
+// Usage
+const client = new WebSocketClient('your_jwt_token');
+client.connect();
+
+// Send a message
+client.sendMessage('Hello everyone!');
+
+// Disconnect
+client.disconnect();
+</code></pre>
+<h3 id="python-client">Python Client<a class="headerlink" href="#python-client" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">import asyncio
+import websockets
+import json
+import time
+
+class WebSocketClient:
+    def __init__(self, token):
+        self.token = token
+        self.websocket = None
+        self.is_connected = False
+
+    async def connect(self):
+        uri = f&quot;ws://localhost:8000/api/v1/ws/general?token={self.token}&quot;
+        self.websocket = await websockets.connect(uri)
+        self.is_connected = True
+        print(&quot;Connected to WebSocket&quot;)
+
+    async def handle_message(self, data):
+        message_type = data.get(&quot;type&quot;, &quot;unknown&quot;)
+
+        if message_type == &quot;connection_established&quot;:
+            print(f&quot;Connection established: {data.get('connection_id')}&quot;)
+        elif message_type == &quot;connection_stats&quot;:
+            print(f&quot;Stats: {data.get('total_connections')} connections&quot;)
+        elif message_type == &quot;broadcast&quot;:
+            sender = data.get(&quot;sender&quot;, {})
+            print(f&quot;Broadcast from {sender.get('email')}: {data.get('message')}&quot;)
+        elif message_type == &quot;system_broadcast&quot;:
+            print(f&quot;System announcement: {data.get('message')}&quot;)
+        elif message_type == &quot;message_sent&quot;:
+            print(f&quot;Message sent to {data.get('recipients_count')} recipients&quot;)
+        elif message_type == &quot;error&quot;:
+            print(f&quot;Error: {data.get('message')}&quot;)
+        else:
+            print(f&quot;Unknown message type: {data}&quot;)
+
+    async def send_message(self, message):
+        if not self.is_connected:
+            print(&quot;Not connected to WebSocket&quot;)
+            return
+
+        message_data = {
+            &quot;message&quot;: message,
+            &quot;timestamp&quot;: int(time.time())
+        }
+
+        await self.websocket.send(json.dumps(message_data))
+
+    async def listen(self):
+        async for message in self.websocket:
+            data = json.loads(message)
+            await self.handle_message(data)
+
+    async def disconnect(self):
+        if self.websocket:
+            await self.websocket.close()
+            self.is_connected = False
+            print(&quot;Disconnected from WebSocket&quot;)
+
+async def main():
+    client = WebSocketClient(&quot;your_jwt_token&quot;)
+    await client.connect()
+
+    # Send a message
+    await client.send_message(&quot;Hello from Python!&quot;)
+
+    # Listen for messages
+    await client.listen()
+
+# Run the client
+asyncio.run(main())
+</code></pre>
+<h3 id="curl-examples">cURL Examples<a class="headerlink" href="#curl-examples" title="Link to this section">&para;</a></h3>
+<p><strong>Get WebSocket Statistics:</strong></p>
+<pre><code class="language-bash">curl -X GET &quot;http://localhost:8000/api/v1/ws/stats&quot;
+</code></pre>
+<p><strong>Broadcast Message:</strong></p>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/ws/broadcast&quot; \
+  -H &quot;Authorization: Bearer YOUR_JWT_TOKEN&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;message&quot;: &quot;System announcement&quot;,
+    &quot;timestamp&quot;: 1234567890
+  }'
+</code></pre>
+<h2 id="error-codes">Error Codes<a class="headerlink" href="#error-codes" title="Link to this section">&para;</a></h2>
+<h3 id="websocket-error-codes">WebSocket Error Codes<a class="headerlink" href="#websocket-error-codes" title="Link to this section">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4001</td>
+<td>Authentication failed</td>
+</tr>
+<tr>
+<td>4002</td>
+<td>Invalid token</td>
+</tr>
+<tr>
+<td>4003</td>
+<td>User not found</td>
+</tr>
+<tr>
+<td>4004</td>
+<td>Connection limit exceeded</td>
+</tr>
+<tr>
+<td>4005</td>
+<td>Message too long</td>
+</tr>
+</tbody>
+</table>
+<h3 id="api-error-types">API Error Types<a class="headerlink" href="#api-error-types" title="Link to this section">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Error Type</th>
+<th>Description</th>
+<th>HTTP Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WEBSOCKET_CONNECTION_FAILED</td>
+<td>WebSocket connection failed</td>
+<td>500</td>
+</tr>
+<tr>
+<td>WEBSOCKET_AUTHENTICATION_FAILED</td>
+<td>WebSocket authentication failed</td>
+<td>401</td>
+</tr>
+<tr>
+<td>WEBSOCKET_MESSAGE_FAILED</td>
+<td>WebSocket message failed</td>
+<td>500</td>
+</tr>
+<tr>
+<td>WEBSOCKET_BROADCAST_FAILED</td>
+<td>WebSocket broadcast failed</td>
+<td>500</td>
+</tr>
+<tr>
+<td>WEBSOCKET_INVALID_TOKEN</td>
+<td>Invalid WebSocket token</td>
+<td>401</td>
+</tr>
+<tr>
+<td>WEBSOCKET_USER_NOT_FOUND</td>
+<td>WebSocket user not found</td>
+<td>404</td>
+</tr>
+<tr>
+<td>INVALID_INPUT</td>
+<td>Invalid input data</td>
+<td>400</td>
+</tr>
+</tbody>
+</table>
+<h2 id="rate-limiting">Rate Limiting<a class="headerlink" href="#rate-limiting" title="Link to this section">&para;</a></h2>
+<p>Currently, there are no rate limits implemented for WebSocket connections or message sending. However, it's recommended to:</p>
+<ul>
+<li>Limit message frequency to reasonable rates</li>
+<li>Implement client-side rate limiting</li>
+<li>Monitor connection usage</li>
+</ul>
+<h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Link to this section">&para;</a></h2>
+<h3 id="connection-management">Connection Management<a class="headerlink" href="#connection-management" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Reconnection Logic</strong>: Implement automatic reconnection with exponential backoff</li>
+<li><strong>Connection Monitoring</strong>: Monitor connection health and reconnect if needed</li>
+<li><strong>Graceful Disconnection</strong>: Always close connections properly</li>
+</ol>
+<h3 id="message-handling">Message Handling<a class="headerlink" href="#message-handling" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Message Validation</strong>: Validate all incoming messages</li>
+<li><strong>Error Handling</strong>: Handle all error types gracefully</li>
+<li><strong>Message Queuing</strong>: Queue messages if connection is not available</li>
+</ol>
+<h3 id="security">Security<a class="headerlink" href="#security" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Token Management</strong>: Store tokens securely and refresh when needed</li>
+<li><strong>Input Validation</strong>: Validate all user inputs</li>
+<li><strong>Rate Limiting</strong>: Implement appropriate rate limiting</li>
+</ol>
+<h3 id="performance">Performance<a class="headerlink" href="#performance" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Connection Pooling</strong>: Reuse connections when possible</li>
+<li><strong>Message Batching</strong>: Batch messages when appropriate</li>
+<li><strong>Memory Management</strong>: Clean up resources properly</li>
+</ol>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="manual-testing">Manual Testing<a class="headerlink" href="#manual-testing" title="Link to this section">&para;</a></h3>
+<p>Use the provided test client (<code>test_websocket.py</code>) to test WebSocket functionality:</p>
+<pre><code class="language-bash">python test_websocket.py
+</code></pre>
+<h3 id="automated-testing">Automated Testing<a class="headerlink" href="#automated-testing" title="Link to this section">&para;</a></h3>
+<p>Run the test suite:</p>
+<pre><code class="language-bash"># Unit tests
+pytest test/unit/test_websocket_manager.py
+
+# Feature tests
+pytest test/feature/test_websocket_api.py
+</code></pre>
+<h2 id="support">Support<a class="headerlink" href="#support" title="Link to this section">&para;</a></h2>
+<p>For issues or questions regarding the WebSocket API:</p>
+<ol>
+<li>Check the error messages and codes</li>
+<li>Review the connection logs</li>
+<li>Verify authentication tokens</li>
+<li>Test with the provided test client</li>
+<li>Check the implementation documentation</li>
+</ol>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

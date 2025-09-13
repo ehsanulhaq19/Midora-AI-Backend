@@ -14,7 +14,7 @@ from app.constants.model_constants import (
     QUERY_CATEGORIES,
     DEFAULT_MODELS
 )
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_UNETHICAL_QUERY,
     ERROR_AI_PROVIDER_ERROR,

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr
-from typing import Optional
+from typing import Optional, Dict, Any
 from datetime import datetime
 from app.schemas.base import BaseResponseSchema
 
@@ -16,6 +16,7 @@ class UserCreate(UserBase):
     User creation model with password field.
     """
     password: str
+    meta_data: Optional[Dict[str, Any]] = None
 
 class UserLogin(BaseModel):
     """
@@ -32,6 +33,7 @@ class UserResponse(UserBase, BaseResponseSchema):
     username: str
     is_active: bool
     is_verified: bool
+    meta_data: Optional[Dict[str, Any]] = None
 
 class Token(BaseModel):
     """
@@ -80,3 +82,16 @@ class PasswordResetResponse(BaseModel):
     """
     message: str
     email: str
+
+class EmailCheckRequest(BaseModel):
+    """
+    Email check request model.
+    """
+    email: EmailStr
+
+class EmailCheckResponse(BaseModel):
+    """
+    Email check response model.
+    """
+    exists: bool
+    message: str

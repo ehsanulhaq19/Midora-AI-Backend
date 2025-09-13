@@ -3,7 +3,7 @@ from typing import Dict, Any
 from app.repositories.plan_allowance_repository import PlanAllowanceRepository
 from app.repositories.plan_repository import PlanRepository
 from app.schemas.plan_allowance import PlanAllowanceCreate, PlanAllowanceUpdate, PlanAllowanceResponse
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_PLAN_ALLOWANCE_NOT_FOUND, ERROR_PLAN_NOT_FOUND
 )

@@ -26,7 +26,8 @@ from app.constants.error_types import (
     ERROR_UNETHICAL_CONTENT
 )
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
-from app.utils.error_handler import create_error_response
+from app.schemas.response import SuccessResponse
+from app.utils.response_handler import raise_http_exception
 
 router = APIRouter()
 security = HTTPBearer()
@@ -39,11 +40,9 @@ class ContentGenerationRequest(BaseModel):
     conversation_uuid: Optional[str] = None
 
 
-class ContentGenerationResponse(BaseModel):
-    """Response model for content generation"""
-    success: bool
+class ContentGenerationData(BaseModel):
+    """Data model for content generation response"""
     content: Optional[str]
-    error: Optional[str]
     model_used: str
     query_category: Optional[str]
     # category_confidence: Optional[float]
@@ -52,7 +51,7 @@ class ContentGenerationResponse(BaseModel):
     conversation_uuid: Optional[str] = None
 
 
-@router.post("/generate", response_model=ContentGenerationResponse)
+@router.post("/generate", response_model=SuccessResponse[ContentGenerationData])
 async def generate_content(
     request: ContentGenerationRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -74,13 +73,10 @@ async def generate_content(
     current_user = auth_service.get_current_user(credentials.credentials)
     
     if not current_user:
-        raise HTTPException(
-            status_code=401,
-            detail=create_error_response(
-                ERROR_INVALID_TOKEN,
-                "Invalid or expired token",
-                error_id="AI_GEN_001"
-            )
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="AI_GEN_001"
         )
     
     conversation_service = ConversationService(db)
@@ -89,26 +85,20 @@ async def generate_content(
     
     bot_user = bot_service.get_bot_user()
     if not bot_user:
-        raise HTTPException(
-            status_code=500,
-            detail=create_error_response(
-                ERROR_BOT_USER_NOT_FOUND,
-                "Bot user not found in the system",
-                error_id="AI_GEN_002"
-            )
+        raise_http_exception(
+            error_type=ERROR_BOT_USER_NOT_FOUND,
+            custom_message="Bot user not found in the system",
+            error_id="AI_GEN_002"
         )
     
     from app.repositories.user_repository import UserRepository
     user_repo = UserRepository(db)
     bot_user_obj = user_repo.get_user_by_email("bot@midora.ai")
     if not bot_user_obj:
-        raise HTTPException(
-            status_code=500,
-            detail=create_error_response(
-                ERROR_BOT_USER_NOT_FOUND,
-                "Bot user not found in the system",
-                error_id="AI_GEN_002"
-            )
+        raise_http_exception(
+            error_type=ERROR_BOT_USER_NOT_FOUND,
+            custom_message="Bot user not found in the system",
+            error_id="AI_GEN_002"
         )
     
     conversation_uuid = request.conversation_uuid
@@ -124,13 +114,10 @@ async def generate_content(
         )
         
         if not conversation_result.get("success"):
-            raise HTTPException(
-                status_code=500,
-                detail=create_error_response(
-                    ERROR_CONVERSATION_CREATION_FAILED,
-                    "Failed to create conversation",
-                    error_id="AI_GEN_003"
-                )
+            raise_http_exception(
+                error_type=ERROR_CONVERSATION_CREATION_FAILED,
+                custom_message="Failed to create conversation",
+                error_id="AI_GEN_003"
             )
         
         conversation_original_uuid = conversation_result["data"]["uuid"]
@@ -142,22 +129,16 @@ async def generate_content(
             conv_repo = ConversationRepository(db)
             conversation = conv_repo.get_conversation_by_uuid(conversation_original_uuid)
             if not conversation:
-                raise HTTPException(
-                    status_code=404,
-                    detail=create_error_response(
-                        ERROR_INVALID_CONVERSATION_UUID,
-                        "Conversation not found",
-                        error_id="AI_GEN_004"
-                    )
+                raise_http_exception(
+                    error_type=ERROR_INVALID_CONVERSATION_UUID,
+                    custom_message="Conversation not found",
+                    error_id="AI_GEN_004"
                 )
         except ValueError:
-            raise HTTPException(
-                status_code=400,
-                detail=create_error_response(
-                    ERROR_INVALID_CONVERSATION_UUID,
-                    "Invalid conversation UUID format",
-                    error_id="AI_GEN_005"
-                )
+            raise_http_exception(
+                error_type=ERROR_INVALID_CONVERSATION_UUID,
+                custom_message="Invalid conversation UUID format",
+                error_id="AI_GEN_005"
             )
     
     user_message_result = message_service.create_message(
@@ -167,13 +148,10 @@ async def generate_content(
     )
     
     if not user_message_result.get("success"):
-        raise HTTPException(
-            status_code=500,
-            detail=create_error_response(
-                ERROR_MESSAGE_CREATION_FAILED,
-                "Failed to save user message",
-                error_id="AI_GEN_006"
-            )
+        raise_http_exception(
+            error_type=ERROR_MESSAGE_CREATION_FAILED,
+            custom_message="Failed to save user message",
+            error_id="AI_GEN_006"
         )
     
     result = await ai_routing_service.generate_content(
@@ -193,9 +171,9 @@ async def generate_content(
         status = STATUS_SUCCESS
     
     if result.get("error"):
-        raise HTTPException(
-            status_code=400,
-            detail=result
+        raise_http_exception(
+            error_type=ERROR_CONTENT_GENERATION_FAILED,
+            custom_message=result.get("error", "Content generation failed")
         )
     
     ai_message_result = message_service.create_message(
@@ -221,13 +199,23 @@ async def generate_content(
     result["conversation_uuid"] = conversation_uuid
     
     if result.get("is_unethical"):
-        raise HTTPException(
-            status_code=400,
-            detail=create_error_response(
-                ERROR_UNETHICAL_CONTENT,
-                "Unethical content detected",
-                error_id="AI_GEN_007"
-            )
+        raise_http_exception(
+            error_type=ERROR_UNETHICAL_CONTENT,
+            custom_message="Unethical content detected",
+            error_id="AI_GEN_007"
         )
     
-    return ContentGenerationResponse(**result) 
+    # Create the response data
+    response_data = ContentGenerationData(
+        content=result.get("content"),
+        model_used=result.get("model_used", "unknown"),
+        query_category=result.get("query_category"),
+        selected_provider=result.get("selected_provider"),
+        selected_model=result.get("selected_model"),
+        conversation_uuid=conversation_uuid
+    )
+    
+    return {
+        "success": True,
+        "data": response_data
+    } 

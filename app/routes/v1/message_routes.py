@@ -11,17 +11,18 @@ from app.schemas.message import (
     MessageResponse,
     MessageListResponse
 )
+from app.schemas.response import SuccessResponse, PaginatedSuccessResponse
+from app.utils.response_handler import raise_http_exception, handle_service_response
 from app.constants.error_types import (
     ERROR_INVALID_TOKEN,
     ERROR_UNAUTHORIZED,
     ERROR_INVALID_ENCODED_UUID
 )
-from app.utils.error_handler import create_error_response
 
 router = APIRouter()
 security = HTTPBearer()
 
-@router.get("/conversations/{conversation_uuid}", response_model=MessageListResponse)
+@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[MessageResponse])
 async def get_messages(
     conversation_uuid: str,
     page: int = Query(1, ge=1, description="Page number"),
@@ -48,27 +49,19 @@ async def get_messages(
     user_info = auth_service.get_current_user_with_roles(credentials.credentials)
     
     if not user_info:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "success": False,
-                "error": {
-                    "type": ERROR_INVALID_TOKEN,
-                    "message": "Invalid or expired token",
-                    "status_code": 401,
-                    "error_id": "MSG_GET_001"
-                }
-            }
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="MSG_GET_001"
         )
     
     try:
         decoded_conversation_uuid = uuid_service.decode_uuid(conversation_uuid)
     except ValueError:
-        error_response = create_error_response(
-            ERROR_INVALID_ENCODED_UUID,
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
             error_id="MSG_GET_002"
         )
-        raise HTTPException(status_code=400, detail=error_response)
     
     message_service = MessageService(db)
     result = message_service.get_messages_for_conversation(
@@ -78,15 +71,15 @@ async def get_messages(
         per_page=per_page
     )
     
-    if not result["success"]:
-        raise HTTPException(
-            status_code=400,
-            detail=result
-        )
+    # Handle service response and get the data
+    messages_data = handle_service_response(result)
     
-    return result["data"]
+    return {
+        "success": True,
+        "data": messages_data
+    }
 
-@router.post("/conversations/{conversation_uuid}", response_model=MessageResponse)
+@router.post("/conversations/{conversation_uuid}", response_model=SuccessResponse[MessageResponse])
 async def create_message(
     conversation_uuid: str,
     message_data: MessageCreate,
@@ -111,17 +104,10 @@ async def create_message(
     user_info = auth_service.get_current_user_with_roles(credentials.credentials)
     
     if not user_info:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "success": False,
-                "error": {
-                    "type": ERROR_INVALID_TOKEN,
-                    "message": "Invalid or expired token",
-                    "status_code": 401,
-                    "error_id": "MSG_CREATE_001"
-                }
-            }
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="MSG_CREATE_001"
         )
     
     try:
@@ -129,11 +115,10 @@ async def create_message(
         
         print("decoded_uuid = ", conversation_uuid, decoded_conversation_uuid)
     except ValueError:
-        error_response = create_error_response(
-            ERROR_INVALID_ENCODED_UUID,
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
             error_id="MSG_CREATE_002"
         )
-        raise HTTPException(status_code=400, detail=error_response)
     
     message_service = MessageService(db)
     result = message_service.create_message(
@@ -142,15 +127,15 @@ async def create_message(
         conversation_uuid=decoded_conversation_uuid
     )
     
-    if not result["success"]:
-        raise HTTPException(
-            status_code=400,
-            detail=result
-        )
+    # Handle service response and get the data
+    message_data = handle_service_response(result)
     
-    return result["data"]
+    return {
+        "success": True,
+        "data": message_data
+    }
 
-@router.put("/{message_uuid}", response_model=MessageResponse)
+@router.put("/{message_uuid}", response_model=SuccessResponse[MessageResponse])
 async def update_message(
     message_uuid: str,
     message_data: MessageUpdate,

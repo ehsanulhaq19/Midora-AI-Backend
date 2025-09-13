@@ -8,7 +8,7 @@ from app.repositories.plan_repository import PlanRepository
 from app.schemas.user_usage import UserUsageResponse
 from app.schemas.plan_allowance import PlanAllowanceResponse
 from app.schemas.plan import PlanResponse
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_USER_USAGE_NOT_FOUND, ERROR_PLAN_ALLOWANCE_NOT_FOUND,
     ERROR_CUSTOM_PLAN_PRICING_NOT_FOUND, ERROR_INSUFFICIENT_ALLOWANCE

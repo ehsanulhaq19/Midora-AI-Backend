@@ -1,0 +1,173 @@
+<h1 id="auth-routes-response-format-update">Auth Routes Response Format Update<a class="headerlink" href="#auth-routes-response-format-update" title="Link to this section">&para;</a></h1>
+<p>This document describes the updates made to the authentication routes to use the standardized response handler format.</p>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The authentication routes have been updated to use the proper response handler functions and return the new standardized error format that matches the frontend error handling system.</p>
+<h2 id="changes-made">Changes Made<a class="headerlink" href="#changes-made" title="Link to this section">&para;</a></h2>
+<h3 id="1-updated-auth-routes-approutesv1auth_routespy">1. Updated Auth Routes (<code>app/routes/v1/auth_routes.py</code>)<a class="headerlink" href="#1-updated-auth-routes-approutesv1auth_routespy" title="Link to this section">&para;</a></h3>
+<h4 id="before-manual-response-creation">Before (Manual Response Creation):<a class="headerlink" href="#before-manual-response-creation" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">@router.post(&quot;/login&quot;, response_model=SuccessResponse[Token])
+async def login(user_data: UserLogin, db: Session = Depends(get_db)):
+    auth_service = AuthService(db)
+    result = auth_service.login_user(user_data)
+
+    token_data = handle_service_response(result)
+
+    return {
+        &quot;success&quot;: True,
+        &quot;data&quot;: token_data
+    }
+</code></pre>
+<h4 id="after-using-response-handler">After (Using Response Handler):<a class="headerlink" href="#after-using-response-handler" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">@router.post(&quot;/login&quot;, response_model=SuccessResponse[Token])
+async def login(user_data: UserLogin, db: Session = Depends(get_db)):
+    auth_service = AuthService(db)
+    result = auth_service.login_user(user_data)
+
+    token_data = handle_service_response(result)
+
+    return create_success_response(token_data)
+</code></pre>
+<h3 id="2-updated-auth-service-appservicesauth_servicepy">2. Updated Auth Service (<code>app/services/auth_service.py</code>)<a class="headerlink" href="#2-updated-auth-service-appservicesauth_servicepy" title="Link to this section">&para;</a></h3>
+<h4 id="before-legacy-error-format">Before (Legacy Error Format):<a class="headerlink" href="#before-legacy-error-format" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">if not user_info:
+    return handle_authentication_error(
+        error_type=ERROR_INVALID_CREDENTIALS,
+        error_id=&quot;LOGIN_001&quot;
+    )
+</code></pre>
+<h4 id="after-new-standardized-format">After (New Standardized Format):<a class="headerlink" href="#after-new-standardized-format" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">if not user_info:
+    return create_error_response(
+        error_type=ERROR_INVALID_CREDENTIALS,
+        error_id=&quot;LOGIN_001&quot;
+    )
+</code></pre>
+<h2 id="response-format-changes">Response Format Changes<a class="headerlink" href="#response-format-changes" title="Link to this section">&para;</a></h2>
+<h3 id="success-response-format-unchanged">Success Response Format (Unchanged)<a class="headerlink" href="#success-response-format-unchanged" title="Link to this section">&para;</a></h3>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;data&quot;: {
+    &quot;access_token&quot;: &quot;jwt_token_here&quot;,
+    &quot;refresh_token&quot;: &quot;refresh_token_here&quot;,
+    &quot;token_type&quot;: &quot;bearer&quot;
+  }
+}
+</code></pre>
+<h3 id="error-response-format-updated">Error Response Format (Updated)<a class="headerlink" href="#error-response-format-updated" title="Link to this section">&para;</a></h3>
+<h4 id="before-legacy-format">Before (Legacy Format):<a class="headerlink" href="#before-legacy-format" title="Link to this section">&para;</a></h4>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;INVALID_CREDENTIALS&quot;,
+    &quot;message&quot;: &quot;Invalid email or password provided&quot;,
+    &quot;status_code&quot;: 401,
+    &quot;error_id&quot;: &quot;LOGIN_001&quot;
+  }
+}
+</code></pre>
+<h4 id="after-new-standardized-format_1">After (New Standardized Format):<a class="headerlink" href="#after-new-standardized-format_1" title="Link to this section">&para;</a></h4>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error_type&quot;: &quot;INVALID_CREDENTIALS&quot;,
+  &quot;error_message&quot;: &quot;Invalid email or password provided&quot;,
+  &quot;error_id&quot;: &quot;LOGIN_001&quot;
+}
+</code></pre>
+<h2 id="updated-endpoints">Updated Endpoints<a class="headerlink" href="#updated-endpoints" title="Link to this section">&para;</a></h2>
+<p>All authentication endpoints have been updated:</p>
+<ol>
+<li><strong>POST /api/v1/auth/register</strong> - User registration</li>
+<li><strong>POST /api/v1/auth/login</strong> - User login</li>
+<li><strong>POST /api/v1/auth/refresh</strong> - Token refresh</li>
+<li><strong>POST /api/v1/auth/logout</strong> - User logout</li>
+<li><strong>GET /api/v1/auth/me</strong> - Get current user</li>
+<li><strong>POST /api/v1/auth/forgot-password</strong> - Forgot password</li>
+<li><strong>POST /api/v1/auth/reset-password</strong> - Reset password</li>
+</ol>
+<h2 id="error-types-handled">Error Types Handled<a class="headerlink" href="#error-types-handled" title="Link to this section">&para;</a></h2>
+<p>The following error types are now properly handled with user-friendly messages:</p>
+<h3 id="authentication-errors">Authentication Errors<a class="headerlink" href="#authentication-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>INVALID_CREDENTIALS</code> - Invalid email or password</li>
+<li><code>ACCOUNT_DISABLED</code> - Account has been disabled</li>
+<li><code>INVALID_TOKEN</code> - Invalid or expired token</li>
+<li><code>INSUFFICIENT_PERMISSIONS</code> - Insufficient permissions</li>
+</ul>
+<h3 id="verification-errors">Verification Errors<a class="headerlink" href="#verification-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>NOT_VERIFIED_USER</code> - Email not verified</li>
+<li><code>EMAIL_ALREADY_REGISTERED</code> - Email already exists</li>
+</ul>
+<h3 id="validation-errors">Validation Errors<a class="headerlink" href="#validation-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>INVALID_INPUT</code> - Invalid input provided</li>
+<li><code>MISSING_REQUIRED_FIELD</code> - Required field missing</li>
+<li><code>INVALID_EMAIL_FORMAT</code> - Invalid email format</li>
+<li><code>PASSWORD_TOO_WEAK</code> - Password too weak</li>
+</ul>
+<h2 id="frontend-integration">Frontend Integration<a class="headerlink" href="#frontend-integration" title="Link to this section">&para;</a></h2>
+<p>The frontend error handling system is already designed to work with the new format:</p>
+<pre><code class="language-typescript">// Backend sends new format
+const backendError = {
+  success: false,
+  error_type: 'INVALID_CREDENTIALS',
+  error_message: 'Invalid email or password provided',
+  error_id: 'LOGIN_001'
+}
+
+// Frontend processes it
+const processedError = processError(backendError, 401)
+// Result: { message: 'Invalid email or password', type: 'INVALID_CREDENTIALS', ... }
+</code></pre>
+<h2 id="benefits">Benefits<a class="headerlink" href="#benefits" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Consistent Error Format</strong> - All auth endpoints now use the same error format</li>
+<li><strong>User-Friendly Messages</strong> - Errors are automatically converted to user-friendly messages</li>
+<li><strong>Better Error Tracking</strong> - Error IDs are included for better debugging</li>
+<li><strong>Frontend Compatibility</strong> - Works seamlessly with the frontend error handling system</li>
+<li><strong>Maintainable Code</strong> - Uses centralized response handler functions</li>
+</ol>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<p>The updated endpoints can be tested with the following scenarios:</p>
+<h3 id="successful-login">Successful Login<a class="headerlink" href="#successful-login" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/auth/login&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;email&quot;: &quot;user@example.com&quot;,
+    &quot;password&quot;: &quot;password123&quot;
+  }'
+</code></pre>
+<h3 id="invalid-credentials">Invalid Credentials<a class="headerlink" href="#invalid-credentials" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/auth/login&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;email&quot;: &quot;user@example.com&quot;,
+    &quot;password&quot;: &quot;wrongpassword&quot;
+  }'
+</code></pre>
+<p>Expected error response:</p>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error_type&quot;: &quot;INVALID_CREDENTIALS&quot;,
+  &quot;error_message&quot;: &quot;Invalid email or password provided&quot;,
+  &quot;error_id&quot;: &quot;LOGIN_001&quot;
+}
+</code></pre>
+<h2 id="migration-notes">Migration Notes<a class="headerlink" href="#migration-notes" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Backward Compatibility</strong>: The old error format is no longer used</li>
+<li><strong>Frontend Updates</strong>: No frontend changes needed - the error handler already supports the new format</li>
+<li><strong>API Documentation</strong>: Update API documentation to reflect the new error format</li>
+<li><strong>Error Monitoring</strong>: Update error monitoring tools to handle the new format</li>
+</ul>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Error Analytics</strong> - Track error frequency and types</li>
+<li><strong>Error Recovery</strong> - Provide suggested actions for common errors</li>
+<li><strong>Localization</strong> - Support multiple languages for error messages</li>
+<li><strong>Error Categorization</strong> - Group errors by category for better handling</li>
+</ol>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

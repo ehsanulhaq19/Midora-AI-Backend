@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from typing import Dict, Any
 from app.repositories.custom_plan_pricing_repository import CustomPlanPricingRepository
 from app.schemas.custom_plan_pricing import CustomPlanPricingCreate, CustomPlanPricingUpdate, CustomPlanPricingResponse
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import ERROR_CUSTOM_PLAN_PRICING_NOT_FOUND
 
 class CustomPlanPricingService:

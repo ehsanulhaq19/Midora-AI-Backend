@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Signup Flow Implementation Summary</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .code-block {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+            overflow-x: auto;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            font-size: 14px;
+        }
+        .endpoint {
+            background: #e8f4fd;
+            border-left: 4px solid #3498db;
+            padding: 10px 15px;
+            margin: 10px 0;
+            border-radius: 0 4px 4px 0;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+            padding: 10px 15px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 10px 15px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .warning {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            color: #856404;
+            padding: 10px 15px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        ul, ol {
+            padding-left: 25px;
+        }
+        li {
+            margin: 5px 0;
+        }
+        .flow-diagram {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+            text-align: center;
+        }
+        .step {
+            display: inline-block;
+            background: #3498db;
+            color: white;
+            padding: 10px 15px;
+            margin: 5px;
+            border-radius: 20px;
+            font-weight: bold;
+        }
+        .arrow {
+            color: #3498db;
+            font-size: 18px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Signup Flow Implementation Summary</h1>
+        
+        <h2>Overview</h2>
+        <p>This document describes the implementation of the enhanced signup flow that integrates email checking, user registration with metadata, and OTP verification. The flow provides a seamless user experience with proper validation and error handling.</p>
+
+        <h2>Signup Flow Architecture</h2>
+        <div class="flow-diagram">
+            <div class="step">Email Check</div>
+            <span class="arrow">→</span>
+            <div class="step">Full Name</div>
+            <span class="arrow">→</span>
+            <div class="step">Profession</div>
+            <span class="arrow">→</span>
+            <div class="step">Password</div>
+            <span class="arrow">→</span>
+            <div class="step">OTP Verification</div>
+            <span class="arrow">→</span>
+            <div class="step">Success</div>
+        </div>
+
+        <h2>Backend Implementation</h2>
+
+        <h3>1. User Model Updates</h3>
+        <p><strong>File:</strong> <code>app/models/user.py</code></p>
+        <p>Added <code>meta_data</code> field to store additional user information like profession:</p>
+        <div class="code-block">
+meta_data = Column(JSON, nullable=True)
+        </div>
+
+        <h3>2. New API Endpoints</h3>
+
+        <h4>Email Check Endpoint</h4>
+        <div class="endpoint">
+            <strong>POST</strong> <code>/api/v1/auth/check-email</code>
+        </div>
+        <p><strong>Purpose:</strong> Check if an email already exists in the system before allowing registration.</p>
+        
+        <p><strong>Request Body:</strong></p>
+        <div class="code-block">
+{
+  "email": "user@example.com"
+}
+        </div>
+
+        <p><strong>Success Response (200):</strong></p>
+        <div class="code-block">
+{
+  "success": true,
+  "data": {
+    "exists": false,
+    "message": "Email is available for registration"
+  }
+}
+        </div>
+
+        <p><strong>Error Response (400):</strong></p>
+        <div class="code-block">
+{
+  "success": false,
+  "error_type": "EMAIL_ALREADY_REGISTERED",
+  "error_message": "An account with this email address already exists."
+}
+        </div>
+
+        <h4>Enhanced Registration Endpoint</h4>
+        <div class="endpoint">
+            <strong>POST</strong> <code>/api/v1/auth/register</code>
+        </div>
+        <p><strong>Purpose:</strong> Register a new user with metadata support for profession storage.</p>
+        
+        <p><strong>Request Body:</strong></p>
+        <div class="code-block">
+{
+  "email": "user@example.com",
+  "first_name": "John",
+  "last_name": "Doe",
+  "password": "SecurePassword123!",
+  "meta_data": {
+    "profession": "Software Engineer"
+  }
+}
+        </div>
+
+        <p><strong>Success Response (200):</strong></p>
+        <div class="code-block">
+{
+  "success": true,
+  "data": {
+    "uuid": "encoded_uuid_here",
+    "email": "user@example.com",
+    "username": "johndoe123",
+    "first_name": "John",
+    "last_name": "Doe",
+    "is_active": true,
+    "is_verified": false,
+    "meta_data": {
+      "profession": "Software Engineer"
+    },
+    "created_at": "2024-01-01T00:00:00Z",
+    "message": "Registration successful. Please check your email for verification code."
+  }
+}
+        </div>
+
+        <h3>3. Schema Updates</h3>
+        <p><strong>File:</strong> <code>app/schemas/user.py</code></p>
+        <p>Added support for metadata in user creation and response schemas:</p>
+        <div class="code-block">
+class UserCreate(UserBase):
+    password: str
+    meta_data: Optional[Dict[str, Any]] = None
+
+class UserResponse(UserBase, BaseResponseSchema):
+    # ... existing fields ...
+    meta_data: Optional[Dict[str, Any]] = None
+        </div>
+
+        <h3>4. Repository Updates</h3>
+        <p><strong>File:</strong> <code>app/repositories/user_repository.py</code></p>
+        <p>Added email existence check method and metadata support in user creation:</p>
+        <div class="code-block">
+def check_email_exists(self, email: str) -> bool:
+    """Check if email already exists in the system."""
+    user = self.db.query(User).filter(User.email == email).first()
+    return user is not None
+        </div>
+
+        <h2>Frontend Implementation</h2>
+
+        <h3>1. New Components</h3>
+
+        <h4>Email Step Component</h4>
+        <p><strong>File:</strong> <code>src/components/auth/signup-steps/email-step.tsx</code></p>
+        <p>Handles email input and validation with real-time email existence checking.</p>
+
+        <h4>Password Step Component</h4>
+        <p><strong>File:</strong> <code>src/components/auth/signup-steps/password-step.tsx</code></p>
+        <p>Provides password input with strength validation and confirmation field.</p>
+
+        <h4>OTP Verification Step Component</h4>
+        <p><strong>File:</strong> <code>src/components/auth/signup-steps/otp-verification-step.tsx</code></p>
+        <p>Handles OTP input with auto-submission and regeneration functionality.</p>
+
+        <h3>2. API Client Updates</h3>
+        <p><strong>File:</strong> <code>src/api/auth/api.ts</code></p>
+        <p>Added email check method and updated types for metadata support:</p>
+        <div class="code-block">
+async checkEmail(email: string): Promise&lt;ApiResponse&lt;EmailCheckResponse&gt;&gt; {
+  return this.baseClient.post&lt;EmailCheckResponse&gt;('/api/v1/auth/check-email', { email })
+}
+        </div>
+
+        <h3>3. Signup Data Management</h3>
+        <p><strong>File:</strong> <code>src/hooks/use-signup-data.ts</code></p>
+        <p>Enhanced to include password field and provide route protection validation.</p>
+
+        <h3>4. Route Protection</h3>
+        <p>Each signup step page includes validation to ensure users complete previous steps before proceeding:</p>
+        <div class="code-block">
+React.useEffect(() => {
+  if (!data.email || !data.fullName || !data.profession || !data.password) {
+    router.push('/signup/welcome')
+  }
+}, [data, router])
+        </div>
+
+        <h2>Password Validation</h2>
+        <p>The password validation follows the security requirements specified in the auth service:</p>
+        <ul>
+            <li>Minimum 8 characters</li>
+            <li>At least one uppercase letter</li>
+            <li>At least one lowercase letter</li>
+            <li>At least one digit</li>
+            <li>At least one special character (!@#$%^&*()_+-=[]{}|;:,.<>?)</li>
+        </ul>
+
+        <h2>Error Handling</h2>
+        <p>The implementation includes comprehensive error handling:</p>
+        <ul>
+            <li>Real-time email validation with existence checking</li>
+            <li>Password strength validation with visual feedback</li>
+            <li>OTP verification with proper error messages</li>
+            <li>Network error handling with user-friendly messages</li>
+            <li>Route protection to prevent unauthorized access</li>
+        </ul>
+
+        <h2>User Experience Features</h2>
+        <ul>
+            <li>Auto-submission when 6-digit OTP is entered</li>
+            <li>60-second cooldown for OTP regeneration</li>
+            <li>Real-time password strength indicator</li>
+            <li>Show/hide password functionality</li>
+            <li>Loading states for all async operations</li>
+            <li>Clear error messages with retry options</li>
+        </ul>
+
+        <h2>Security Considerations</h2>
+        <ul>
+            <li>Email existence checking prevents duplicate registrations</li>
+            <li>Strong password requirements enforced</li>
+            <li>OTP verification ensures email ownership</li>
+            <li>Route protection prevents skipping steps</li>
+            <li>Session storage for temporary data (cleared after completion)</li>
+        </ul>
+
+        <h2>Testing Recommendations</h2>
+        <ul>
+            <li>Test email existence checking with existing and new emails</li>
+            <li>Verify password validation with various strength levels</li>
+            <li>Test OTP verification with valid and invalid codes</li>
+            <li>Verify route protection by accessing steps directly</li>
+            <li>Test error handling with network failures</li>
+            <li>Validate metadata storage in user records</li>
+        </ul>
+
+        <h2>Database Migration</h2>
+        <div class="warning">
+            <strong>Important:</strong> A database migration is required to add the <code>meta_data</code> column to the users table. Run the following command to generate the migration:
+            <div class="code-block">
+alembic revision --autogenerate -m "Add meta_data field to user model"
+            </div>
+        </div>
+
+        <h2>Files Modified/Created</h2>
+        
+        <h3>Backend Files</h3>
+        <ul>
+            <li><code>app/models/user.py</code> - Added meta_data field</li>
+            <li><code>app/schemas/user.py</code> - Added metadata support and email check schemas</li>
+            <li><code>app/repositories/user_repository.py</code> - Added email check method</li>
+            <li><code>app/services/auth_service.py</code> - Added email check service method</li>
+            <li><code>app/routes/v1/auth_routes.py</code> - Added email check endpoint</li>
+        </ul>
+
+        <h3>Frontend Files</h3>
+        <ul>
+            <li><code>src/components/auth/signup-steps/email-step.tsx</code> - New email input component</li>
+            <li><code>src/components/auth/signup-steps/password-step.tsx</code> - New password input component</li>
+            <li><code>src/components/auth/signup-steps/otp-verification-step.tsx</code> - New OTP verification component</li>
+            <li><code>src/app/(auth)/signup/password/page.tsx</code> - New password page</li>
+            <li><code>src/app/(auth)/signup/otp-verification/page.tsx</code> - New OTP verification page</li>
+            <li><code>src/api/auth/api.ts</code> - Added email check method</li>
+            <li><code>src/api/auth/types.ts</code> - Added email check types and metadata support</li>
+            <li><code>src/hooks/use-signup-data.ts</code> - Enhanced with password field</li>
+            <li>Updated existing signup pages for new flow</li>
+        </ul>
+
+        <h2>Conclusion</h2>
+        <p>The enhanced signup flow provides a robust, user-friendly registration experience with proper validation, error handling, and security measures. The implementation follows the established patterns in the codebase and maintains consistency with existing authentication flows.</p>
+    </div>
+</body>
+</html>

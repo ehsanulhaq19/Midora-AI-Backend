@@ -4,12 +4,14 @@ from app.core.database import get_db
 from app.services.marketing_email_service import MarketingEmailService
 from app.schemas.marketing_email import (
     MarketingEmailCreate, 
-    MarketingEmailSuccessResponse
+    MarketingEmailResponse
 )
+from app.schemas.response import SuccessResponse, SimpleSuccessResponse
+from app.utils.response_handler import handle_service_response, create_message_response
 
 router = APIRouter()
 
-@router.post("/", response_model=MarketingEmailSuccessResponse)
+@router.post("/", response_model=SuccessResponse[MarketingEmailResponse])
 async def create_marketing_email(
     marketing_email_data: MarketingEmailCreate, 
     db: Session = Depends(get_db)
@@ -23,13 +25,10 @@ async def create_marketing_email(
     marketing_email_service = MarketingEmailService(db)
     result = marketing_email_service.create_marketing_email(marketing_email_data)
     
-    if "success" in result and not result["success"]:
-        raise HTTPException(
-            status_code=result["error"]["status_code"],
-            detail=result
-        )
+    # Handle service response and get the data
+    marketing_email_data = handle_service_response(result)
     
-    return MarketingEmailSuccessResponse(
-        message=result["message"],
-        email=result["data"]["email"]
-    )
+    return {
+        "success": True,
+        "data": marketing_email_data
+    }

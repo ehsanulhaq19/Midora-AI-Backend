@@ -3,7 +3,7 @@ from typing import Dict, Any
 from app.repositories.user_subscription_repository import UserSubscriptionRepository
 from app.repositories.plan_repository import PlanRepository
 from app.schemas.user_subscription import UserSubscriptionCreate, UserSubscriptionUpdate, UserSubscriptionResponse
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_USER_SUBSCRIPTION_NOT_FOUND, ERROR_PLAN_NOT_FOUND
 )

@@ -1,0 +1,301 @@
+<h1 id="query-usage-tracking-implementation-summary">Query Usage Tracking Implementation Summary<a class="headerlink" href="#query-usage-tracking-implementation-summary" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document summarizes the implementation of the Query Usage Tracking system for AI content generation. The system provides comprehensive monitoring and analytics for token usage, enabling accurate billing and usage analysis.</p>
+<h2 id="implementation-components">Implementation Components<a class="headerlink" href="#implementation-components" title="Link to this section">&para;</a></h2>
+<h3 id="1-database-model-appmodelsquery_usagepy">1. Database Model (<code>app/models/query_usage.py</code>)<a class="headerlink" href="#1-database-model-appmodelsquery_usagepy" title="Link to this section">&para;</a></h3>
+<p><strong>Key Features:</strong><br />
+- Inherits from <code>BaseModel</code> for UUID and timestamp management<br />
+- Tracks input/output tokens, SM/UPM counts, and metadata<br />
+- Status tracking (Pending, Success, Failure, Declined)<br />
+- Model selection type (Auto/Manual)<br />
+- Foreign key relationships with User and Message models</p>
+<p><strong>Fields:</strong><br />
+- <code>user_id</code>: Links to user UUID<br />
+- <code>input_message_id</code> / <code>output_message_id</code>: Links to message UUIDs<br />
+- <code>input_tokens_count</code> / <code>output_tokens_count</code>: Token counts<br />
+- <code>status</code>: Request status (0-3)<br />
+- <code>selected_model</code> / <code>selected_provider</code>: AI model information<br />
+- <code>query_category</code>: Query categorization<br />
+- <code>model_selection_type</code>: Auto/Manual selection<br />
+- <code>sm_count</code> / <code>upm_count</code>: Standard/Ultra-Premium message counts</p>
+<h3 id="2-repository-layer-apprepositoriesquery_usage_repositorypy">2. Repository Layer (<code>app/repositories/query_usage_repository.py</code>)<a class="headerlink" href="#2-repository-layer-apprepositoriesquery_usage_repositorypy" title="Link to this section">&para;</a></h3>
+<p><strong>Key Features:</strong><br />
+- CRUD operations for query usage records<br />
+- Pagination support for user queries<br />
+- UUID encoding/decoding handling<br />
+- Statistics calculation methods</p>
+<p><strong>Methods:</strong><br />
+- <code>create_query_usage()</code>: Create new usage record<br />
+- <code>get_query_usages_by_user_encoded_uuid()</code>: Get paginated user records<br />
+- <code>get_total_query_usages_by_user_encoded_uuid()</code>: Get user record count<br />
+- <code>get_query_usage_statistics()</code>: Calculate usage statistics</p>
+<h3 id="3-service-layer-appservicesquery_usage_servicepy">3. Service Layer (<code>app/services/query_usage_service.py</code>)<a class="headerlink" href="#3-service-layer-appservicesquery_usage_servicepy" title="Link to this section">&para;</a></h3>
+<p><strong>Key Features:</strong><br />
+- Token counting using <code>tiktoken</code> library<br />
+- SM/UPM calculation logic<br />
+- Business logic for usage tracking<br />
+- Error handling and validation</p>
+<p><strong>Core Methods:</strong><br />
+- <code>_count_tokens()</code>: Accurate token counting with fallback<br />
+- <code>_calculate_sm_upm_counts()</code>: SM/UPM calculation algorithm<br />
+- <code>create_query_usage_record()</code>: Complete usage record creation<br />
+- <code>get_query_usage_statistics()</code>: Comprehensive statistics</p>
+<h3 id="4-api-routes-approutesv1query_usage_routespy">4. API Routes (<code>app/routes/v1/query_usage_routes.py</code>)<a class="headerlink" href="#4-api-routes-approutesv1query_usage_routespy" title="Link to this section">&para;</a></h3>
+<p><strong>Endpoints:</strong><br />
+- <code>GET /v1/query-usage/user/{user_uuid}</code>: Get paginated user records<br />
+- <code>GET /v1/query-usage/user/{user_uuid}/statistics</code>: Get user statistics</p>
+<p><strong>Features:</strong><br />
+- Authentication and authorization<br />
+- User access control (users can only access their own data)<br />
+- Admin access to all user data<br />
+- Pagination support<br />
+- Error handling</p>
+<h3 id="5-schemas-appschemasquery_usagepy">5. Schemas (<code>app/schemas/query_usage.py</code>)<a class="headerlink" href="#5-schemas-appschemasquery_usagepy" title="Link to this section">&para;</a></h3>
+<p><strong>Schema Classes:</strong><br />
+- <code>QueryUsageCreate</code>: Creation data validation<br />
+- <code>QueryUsageUpdate</code>: Update data validation<br />
+- <code>QueryUsageResponse</code>: API response formatting<br />
+- <code>QueryUsageListResponse</code>: Paginated response structure</p>
+<h2 id="token-calculation-logic">Token Calculation Logic<a class="headerlink" href="#token-calculation-logic" title="Link to this section">&para;</a></h2>
+<h3 id="smupm-calculation-algorithm">SM/UPM Calculation Algorithm<a class="headerlink" href="#smupm-calculation-algorithm" title="Link to this section">&para;</a></h3>
+<p><strong>Definitions:</strong><br />
+- 1 Standard Message (SM) = 500 tokens<br />
+- 1 Ultra-Premium Message (UPM) = 5,000 tokens</p>
+<p><strong>Calculation Rules:</strong></p>
+<ol>
+<li>
+<p><strong>If total tokens &lt; 5,000:</strong><br />
+<code>SM count = total_tokens / 500
+   UPM count = 0</code></p>
+</li>
+<li>
+<p><strong>If total tokens ≥ 5,000:</strong><br />
+<code>remainder_for_sm = total_tokens % 5000
+   UPM count = (total_tokens - remainder_for_sm) / 5000
+   SM count = remainder_for_sm / 500</code></p>
+</li>
+</ol>
+<p><strong>Examples:</strong><br />
+- 1,700 tokens: SM = 3.4, UPM = 0<br />
+- 400 tokens: SM = 0.8, UPM = 0<br />
+- 17,050 tokens: SM = 4.1, UPM = 3</p>
+<h2 id="integration-with-ai-content-generation">Integration with AI Content Generation<a class="headerlink" href="#integration-with-ai-content-generation" title="Link to this section">&para;</a></h2>
+<h3 id="automatic-tracking">Automatic Tracking<a class="headerlink" href="#automatic-tracking" title="Link to this section">&para;</a></h3>
+<p>The query usage tracking is automatically integrated into the AI content generation endpoint (<code>POST /ai/generate</code>):</p>
+<ol>
+<li><strong>Input Tracking</strong>: Records user query and calculates input tokens</li>
+<li><strong>AI Generation</strong>: Processes request through AI routing service</li>
+<li><strong>Output Tracking</strong>: Records AI response and calculates output tokens</li>
+<li><strong>Usage Calculation</strong>: Determines SM/UPM counts based on total tokens</li>
+<li><strong>Status Determination</strong>: Sets status based on generation result</li>
+<li><strong>Record Creation</strong>: Saves complete usage record to database</li>
+</ol>
+<h3 id="status-logic">Status Logic<a class="headerlink" href="#status-logic" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Success (1)</strong>: AI content generated successfully</li>
+<li><strong>Failure (2)</strong>: AI service error or generation failed</li>
+<li><strong>Declined (3)</strong>: Unethical content detected</li>
+</ul>
+<h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="1-get-user-query-usage-records">1. Get User Query Usage Records<a class="headerlink" href="#1-get-user-query-usage-records" title="Link to this section">&para;</a></h3>
+<p><strong>Endpoint</strong>: <code>GET /v1/query-usage/user/{user_uuid}</code></p>
+<p><strong>Parameters:</strong><br />
+- <code>user_uuid</code> (path): Encoded user UUID<br />
+- <code>page</code> (query): Page number (1-based, default: 1)<br />
+- <code>limit</code> (query): Records per page (1-100, default: 20)</p>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;data&quot;: [...],
+  &quot;total&quot;: 50,
+  &quot;page&quot;: 1,
+  &quot;limit&quot;: 20,
+  &quot;total_pages&quot;: 3,
+  &quot;message&quot;: &quot;Retrieved 20 query usage records for user&quot;
+}
+</code></pre>
+<h3 id="2-get-user-query-usage-statistics">2. Get User Query Usage Statistics<a class="headerlink" href="#2-get-user-query-usage-statistics" title="Link to this section">&para;</a></h3>
+<p><strong>Endpoint</strong>: <code>GET /v1/query-usage/user/{user_uuid}/statistics</code></p>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;data&quot;: {
+    &quot;total_queries&quot;: 150,
+    &quot;successful_queries&quot;: 140,
+    &quot;failed_queries&quot;: 8,
+    &quot;declined_queries&quot;: 2,
+    &quot;total_input_tokens&quot;: 15000,
+    &quot;total_output_tokens&quot;: 45000,
+    &quot;total_sm_count&quot;: 120.5,
+    &quot;total_upm_count&quot;: 12.0,
+    &quot;average_tokens_per_query&quot;: 400.0
+  }
+}
+</code></pre>
+<h2 id="security-and-authorization">Security and Authorization<a class="headerlink" href="#security-and-authorization" title="Link to this section">&para;</a></h2>
+<h3 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All endpoints require valid JWT authentication</li>
+<li>Bearer token in Authorization header</li>
+</ul>
+<h3 id="authorization">Authorization<a class="headerlink" href="#authorization" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Users</strong>: Can only access their own query usage data</li>
+<li><strong>Admins</strong>: Can access any user's query usage data</li>
+<li><strong>Data Isolation</strong>: UUID-based access control</li>
+</ul>
+<h3 id="data-privacy">Data Privacy<a class="headerlink" href="#data-privacy" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Original UUIDs never exposed in API responses</li>
+<li>Encoded UUIDs used for all external identifiers</li>
+<li>Secure token information storage</li>
+</ul>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="error-types">Error Types<a class="headerlink" href="#error-types" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>QUERY_USAGE_NOT_FOUND</code>: Record not found</li>
+<li><code>QUERY_USAGE_CREATION_FAILED</code>: Creation failed</li>
+<li><code>QUERY_USAGE_UPDATE_FAILED</code>: Update failed</li>
+<li><code>QUERY_USAGE_DELETION_FAILED</code>: Deletion failed</li>
+<li><code>UNAUTHORIZED</code>: Authentication required</li>
+<li><code>DATA_ACCESS_DENIED</code>: Access denied</li>
+</ul>
+<h3 id="error-response-format">Error Response Format<a class="headerlink" href="#error-response-format" title="Link to this section">&para;</a></h3>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;ERROR_TYPE&quot;,
+    &quot;message&quot;: &quot;Error description&quot;,
+    &quot;status_code&quot;: 400,
+    &quot;error_id&quot;: &quot;ERROR_ID&quot;
+  }
+}
+</code></pre>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests-testunittest_query_usage_servicepy">Unit Tests (<code>test/unit/test_query_usage_service.py</code>)<a class="headerlink" href="#unit-tests-testunittest_query_usage_servicepy" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Token counting functionality</li>
+<li>SM/UPM calculation logic</li>
+<li>Service method testing</li>
+<li>Error handling scenarios</li>
+</ul>
+<h3 id="feature-tests-testfeaturetest_query_usage_apipy">Feature Tests (<code>test/feature/test_query_usage_api.py</code>)<a class="headerlink" href="#feature-tests-testfeaturetest_query_usage_apipy" title="Link to this section">&para;</a></h3>
+<ul>
+<li>API endpoint testing</li>
+<li>Authentication and authorization</li>
+<li>Pagination functionality</li>
+<li>Error response validation</li>
+</ul>
+<h2 id="performance-considerations">Performance Considerations<a class="headerlink" href="#performance-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="database-optimization">Database Optimization<a class="headerlink" href="#database-optimization" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Indexed fields: <code>uuid</code>, <code>user_id</code>, <code>created_at</code>, <code>status</code></li>
+<li>Efficient pagination queries</li>
+<li>Optimized statistics calculations</li>
+</ul>
+<h3 id="token-counting">Token Counting<a class="headerlink" href="#token-counting" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Uses <code>tiktoken</code> library for accurate counting</li>
+<li>Fallback mechanism for unsupported models</li>
+<li>Cached encoding objects for performance</li>
+</ul>
+<h2 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Link to this section">&para;</a></h2>
+<h3 id="required-packages">Required Packages<a class="headerlink" href="#required-packages" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>tiktoken</code>: Token counting library</li>
+<li><code>sqlalchemy</code>: Database ORM</li>
+<li><code>pydantic</code>: Data validation</li>
+<li><code>fastapi</code>: Web framework</li>
+</ul>
+<h3 id="database-schema">Database Schema<a class="headerlink" href="#database-schema" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Requires <code>query_usage</code> table</li>
+<li>Foreign key relationships with <code>users</code> and <code>messages</code> tables</li>
+<li>UUID-based primary keys</li>
+</ul>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="python-client">Python Client<a class="headerlink" href="#python-client" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">import requests
+
+# Get user query usage records
+def get_user_query_usages(user_uuid, token, page=1, limit=20):
+    headers = {&quot;Authorization&quot;: f&quot;Bearer {token}&quot;}
+    response = requests.get(
+        f&quot;/v1/query-usage/user/{user_uuid}&quot;,
+        headers=headers,
+        params={&quot;page&quot;: page, &quot;limit&quot;: limit}
+    )
+    return response.json()
+
+# Get user statistics
+def get_user_statistics(user_uuid, token):
+    headers = {&quot;Authorization&quot;: f&quot;Bearer {token}&quot;}
+    response = requests.get(
+        f&quot;/v1/query-usage/user/{user_uuid}/statistics&quot;,
+        headers=headers
+    )
+    return response.json()
+</code></pre>
+<h3 id="javascript-client">JavaScript Client<a class="headerlink" href="#javascript-client" title="Link to this section">&para;</a></h3>
+<pre><code class="language-javascript">// Get user query usage records
+async function getUserQueryUsages(userUuid, token, page = 1, limit = 20) {
+    const response = await fetch(
+        `/v1/query-usage/user/${userUuid}?page=${page}&amp;limit=${limit}`,
+        {
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        }
+    );
+    return await response.json();
+}
+</code></pre>
+<h2 id="monitoring-and-analytics">Monitoring and Analytics<a class="headerlink" href="#monitoring-and-analytics" title="Link to this section">&para;</a></h2>
+<h3 id="key-metrics">Key Metrics<a class="headerlink" href="#key-metrics" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Total Queries</strong>: Overall usage volume</li>
+<li><strong>Success Rate</strong>: Percentage of successful generations</li>
+<li><strong>Token Efficiency</strong>: Average tokens per query</li>
+<li><strong>SM/UPM Distribution</strong>: Usage pattern analysis</li>
+<li><strong>Provider Usage</strong>: Model and provider preferences</li>
+</ul>
+<h3 id="usage-patterns">Usage Patterns<a class="headerlink" href="#usage-patterns" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Peak Usage Times</strong>: Identify high-traffic periods</li>
+<li><strong>User Behavior</strong>: Individual usage patterns</li>
+<li><strong>Model Performance</strong>: Success rates by model/provider</li>
+<li><strong>Cost Analysis</strong>: SM/UPM consumption trends</li>
+</ul>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<h3 id="planned-features">Planned Features<a class="headerlink" href="#planned-features" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Real-time Analytics</strong>: Live usage dashboards</li>
+<li><strong>Cost Projections</strong>: Usage forecasting and billing estimates</li>
+<li><strong>Usage Alerts</strong>: Threshold-based notifications</li>
+<li><strong>Advanced Filtering</strong>: Date ranges, status filters, model filters</li>
+<li><strong>Export Functionality</strong>: CSV/JSON export capabilities</li>
+<li><strong>Bulk Operations</strong>: Batch processing for large datasets</li>
+</ol>
+<h3 id="scalability-improvements">Scalability Improvements<a class="headerlink" href="#scalability-improvements" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Caching</strong>: Redis-based caching for frequently accessed data</li>
+<li><strong>Background Processing</strong>: Async token counting for high-volume scenarios</li>
+<li><strong>Database Partitioning</strong>: Time-based partitioning for large datasets</li>
+<li><strong>API Rate Limiting</strong>: Usage-based rate limiting</li>
+</ol>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The Query Usage Tracking system provides comprehensive monitoring and analytics for AI content generation, enabling accurate billing, usage analysis, and performance optimization. The implementation follows best practices for security, scalability, and maintainability while providing valuable insights into AI service utilization.</p>
+<h3 id="key-benefits">Key Benefits<a class="headerlink" href="#key-benefits" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Accurate Token Counting</strong>: Precise token calculation using industry-standard libraries</li>
+<li><strong>Flexible Billing</strong>: SM/UPM system for different pricing tiers</li>
+<li><strong>Comprehensive Analytics</strong>: Detailed usage statistics and patterns</li>
+<li><strong>Security</strong>: Robust authentication and authorization</li>
+<li><strong>Scalability</strong>: Efficient database design and pagination</li>
+<li><strong>Maintainability</strong>: Clean architecture with separation of concerns</li>
+</ul>
+<p>The system is ready for production use and provides a solid foundation for AI service billing and analytics.</p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

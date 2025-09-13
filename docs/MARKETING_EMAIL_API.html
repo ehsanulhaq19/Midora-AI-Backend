@@ -1,0 +1,169 @@
+<h1 id="marketing-email-api-documentation">Marketing Email API Documentation<a class="headerlink" href="#marketing-email-api-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The Marketing Email API provides a single endpoint for collecting email addresses from marketing landing pages. This system allows you to gather potential user emails for future promotional campaigns and app launch notifications.</p>
+<h2 id="features">Features<a class="headerlink" href="#features" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Public Email Collection</strong>: Allow public access to collect emails from landing pages</li>
+<li><strong>Duplicate Prevention</strong>: Automatically prevents duplicate email registrations</li>
+<li><strong>Source Tracking</strong>: Track the source of email collection (landing page, social media, etc.)</li>
+<li><strong>Simple Response</strong>: Clean success/error responses for easy integration</li>
+</ul>
+<h2 id="base-url">Base URL<a class="headerlink" href="#base-url" title="Link to this section">&para;</a></h2>
+<pre><code>/marketing-emails
+</code></pre>
+<h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Public Endpoint</strong>: No authentication required for email collection</li>
+</ul>
+<h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="1-create-marketing-email-public">1. Create Marketing Email (Public)<a class="headerlink" href="#1-create-marketing-email-public" title="Link to this section">&para;</a></h3>
+<p><strong>POST</strong> <code>/marketing-emails/</code></p>
+<p>Create a new marketing email record. This endpoint is publicly accessible for collecting emails from landing pages.</p>
+<h4 id="request-body">Request Body<a class="headerlink" href="#request-body" title="Link to this section">&para;</a></h4>
+<pre><code class="language-json">{
+  &quot;email&quot;: &quot;user@example.com&quot;,
+  &quot;source&quot;: &quot;landing_page&quot;,
+  &quot;notes&quot;: &quot;Optional notes about the email&quot;
+}
+</code></pre>
+<h4 id="request-parameters">Request Parameters<a class="headerlink" href="#request-parameters" title="Link to this section">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>email</code></td>
+<td>string</td>
+<td>Yes</td>
+<td>Valid email address</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>string</td>
+<td>No</td>
+<td>Source identifier (e.g., "landing_page", "social_media")</td>
+</tr>
+<tr>
+<td><code>notes</code></td>
+<td>string</td>
+<td>No</td>
+<td>Additional notes or tags</td>
+</tr>
+</tbody>
+</table>
+<h4 id="response">Response<a class="headerlink" href="#response" title="Link to this section">&para;</a></h4>
+<p><strong>Success (200)</strong></p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;Marketing email saved successfully&quot;,
+  &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<p><strong>Error (400) - Email Already Exists</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;MARKETING_EMAIL_ALREADY_EXISTS&quot;,
+    &quot;message&quot;: &quot;Email user@example.com is already registered for marketing updates&quot;,
+    &quot;status_code&quot;: 400,
+    &quot;error_id&quot;: &quot;MARKETING_EMAIL_001&quot;
+  }
+}
+</code></pre>
+<p><strong>Error (422) - Validation Error</strong></p>
+<pre><code class="language-json">{
+  &quot;detail&quot;: [
+    {
+      &quot;loc&quot;: [&quot;body&quot;, &quot;email&quot;],
+      &quot;msg&quot;: &quot;value is not a valid email address&quot;,
+      &quot;type&quot;: &quot;value_error.email&quot;
+    }
+  ]
+}
+</code></pre>
+<h2 id="error-codes">Error Codes<a class="headerlink" href="#error-codes" title="Link to this section">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Error Code</th>
+<th>Description</th>
+<th>HTTP Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MARKETING_EMAIL_ALREADY_EXISTS</code></td>
+<td>Email address is already registered</td>
+<td>400</td>
+</tr>
+<tr>
+<td><code>MARKETING_EMAIL_CREATION_FAILED</code></td>
+<td>Database error during creation</td>
+<td>500</td>
+</tr>
+</tbody>
+</table>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="javascriptfetch">JavaScript/Fetch<a class="headerlink" href="#javascriptfetch" title="Link to this section">&para;</a></h3>
+<pre><code class="language-javascript">    const response = await fetch('/marketing-emails/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+    email: 'user@example.com',
+    source: 'landing_page',
+    notes: 'User from main landing page'
+      })
+    });
+
+    const data = await response.json();
+    if (response.ok) {
+  console.log('Email saved:', data.message);
+    } else {
+  console.error('Error:', data.error.message);
+}
+</code></pre>
+<h3 id="curl">cURL<a class="headerlink" href="#curl" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/marketing-emails/&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;email&quot;: &quot;user@example.com&quot;,
+    &quot;source&quot;: &quot;landing_page&quot;,
+    &quot;notes&quot;: &quot;User from main landing page&quot;
+  }'
+</code></pre>
+<h3 id="pythonrequests">Python/Requests<a class="headerlink" href="#pythonrequests" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">import requests
+
+response = requests.post(
+    'http://localhost:8000/marketing-emails/',
+    json={
+        'email': 'user@example.com',
+        'source': 'landing_page',
+        'notes': 'User from main landing page'
+    }
+)
+
+if response.status_code == 200:
+    print('Email saved:', response.json()['message'])
+else:
+    print('Error:', response.json()['error']['message'])
+</code></pre>
+<h2 id="integration-notes">Integration Notes<a class="headerlink" href="#integration-notes" title="Link to this section">&para;</a></h2>
+<ul>
+<li>This endpoint is designed for public access and does not require authentication</li>
+<li>Duplicate emails are automatically prevented</li>
+<li>The response is simple and consistent for easy frontend integration</li>
+<li>Source tracking helps identify where emails are coming from</li>
+<li>Notes field allows for additional context or tags</li>
+</ul>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

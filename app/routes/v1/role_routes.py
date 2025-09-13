@@ -16,7 +16,7 @@ from app.constants.error_types import (
     ERROR_UNAUTHORIZED,
     ERROR_ADMIN_ACCESS_REQUIRED
 )
-from app.utils.error_handler import create_error_response
+from app.utils.response_handler import create_error_response
 
 router = APIRouter()
 security = HTTPBearer()
