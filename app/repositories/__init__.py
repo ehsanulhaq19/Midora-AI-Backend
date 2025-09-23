@@ -10,6 +10,7 @@ from .user_subscription_repository import UserSubscriptionRepository
 from .user_usage_repository import UserUsageRepository
 from .role_repository import RoleRepository
 from .marketing_email_repository import MarketingEmailRepository
+from .sso_provider_repository import SSOProviderRepository
 
 __all__ = [
     "UserRepository",
@@ -23,5 +24,6 @@ __all__ = [
     "UserSubscriptionRepository",
     "UserUsageRepository",
     "RoleRepository",
-    "MarketingEmailRepository"
+    "MarketingEmailRepository",
+    "SSOProviderRepository"
 ] 

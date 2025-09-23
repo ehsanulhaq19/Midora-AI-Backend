@@ -1,11 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
+from urllib.parse import urlencode
 from app.core.database import get_db
+from app.core.config import settings
 from app.services.auth_service import AuthService
+from app.services.sso_service import SSOService
 from app.schemas.user import UserCreate, UserLogin, UserResponse, Token, RefreshToken
 from app.schemas.user import ForgotPasswordRequest, PasswordResetRequest, ForgotPasswordResponse, PasswordResetResponse
 from app.schemas.user import EmailCheckRequest, EmailCheckResponse
+from app.schemas.sso import SSOAuthRequest, SSOAuthResponse
 from app.schemas.response import SuccessResponse, SimpleSuccessResponse
 from app.utils.response_handler import (
     handle_service_response, 
@@ -113,3 +118,189 @@ async def reset_password(request: PasswordResetRequest, db: Session = Depends(ge
     reset_password_data = handle_service_response(result)
     
     return create_success_response(reset_password_data)
+
+# SSO Routes
+
+@router.get("/google/auth-url")
+async def get_google_auth_url(state: str = None):
+    """
+    Get Google OAuth authorization URL for SSO login.
+    
+    Args:
+        state: Optional state parameter for CSRF protection
+        
+    Returns:
+        dict: Google OAuth authorization URL
+    """
+    sso_service = SSOService(None)  # We don't need DB for URL generation
+    auth_url = sso_service.get_google_auth_url(state)
+    
+    return create_success_response({
+        "auth_url": auth_url,
+        "provider": "google"
+    })
+
+@router.get("/microsoft/auth-url")
+async def get_microsoft_auth_url(state: str = None):
+    """
+    Get Microsoft OAuth authorization URL for SSO login.
+    
+    Args:
+        state: Optional state parameter for CSRF protection
+        
+    Returns:
+        dict: Microsoft OAuth authorization URL
+    """
+    sso_service = SSOService(None)  # We don't need DB for URL generation
+    auth_url = sso_service.get_microsoft_auth_url(state)
+    
+    return create_success_response({
+        "auth_url": auth_url,
+        "provider": "microsoft"
+    })
+
+@router.get("/github/auth-url")
+async def get_github_auth_url(state: str = None):
+    """
+    Get GitHub OAuth authorization URL for SSO login.
+    
+    Args:
+        state: Optional state parameter for CSRF protection
+        
+    Returns:
+        dict: GitHub OAuth authorization URL
+    """
+    sso_service = SSOService(None)  # We don't need DB for URL generation
+    auth_url = sso_service.get_github_auth_url(state)
+    
+    return create_success_response({
+        "auth_url": auth_url,
+        "provider": "github"
+    })
+
+@router.get("/google/callback")
+async def google_sso_callback(code: str, state: str = None, db: Session = Depends(get_db)):
+    """
+    Handle Google OAuth callback and authenticate user.
+    
+    Args:
+        code: Authorization code from Google
+        state: Optional state parameter for CSRF protection
+        db: Database session
+        
+    Returns:
+        RedirectResponse: Redirect to frontend with tokens in query params
+    """
+    try:
+        sso_service = SSOService(db)
+        result = sso_service.authenticate_with_google(code)
+        
+        # Handle service response and get the data
+        auth_data = handle_service_response(result)
+        
+        # Redirect to frontend with tokens in query parameters
+        frontend_url = f"{settings.frontend_web_app_url}/signup"
+        query_params = {
+            "access_token": auth_data["access_token"],
+            "refresh_token": auth_data["refresh_token"],
+            "auth_method": "google"
+        }
+        
+        redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+        return RedirectResponse(url=redirect_url, status_code=302)
+        
+    except Exception as e:
+        # Redirect to frontend with error
+        frontend_url = f"{settings.frontend_web_app_url}/signup"
+        query_params = {
+            "error": "sso_error",
+            "message": str(e)
+        }
+        
+        redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+        return RedirectResponse(url=redirect_url, status_code=302)
+
+@router.get("/microsoft/callback")
+async def microsoft_sso_callback(code: str, state: str = None, db: Session = Depends(get_db)):
+    """
+    Handle Microsoft OAuth callback and authenticate user.
+    
+    Args:
+        code: Authorization code from Microsoft
+        state: Optional state parameter for CSRF protection
+        db: Database session
+        
+    Returns:
+        RedirectResponse: Redirect to frontend with tokens in query params
+    """
+    try:
+        sso_service = SSOService(db)
+        result = sso_service.authenticate_with_microsoft(code)
+        
+        # Handle service response and get the data
+        auth_data = handle_service_response(result)
+        
+        # Redirect to frontend with tokens in query parameters
+        frontend_url = f"{settings.frontend_web_app_url}/signup"
+        query_params = {
+            "access_token": auth_data["access_token"],
+            "refresh_token": auth_data["refresh_token"],
+            "auth_method": "microsoft"
+        }
+        
+        redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+        return RedirectResponse(url=redirect_url, status_code=302)
+        
+    except Exception as e:
+        # Redirect to frontend with error
+        frontend_url = f"{settings.frontend_web_app_url}/signup"
+        query_params = {
+            "error": "sso_error",
+            "message": str(e)
+        }
+        
+        redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+        return RedirectResponse(url=redirect_url, status_code=302)
+
+@router.get("/github/callback")
+async def github_sso_callback(code: str, state: str = None, db: Session = Depends(get_db)):
+    """
+    Handle GitHub OAuth callback and authenticate user.
+    
+    Args:
+        code: Authorization code from GitHub
+        state: Optional state parameter for CSRF protection
+        db: Database session
+        
+    Returns:
+        RedirectResponse: Redirect to frontend with tokens in query params
+    """
+    try:
+        sso_service = SSOService(db)
+        result = sso_service.authenticate_with_github(code)
+        
+        # Handle service response and get the data
+        auth_data = handle_service_response(result)
+        
+        # Redirect to frontend with tokens in query parameters
+        frontend_url = f"{settings.frontend_web_app_url}/signup"
+        query_params = {
+            "access_token": auth_data["access_token"],
+            "refresh_token": auth_data["refresh_token"],
+            "auth_method": "github"
+        }
+        
+        redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+        return RedirectResponse(url=redirect_url, status_code=302)
+        
+    except Exception as e:
+        # Redirect to frontend with error
+        frontend_url = f"{settings.frontend_web_app_url}/signup"
+        query_params = {
+            "error": "sso_error",
+            "message": str(e)
+        }
+        
+        redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+        return RedirectResponse(url=redirect_url, status_code=302)
+

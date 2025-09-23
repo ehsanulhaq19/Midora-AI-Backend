@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSO (Single Sign-On) API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 12px;
+            margin-right: 10px;
+        }
+        .get { background: #28a745; color: white; }
+        .post { background: #007bff; color: white; }
+        .delete { background: #dc3545; color: white; }
+        .url {
+            font-family: 'Courier New', monospace;
+            background: #e9ecef;
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        pre {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 15px;
+            overflow-x: auto;
+            font-size: 14px;
+        }
+        code {
+            background: #f8f9fa;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        .response-example {
+            background: #e8f5e8;
+            border-left: 4px solid #28a745;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .error-example {
+            background: #fdeaea;
+            border-left: 4px solid #dc3545;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .note {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #f8f9fa;
+            font-weight: bold;
+        }
+        .flow-diagram {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 20px;
+            margin: 20px 0;
+            text-align: center;
+        }
+        .step {
+            display: inline-block;
+            background: #3498db;
+            color: white;
+            padding: 10px 15px;
+            margin: 5px;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        .arrow {
+            color: #3498db;
+            font-size: 18px;
+            margin: 0 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SSO (Single Sign-On) API Documentation</h1>
+        
+        <p><strong>Version:</strong> 1.0.0</p>
+        <p><strong>Last Updated:</strong> January 27, 2025</p>
+        
+        <h2>Overview</h2>
+        <p>The SSO (Single Sign-On) API provides secure authentication using Google, Microsoft, and GitHub OAuth 2.0 providers. This allows users to authenticate with their existing Google, Microsoft, or GitHub accounts without creating separate credentials for the application.</p>
+        
+        <h3>Supported Providers</h3>
+        <ul>
+            <li><strong>Google</strong> - OAuth 2.0 with OpenID Connect</li>
+            <li><strong>Microsoft</strong> - OAuth 2.0 with Microsoft Graph API</li>
+            <li><strong>GitHub</strong> - OAuth 2.0 with GitHub API</li>
+        </ul>
+        
+        <h3>Features</h3>
+        <ul>
+            <li>OAuth 2.0 authorization flow</li>
+            <li>Automatic user creation and linking</li>
+            <li>JWT token generation for authenticated sessions</li>
+            <li>Secure token exchange and user info retrieval</li>
+            <li>Support for multiple SSO providers per user</li>
+        </ul>
+        
+        <h2>Authentication Flow</h2>
+        <div class="flow-diagram">
+            <div class="step">1. Get Auth URL</div>
+            <span class="arrow">→</span>
+            <div class="step">2. User Authorization</div>
+            <span class="arrow">→</span>
+            <div class="step">3. Callback with Code</div>
+            <span class="arrow">→</span>
+            <div class="step">4. Exchange for Tokens</div>
+            <span class="arrow">→</span>
+            <div class="step">5. Get User Info</div>
+            <span class="arrow">→</span>
+            <div class="step">6. Create/Link User</div>
+            <span class="arrow">→</span>
+            <div class="step">7. Return JWT Tokens</div>
+        </div>
+        
+        <h2>Environment Configuration</h2>
+        <p>Before using the SSO API, ensure the following environment variables are configured:</p>
+        
+        <h3>Google OAuth Configuration</h3>
+        <pre><code>GOOGLE_CLIENT_ID=your-google-client-id
+GOOGLE_CLIENT_SECRET=your-google-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:8000/api/v1/auth/google/callback</code></pre>
+        
+        <h3>Microsoft OAuth Configuration</h3>
+        <pre><code>MICROSOFT_CLIENT_ID=your-microsoft-client-id
+MICROSOFT_CLIENT_SECRET=your-microsoft-client-secret
+MICROSOFT_REDIRECT_URI=http://localhost:8000/api/v1/auth/microsoft/callback
+MICROSOFT_TENANT_ID=common</code></pre>
+        
+        <h3>GitHub OAuth Configuration</h3>
+        <pre><code>GITHUB_CLIENT_ID=your-github-client-id
+GITHUB_CLIENT_SECRET=your-github-client-secret
+GITHUB_REDIRECT_URI=http://localhost:8000/api/v1/auth/github/callback</code></pre>
+        
+        <div class="note">
+            <strong>Note:</strong> The redirect URIs must be registered with the respective OAuth providers in their developer consoles.
+        </div>
+        
+        <h2>API Endpoints</h2>
+        
+        <h3>Get Google OAuth Authorization URL</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="url">/api/v1/auth/google/auth-url</span>
+        </div>
+        
+        <p>Generates the Google OAuth authorization URL for user authentication.</p>
+        
+        <h4>Query Parameters</h4>
+        <table>
+            <tr>
+                <th>Parameter</th>
+                <th>Type</th>
+                <th>Required</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>state</td>
+                <td>string</td>
+                <td>No</td>
+                <td>Optional state parameter for CSRF protection</td>
+            </tr>
+        </table>
+        
+        <h4>Response</h4>
+        <div class="response-example">
+            <strong>Success Response (200 OK):</strong>
+            <pre><code>{
+  "success": true,
+  "data": {
+    "auth_url": "https://accounts.google.com/o/oauth2/v2/auth?client_id=...",
+    "provider": "google"
+  }
+}</code></pre>
+        </div>
+        
+        <h3>Get Microsoft OAuth Authorization URL</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="url">/api/v1/auth/microsoft/auth-url</span>
+        </div>
+        
+        <p>Generates the Microsoft OAuth authorization URL for user authentication.</p>
+        
+        <h4>Query Parameters</h4>
+        <table>
+            <tr>
+                <th>Parameter</th>
+                <th>Type</th>
+                <th>Required</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>state</td>
+                <td>string</td>
+                <td>No</td>
+                <td>Optional state parameter for CSRF protection</td>
+            </tr>
+        </table>
+        
+        <h4>Response</h4>
+        <div class="response-example">
+            <strong>Success Response (200 OK):</strong>
+            <pre><code>{
+  "success": true,
+  "data": {
+    "auth_url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=...",
+    "provider": "microsoft"
+  }
+}</code></pre>
+        </div>
+        
+        <h3>Get GitHub OAuth Authorization URL</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="url">/api/v1/auth/github/auth-url</span>
+        </div>
+        
+        <p>Generates the GitHub OAuth authorization URL for user authentication.</p>
+        
+        <h4>Query Parameters</h4>
+        <table>
+            <tr>
+                <th>Parameter</th>
+                <th>Type</th>
+                <th>Required</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>state</td>
+                <td>string</td>
+                <td>No</td>
+                <td>Optional state parameter for CSRF protection</td>
+            </tr>
+        </table>
+        
+        <h4>Response</h4>
+        <div class="response-example">
+            <strong>Success Response (200 OK):</strong>
+            <pre><code>{
+  "success": true,
+  "data": {
+    "auth_url": "https://github.com/login/oauth/authorize?client_id=...",
+    "provider": "github"
+  }
+}</code></pre>
+        </div>
+        
+        <h3>Google OAuth Callback</h3>
+        <div class="endpoint">
+            <span class="method post">POST</span>
+            <span class="url">/api/v1/auth/google/callback</span>
+        </div>
+        
+        <p>Handles the Google OAuth callback and authenticates the user.</p>
+        
+        <h4>Query Parameters</h4>
+        <table>
+            <tr>
+                <th>Parameter</th>
+                <th>Type</th>
+                <th>Required</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>code</td>
+                <td>string</td>
+                <td>Yes</td>
+                <td>Authorization code from Google</td>
+            </tr>
+            <tr>
+                <td>state</td>
+                <td>string</td>
+                <td>No</td>
+                <td>State parameter for CSRF protection</td>
+            </tr>
+        </table>
+        
+        <h4>Response</h4>
+        <div class="response-example">
+            <strong>Success Response (200 OK):</strong>
+            <pre><code>{
+  "success": true,
+  "data": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "bearer",
+    "user": {
+      "uuid": "encoded-user-uuid",
+      "email": "user@example.com",
+      "username": "username123",
+      "first_name": "John",
+      "last_name": "Doe",
+      "is_active": true,
+      "is_verified": true,
+      "user_type": "user",
+      "sso_provider": {
+        "uuid": "encoded-sso-uuid",
+        "provider": "google",
+        "provider_user_id": "google_user_123",
+        "name": "John Doe",
+        "first_name": "John",
+        "last_name": "Doe",
+        "picture_url": "https://lh3.googleusercontent.com/...",
+        "is_active": true
+      }
+    }
+  }
+}</code></pre>
+        </div>
+        
+        <div class="error-example">
+            <strong>Error Response (500 Internal Server Error):</strong>
+            <pre><code>{
+  "success": false,
+  "error_type": "EXTERNAL_SERVICE_ERROR",
+  "error_message": "Google authentication failed: Invalid authorization code",
+  "error_id": "GOOGLE_SSO_001"
+}</code></pre>
+        </div>
+        
+        <h3>Microsoft OAuth Callback</h3>
+        <div class="endpoint">
+            <span class="method post">POST</span>
+            <span class="url">/api/v1/auth/microsoft/callback</span>
+        </div>
+        
+        <p>Handles the Microsoft OAuth callback and authenticates the user.</p>
+        
+        <h4>Query Parameters</h4>
+        <table>
+            <tr>
+                <th>Parameter</th>
+                <th>Type</th>
+                <th>Required</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>code</td>
+                <td>string</td>
+                <td>Yes</td>
+                <td>Authorization code from Microsoft</td>
+            </tr>
+            <tr>
+                <td>state</td>
+                <td>string</td>
+                <td>No</td>
+                <td>State parameter for CSRF protection</td>
+            </tr>
+        </table>
+        
+        <h4>Response</h4>
+        <div class="response-example">
+            <strong>Success Response (200 OK):</strong>
+            <pre><code>{
+  "success": true,
+  "data": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "bearer",
+    "user": {
+      "uuid": "encoded-user-uuid",
+      "email": "user@example.com",
+      "username": "username123",
+      "first_name": "John",
+      "last_name": "Doe",
+      "is_active": true,
+      "is_verified": true,
+      "user_type": "user",
+      "sso_provider": {
+        "uuid": "encoded-sso-uuid",
+        "provider": "microsoft",
+        "provider_user_id": "microsoft_user_123",
+        "name": "John Doe",
+        "first_name": "John",
+        "last_name": "Doe",
+        "picture_url": null,
+        "is_active": true
+      }
+    }
+  }
+}</code></pre>
+        </div>
+        
+        <h3>GitHub OAuth Callback</h3>
+        <div class="endpoint">
+            <span class="method post">POST</span>
+            <span class="url">/api/v1/auth/github/callback</span>
+        </div>
+        
+        <p>Handles the GitHub OAuth callback and authenticates the user.</p>
+        
+        <h4>Query Parameters</h4>
+        <table>
+            <tr>
+                <th>Parameter</th>
+                <th>Type</th>
+                <th>Required</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>code</td>
+                <td>string</td>
+                <td>Yes</td>
+                <td>Authorization code from GitHub</td>
+            </tr>
+            <tr>
+                <td>state</td>
+                <td>string</td>
+                <td>No</td>
+                <td>State parameter for CSRF protection</td>
+            </tr>
+        </table>
+        
+        <h4>Response</h4>
+        <div class="response-example">
+            <strong>Success Response (200 OK):</strong>
+            <pre><code>{
+  "success": true,
+  "data": {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "bearer",
+    "user": {
+      "uuid": "encoded-user-uuid",
+      "email": "user@example.com",
+      "username": "username123",
+      "first_name": "John",
+      "last_name": "Doe",
+      "is_active": true,
+      "is_verified": true,
+      "user_type": "user",
+      "sso_provider": {
+        "uuid": "encoded-sso-uuid",
+        "provider": "github",
+        "provider_user_id": "12345678",
+        "name": "John Doe",
+        "first_name": "John",
+        "last_name": "Doe",
+        "picture_url": "https://avatars.githubusercontent.com/u/12345678?v=4",
+        "is_active": true
+      }
+    }
+  }
+}</code></pre>
+        </div>
+        
+        <div class="error-example">
+            <strong>Error Response (500 Internal Server Error):</strong>
+            <pre><code>{
+  "success": false,
+  "error_type": "EXTERNAL_SERVICE_ERROR",
+  "error_message": "GitHub authentication failed: Invalid authorization code",
+  "error_id": "GITHUB_SSO_001"
+}</code></pre>
+        </div>
+        
+        
+        <h2>Error Handling</h2>
+        
+        <h3>Common Error Types</h3>
+        <table>
+            <tr>
+                <th>Error Type</th>
+                <th>HTTP Status</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>INVALID_TOKEN</td>
+                <td>401</td>
+                <td>Invalid or expired authentication token</td>
+            </tr>
+            <tr>
+                <td>EXTERNAL_SERVICE_ERROR</td>
+                <td>500</td>
+                <td>Error communicating with OAuth provider</td>
+            </tr>
+            <tr>
+                <td>INTERNAL_SERVER_ERROR</td>
+                <td>500</td>
+                <td>Internal server error during processing</td>
+            </tr>
+            <tr>
+                <td>INVALID_INPUT</td>
+                <td>400</td>
+                <td>Invalid input parameters or business logic violation</td>
+            </tr>
+            <tr>
+                <td>USER_NOT_FOUND</td>
+                <td>404</td>
+                <td>User or SSO provider not found</td>
+            </tr>
+        </table>
+        
+        <h2>Security Considerations</h2>
+        
+        <div class="warning">
+            <strong>Important Security Notes:</strong>
+            <ul>
+                <li>Always use HTTPS in production environments</li>
+                <li>Validate state parameters to prevent CSRF attacks</li>
+                <li>Store OAuth client secrets securely</li>
+                <li>Implement proper token expiration and refresh mechanisms</li>
+                <li>Log authentication events for security monitoring</li>
+                <li>Validate redirect URIs to prevent open redirect attacks</li>
+            </ul>
+        </div>
+        
+        <h2>Rate Limiting</h2>
+        <p>The SSO API endpoints are subject to rate limiting to prevent abuse. Current limits:</p>
+        <ul>
+            <li><strong>Auth URL generation:</strong> 100 requests per minute per IP</li>
+            <li><strong>OAuth callbacks:</strong> 20 requests per minute per IP</li>
+        </ul>
+        
+        <h2>Database Schema</h2>
+        
+        <h3>SSO Providers Table</h3>
+        <pre><code>CREATE TABLE sso_providers (
+    id SERIAL PRIMARY KEY,
+    uuid VARCHAR(36) UNIQUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    provider VARCHAR(50) NOT NULL,
+    provider_user_id VARCHAR(255) NOT NULL,
+    email VARCHAR NOT NULL,
+    name VARCHAR,
+    first_name VARCHAR,
+    last_name VARCHAR,
+    picture_url VARCHAR,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    provider_metadata JSON
+);</code></pre>
+        
+        <h3>Indexes</h3>
+        <pre><code>CREATE INDEX ix_sso_providers_user_id ON sso_providers(user_id);
+CREATE INDEX ix_sso_providers_provider ON sso_providers(provider);
+CREATE INDEX ix_sso_providers_provider_user_id ON sso_providers(provider_user_id);
+CREATE INDEX ix_sso_providers_email ON sso_providers(email);</code></pre>
+        
+        <h2>Testing</h2>
+        
+        <h3>Unit Tests</h3>
+        <p>Comprehensive unit tests are available for the SSO service:</p>
+        <ul>
+            <li><code>test/unit/test_sso_service.py</code> - Service layer tests</li>
+            <li><code>test/feature/test_sso_routes.py</code> - API endpoint tests</li>
+        </ul>
+        
+        <h3>Running Tests</h3>
+        <pre><code># Run all SSO tests
+pytest test/unit/test_sso_service.py test/feature/test_sso_routes.py
+
+# Run with coverage
+pytest --cov=app.services.sso_service --cov=app.routes.v1.auth_routes test/unit/test_sso_service.py test/feature/test_sso_routes.py</code></pre>
+        
+        <h2>Migration</h2>
+        <p>To apply the SSO provider table migration:</p>
+        <pre><code># Run the migration
+alembic upgrade head
+
+# Or specifically run the SSO migration
+alembic upgrade create_sso_provider_table</code></pre>
+        
+        <h2>Example Integration</h2>
+        
+        <h3>Frontend JavaScript Example</h3>
+        <pre><code>// Get Google auth URL
+async function initiateGoogleSSO() {
+    const response = await fetch('/api/v1/auth/google/auth-url');
+    const data = await response.json();
+    
+    if (data.success) {
+        // Redirect user to Google OAuth
+        window.location.href = data.data.auth_url;
+    }
+}
+
+// Get GitHub auth URL
+async function initiateGitHubSSO() {
+    const response = await fetch('/api/v1/auth/github/auth-url');
+    const data = await response.json();
+    
+    if (data.success) {
+        // Redirect user to GitHub OAuth
+        window.location.href = data.data.auth_url;
+    }
+}
+
+// Handle callback (this would be on the callback page)
+async function handleGoogleCallback() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+    
+    if (code) {
+        const response = await fetch(`/api/v1/auth/google/callback?code=${code}`, {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            // Store tokens and redirect to dashboard
+            localStorage.setItem('access_token', data.data.access_token);
+            localStorage.setItem('refresh_token', data.data.refresh_token);
+            window.location.href = '/dashboard';
+        }
+    }
+}
+
+// Handle GitHub callback
+async function handleGitHubCallback() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+    
+    if (code) {
+        const response = await fetch(`/api/v1/auth/github/callback?code=${code}`, {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            // Store tokens and redirect to dashboard
+            localStorage.setItem('access_token', data.data.access_token);
+            localStorage.setItem('refresh_token', data.data.refresh_token);
+            window.location.href = '/dashboard';
+        }
+    }
+}</code></pre>
+        
+        <h2>Support</h2>
+        <p>For technical support or questions about the SSO API, please contact the development team or refer to the main API documentation.</p>
+        
+        <hr>
+        <p><em>This documentation is automatically generated and maintained as part of the application development process.</em></p>
+    </div>
+</body>
+</html>
