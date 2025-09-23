@@ -32,6 +32,7 @@ class User(BaseModel):
     verify_tokens = relationship("VerifyToken", back_populates="user")
     user_roles = relationship("UserRole", back_populates="user")
     query_usages = relationship("QueryUsage", back_populates="user")
+    sso_providers = relationship("SSOProvider", back_populates="user")
 
     def __repr__(self):
         """

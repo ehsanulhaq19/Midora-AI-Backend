@@ -14,11 +14,13 @@ from app.models.query_usage import QueryUsage, STATUS_PENDING, STATUS_SUCCESS, S
 from app.models.role import Role
 from app.models.user_role import UserRole
 from app.models.marketing_email import MarketingEmail
+from app.models.sso_provider import SSOProvider, SSO_PROVIDER_GOOGLE, SSO_PROVIDER_MICROSOFT
 
 __all__ = [
     "User", "VerifyToken", "VERIFY_TOKEN_TYPES", "Conversation", "ConversationUser", 
     "Message", "MessageUser", "Plan", "PlanAllowance", "CustomPlanPricing", 
     "CustomPlanRule", "UserSubscription", "UserUsage", "QueryUsage", "STATUS_PENDING", 
     "STATUS_SUCCESS", "STATUS_FAILURE", "STATUS_DECLINED", "MODEL_SELECTION_AUTO", 
-    "MODEL_SELECTION_MANUAL", "Role", "UserRole", "MarketingEmail"
+    "MODEL_SELECTION_MANUAL", "Role", "UserRole", "MarketingEmail", "SSOProvider",
+    "SSO_PROVIDER_GOOGLE", "SSO_PROVIDER_MICROSOFT"
 ] 
