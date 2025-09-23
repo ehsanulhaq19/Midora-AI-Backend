@@ -292,3 +292,24 @@ class UserRepository:
             self.db.commit()
             return True
         return False
+
+    def update_user(self, user_id: int, update_data: dict) -> Optional[User]:
+        """
+        Update user with provided data.
+        
+        Args:
+            user_id: User's internal ID
+            update_data: Dictionary containing fields to update
+            
+        Returns:
+            Optional[User]: Updated user object if successful, None otherwise
+        """
+        user = self.get_user_by_id(user_id)
+        if user:
+            for field, value in update_data.items():
+                if hasattr(user, field):
+                    setattr(user, field, value)
+            self.db.commit()
+            self.db.refresh(user)
+            return user
+        return None

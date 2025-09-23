@@ -579,6 +579,7 @@ class SSOService:
                 'hashed_password': self.user_repository.get_password_hash(default_password),
                 'is_active': True,
                 'is_verified': True,
+                'is_onboarded': False,
                 'user_type': USER_TYPE_USER,
                 'meta_data': {
                     'sso_created': True,

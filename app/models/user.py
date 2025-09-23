@@ -22,6 +22,7 @@ class User(BaseModel):
     hashed_password = Column(String, nullable=False)
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
+    is_onboarded = Column(Boolean, default=False)
     access_token_hash = Column(String, nullable=True)
     refresh_token_hash = Column(String, nullable=True)
     access_token_expires_at = Column(String, nullable=True)
@@ -66,6 +67,7 @@ class User(BaseModel):
             "last_name": self.last_name,
             "is_active": self.is_active,
             "is_verified": self.is_verified,
+            "is_onboarded": self.is_onboarded,
             "user_type": user_type_str,
             "meta_data": self.meta_data,
             "created_at": base_dict["created_at"],

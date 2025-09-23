@@ -33,6 +33,7 @@ class UserResponse(UserBase, BaseResponseSchema):
     username: str
     is_active: bool
     is_verified: bool
+    is_onboarded: bool = False
     meta_data: Optional[Dict[str, Any]] = None
 
 class Token(BaseModel):

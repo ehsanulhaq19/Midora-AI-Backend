@@ -6,8 +6,6 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql://postgres:Zqfamily786!@itrkimdxlezrnsqqqlms.supabase.co:5432/midora_db
-      - REDIS_URL=redis://redis:6379/0
       - DEBUG=true
       - ENVIRONMENT=development
     env_file:
