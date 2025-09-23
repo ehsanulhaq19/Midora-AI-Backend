@@ -7,10 +7,12 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.services.auth_service import AuthService
 from app.services.sso_service import SSOService
+from app.services.sso_onboarding_service import SSOOnboardingService
 from app.schemas.user import UserCreate, UserLogin, UserResponse, Token, RefreshToken
 from app.schemas.user import ForgotPasswordRequest, PasswordResetRequest, ForgotPasswordResponse, PasswordResetResponse
 from app.schemas.user import EmailCheckRequest, EmailCheckResponse
 from app.schemas.sso import SSOAuthRequest, SSOAuthResponse
+from app.schemas.sso_onboarding import SSOOnboardingRequest, SSOOnboardingResponse
 from app.schemas.response import SuccessResponse, SimpleSuccessResponse
 from app.utils.response_handler import (
     handle_service_response, 
@@ -304,3 +306,27 @@ async def github_sso_callback(code: str, state: str = None, db: Session = Depend
         redirect_url = f"{frontend_url}?{urlencode(query_params)}"
         return RedirectResponse(url=redirect_url, status_code=302)
 
+@router.post("/sso/onboard", response_model=SuccessResponse[SSOOnboardingResponse])
+async def onboard_sso_user(
+    onboarding_data: SSOOnboardingRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Complete SSO user onboarding by updating profile information.
+    
+    Args:
+        onboarding_data: User onboarding data (full name and profession)
+        credentials: JWT access token
+        db: Database session
+        
+    Returns:
+        SuccessResponse[SSOOnboardingResponse]: Onboarding completion response
+    """
+    sso_onboarding_service = SSOOnboardingService(db)
+    result = sso_onboarding_service.onboard_sso_user(credentials.credentials, onboarding_data)
+    
+    # Handle service response and get the data
+    onboarding_data = handle_service_response(result)
+    
+    return create_success_response(onboarding_data)

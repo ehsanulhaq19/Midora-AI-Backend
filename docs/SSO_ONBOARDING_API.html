@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSO Onboarding API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .code-block {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            overflow-x: auto;
+        }
+        .endpoint {
+            background: #e8f4f8;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 12px;
+            margin-right: 10px;
+        }
+        .post { background: #28a745; color: white; }
+        .get { background: #007bff; color: white; }
+        .response-example {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .error-example {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .success { color: #28a745; font-weight: bold; }
+        .error { color: #dc3545; font-weight: bold; }
+        .warning { color: #ffc107; font-weight: bold; }
+        .info { color: #17a2b8; font-weight: bold; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+        }
+        .flow-diagram {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 20px;
+            margin: 20px 0;
+            text-align: center;
+        }
+        .step {
+            display: inline-block;
+            background: #3498db;
+            color: white;
+            padding: 10px 15px;
+            margin: 5px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .arrow {
+            color: #3498db;
+            font-size: 18px;
+            margin: 0 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>SSO Onboarding API Documentation</h1>
+        
+        <h2>Overview</h2>
+        <p>The SSO Onboarding API provides functionality to complete user profile setup after Single Sign-On authentication. This API allows users who signed up via SSO providers (Google, Microsoft, GitHub) to complete their profile by providing their full name and profession.</p>
+        
+        <h2>Features</h2>
+        <ul>
+            <li>Complete SSO user profile setup</li>
+            <li>Update user's first name and last name</li>
+            <li>Set user's profession in metadata</li>
+            <li>Mark user as onboarded</li>
+            <li>JWT token-based authentication</li>
+        </ul>
+
+        <h2>API Endpoints</h2>
+        
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> /api/v1/auth/sso/onboard</h3>
+            <p><strong>Description:</strong> Complete SSO user onboarding by updating profile information.</p>
+            
+            <h4>Headers</h4>
+            <div class="code-block">
+Authorization: Bearer &lt;access_token&gt;
+Content-Type: application/json
+            </div>
+            
+            <h4>Request Body</h4>
+            <div class="code-block">
+{
+  "full_name": "John Doe",
+  "profession": "Software Engineer"
+}
+            </div>
+            
+            <h4>Request Parameters</h4>
+            <table>
+                <tr>
+                    <th>Field</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>full_name</td>
+                    <td>string</td>
+                    <td>Yes</td>
+                    <td>User's full name (will be split into first_name and last_name)</td>
+                </tr>
+                <tr>
+                    <td>profession</td>
+                    <td>string</td>
+                    <td>Yes</td>
+                    <td>User's profession or interests (stored in meta_data)</td>
+                </tr>
+            </table>
+            
+            <h4>Success Response (200)</h4>
+            <div class="response-example">
+                <div class="success">Success Response</div>
+                <div class="code-block">
+{
+  "success": true,
+  "data": {
+    "message": "User onboarding completed successfully",
+    "is_onboarded": true
+  }
+}
+                </div>
+            </div>
+            
+            <h4>Error Responses</h4>
+            
+            <div class="error-example">
+                <div class="error">Invalid Token (401)</div>
+                <div class="code-block">
+{
+  "success": false,
+  "error_type": "INVALID_INPUT",
+  "error_message": "Invalid or expired token"
+}
+                </div>
+            </div>
+            
+            <div class="error-example">
+                <div class="error">User Not Found (404)</div>
+                <div class="code-block">
+{
+  "success": false,
+  "error_type": "USER_NOT_FOUND",
+  "error_message": "User not found"
+}
+                </div>
+            </div>
+            
+            <div class="error-example">
+                <div class="error">Internal Server Error (500)</div>
+                <div class="code-block">
+{
+  "success": false,
+  "error_type": "INTERNAL_SERVER_ERROR",
+  "error_message": "Failed to update user profile"
+}
+                </div>
+            </div>
+        </div>
+
+        <h2>Implementation Details</h2>
+        
+        <h3>Backend Changes</h3>
+        <ul>
+            <li><strong>User Model:</strong> Added <code>is_onboarded</code> boolean field</li>
+            <li><strong>SSO Service:</strong> Updated to set <code>is_onboarded = False</code> for new SSO users</li>
+            <li><strong>SSO Onboarding Service:</strong> New service to handle profile completion</li>
+            <li><strong>Auth Routes:</strong> Added new endpoint for SSO onboarding</li>
+        </ul>
+        
+        <h3>Frontend Changes</h3>
+        <ul>
+            <li><strong>SSO Onboarding Screens:</strong> New components for profile completion flow</li>
+            <li><strong>Signup Form:</strong> Updated to check <code>is_onboarded</code> flag</li>
+            <li><strong>API Client:</strong> Added SSO onboarding API method</li>
+            <li><strong>i18n Support:</strong> Added translations for SSO onboarding flow</li>
+        </ul>
+
+        <h2>User Flow</h2>
+        <div class="flow-diagram">
+            <div class="step">SSO Authentication</div>
+            <span class="arrow">→</span>
+            <div class="step">Check is_onboarded</div>
+            <span class="arrow">→</span>
+            <div class="step">Onboarding Flow</div>
+            <span class="arrow">→</span>
+            <div class="step">Complete Profile</div>
+            <span class="arrow">→</span>
+            <div class="step">Redirect to Chat</div>
+        </div>
+
+        <h3>Detailed Flow</h3>
+        <ol>
+            <li><strong>SSO Authentication:</strong> User signs in via Google/Microsoft/GitHub</li>
+            <li><strong>User Creation:</strong> Backend creates user with <code>is_onboarded = False</code></li>
+            <li><strong>Token Return:</strong> Backend returns access and refresh tokens</li>
+            <li><strong>Frontend Check:</strong> Frontend calls <code>/auth/me</code> to get user data</li>
+            <li><strong>Onboarding Check:</strong> If <code>is_onboarded = False</code>, redirect to onboarding</li>
+            <li><strong>Success Screen:</strong> Show welcome message</li>
+            <li><strong>Full Name:</strong> User enters their full name (pre-filled from SSO data)</li>
+            <li><strong>Profession:</strong> User selects 3 topics of interest</li>
+            <li><strong>API Call:</strong> Frontend calls <code>/auth/sso/onboard</code> with data</li>
+            <li><strong>Profile Update:</strong> Backend updates user profile and sets <code>is_onboarded = True</code></li>
+            <li><strong>Completion:</strong> Show success message and redirect to chat</li>
+        </ol>
+
+        <h2>Database Schema Changes</h2>
+        
+        <h3>User Model Updates</h3>
+        <div class="code-block">
+class User(BaseModel):
+    # ... existing fields ...
+    is_onboarded = Column(Boolean, default=False)
+    # ... other fields ...
+        </div>
+
+        <h2>Error Handling</h2>
+        <p>The API follows the standard error response format used throughout the application:</p>
+        <ul>
+            <li><strong>Error Types:</strong> Standardized error types from <code>app.constants.error_types</code></li>
+            <li><strong>Error Messages:</strong> Descriptive error messages for debugging</li>
+            <li><strong>Error IDs:</strong> Unique error identifiers for tracking</li>
+        </ul>
+
+        <h2>Security Considerations</h2>
+        <ul>
+            <li><strong>JWT Authentication:</strong> All requests require valid JWT access token</li>
+            <li><strong>User Validation:</strong> Token is validated and user existence is verified</li>
+            <li><strong>Input Validation:</strong> Request data is validated using Pydantic schemas</li>
+            <li><strong>Error Handling:</strong> Sensitive information is not exposed in error messages</li>
+        </ul>
+
+        <h2>Testing</h2>
+        <p>Unit tests are provided for the SSO Onboarding Service covering:</p>
+        <ul>
+            <li>Successful onboarding flow</li>
+            <li>Invalid token handling</li>
+            <li>User not found scenarios</li>
+            <li>Update failure handling</li>
+            <li>Name parsing edge cases</li>
+            <li>Exception handling</li>
+        </ul>
+
+        <h2>Usage Examples</h2>
+        
+        <h3>Frontend Implementation</h3>
+        <div class="code-block">
+// Check if user needs onboarding
+const userResponse = await authApi.getCurrentUser();
+if (!userResponse.data.is_onboarded) {
+  router.push('/signup/sso-onboarding/success');
+}
+
+// Complete onboarding
+const response = await authApi.onboardSSOUser({
+  full_name: "John Doe",
+  profession: "Software Engineer, Research & Analysis, Content & Creativity"
+});
+        </div>
+
+        <h3>Backend Service Usage</h3>
+        <div class="code-block">
+from app.services.sso_onboarding_service import SSOOnboardingService
+
+# Initialize service
+sso_service = SSOOnboardingService(db)
+
+# Complete onboarding
+result = sso_service.onboard_sso_user(
+    token="jwt_token",
+    onboarding_data=SSOOnboardingRequest(
+        full_name="John Doe",
+        profession="Software Engineer"
+    )
+)
+        </div>
+
+        <h2>Migration Notes</h2>
+        <ul>
+            <li><strong>Database Migration:</strong> Add <code>is_onboarded</code> column to users table</li>
+            <li><strong>Existing Users:</strong> Set <code>is_onboarded = True</code> for existing users</li>
+            <li><strong>SSO Users:</strong> New SSO users will have <code>is_onboarded = False</code> by default</li>
+        </ul>
+
+        <h2>Future Enhancements</h2>
+        <ul>
+            <li>Profile picture upload during onboarding</li>
+            <li>Additional profile fields (company, role, etc.)</li>
+            <li>Onboarding progress tracking</li>
+            <li>Customizable onboarding flow based on user type</li>
+        </ul>
+    </div>
+</body>
+</html>
