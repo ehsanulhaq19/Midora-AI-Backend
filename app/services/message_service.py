@@ -19,6 +19,7 @@ from app.constants.error_types import (
     ERROR_CONVERSATION_NOT_FOUND,
     ERROR_CONVERSATION_ACCESS_DENIED
 )
+from app.schemas.message import MessageData
 
 class MessageService:
     """
@@ -85,9 +86,13 @@ class MessageService:
             
             self.db.commit()
             
+            
+            sender = message.sender
             return {
                 "success": True,
-                "data": message.to_dict()
+                "data": MessageData(
+                    **message.to_dict()
+                ).model_dump()
             }
             
         except Exception as e:
@@ -97,15 +102,16 @@ class MessageService:
                 error_id="MSG_CREATE_006"
             )
 
-    def get_messages_for_conversation(self, conversation_uuid: str, user_id: int, page: int = 1, per_page: int = 20) -> Dict[str, Any]:
+    def get_messages_for_conversation(self, conversation_uuid: str, user_id: int, page: int = 1, per_page: int = 20, order_by: str = "-created_at") -> Dict[str, Any]:
         """
-        Get messages for a specific conversation with pagination.
+        Get messages for a specific conversation with pagination and ordering.
         
         Args:
             conversation_uuid: UUID of the conversation (decoded)
             user_id: ID of the user requesting messages
             page: Page number for pagination
             per_page: Number of items per page
+            order_by: Order by field with optional '-' prefix for descending
             
         Returns:
             Dict containing messages data or error response
@@ -125,12 +131,16 @@ class MessageService:
                     error_id="MSG_GET_002"
                 )
             
-            result = self.message_repository.get_messages_for_conversation(conversation.id, user_id, page, per_page)
+            result = self.message_repository.get_messages_for_conversation(conversation.id, user_id, page, per_page, order_by)
             
+            message_items = []
+            for msg in result["messages"]:
+                message_items.append(MessageData(**msg.to_dict()).model_dump())
+                
             return {
                 "success": True,
                 "data": {
-                    "messages": [msg.to_dict() for msg in result["messages"]],
+                    "items": message_items,
                     "total": result["total"],
                     "page": result["page"],
                     "per_page": result["per_page"],

@@ -16,6 +16,8 @@ from app.constants.error_types import (
 )
 from app.constants.error_messages import ERROR_MESSAGES
 import uuid
+import json
+from datetime import datetime
 
 
 # ============================================================================
@@ -214,6 +216,32 @@ def wrap_success_response(data: Any) -> Dict[str, Any]:
         Dict containing standardized success response
     """
     return create_success_response(data)
+
+
+# ============================================================================
+# JSON SERIALIZATION UTILITIES
+# ============================================================================
+
+def make_json_serializable(obj: Any) -> Any:
+    """
+    Convert objects to JSON-serializable format, handling datetime objects.
+    
+    Args:
+        obj: Object to convert to JSON-serializable format
+        
+    Returns:
+        JSON-serializable version of the object
+    """
+    if isinstance(obj, datetime):
+        return obj.isoformat()
+    elif isinstance(obj, dict):
+        return {key: make_json_serializable(value) for key, value in obj.items()}
+    elif isinstance(obj, list):
+        return [make_json_serializable(item) for item in obj]
+    elif hasattr(obj, 'isoformat'):  # Handle other datetime-like objects
+        return obj.isoformat()
+    else:
+        return obj
 
 
 def wrap_paginated_response(

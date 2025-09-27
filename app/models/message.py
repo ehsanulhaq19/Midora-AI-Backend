@@ -47,6 +47,7 @@ class Message(BaseModel):
             "id": base_dict["id"],
             "content": self.content,
             "sender_id": self.sender_id,
+            "sender": self.sender.to_dict(),
             "conversation_id": self.conversation_id,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]

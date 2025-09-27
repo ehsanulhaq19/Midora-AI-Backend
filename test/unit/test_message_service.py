@@ -508,4 +508,99 @@ class TestMessageService:
         assert result["success"] is False
         assert result["error"]["type"] == ERROR_MESSAGE_DELETION_FAILED
         assert result["error"]["error_id"] == "MSG_DELETE_004"
-        mock_db.rollback.assert_called_once() 
+        mock_db.rollback.assert_called_once()
+
+    def test_get_messages_for_conversation_with_order_by_success(self, message_service, mock_conversation, mock_message):
+        """Test successful retrieval of messages for conversation with custom ordering"""
+        # Arrange
+        conversation_uuid = "test-conversation-uuid-123"  # Decoded UUID
+        user_id = 1
+        page = 1
+        per_page = 20
+        order_by = "id"
+        
+        mock_repository_result = {
+            "messages": [mock_message],
+            "total": 1,
+            "page": 1,
+            "per_page": 20,
+            "total_pages": 1
+        }
+        
+        message_service.conversation_repository.get_conversation_by_uuid.return_value = mock_conversation
+        message_service.conversation_repository.check_user_access_to_conversation.return_value = True
+        message_service.message_repository.get_messages_for_conversation.return_value = mock_repository_result
+        
+        # Act
+        result = message_service.get_messages_for_conversation(conversation_uuid, user_id, page, per_page, order_by)
+        
+        # Assert
+        assert result["success"] is True
+        assert result["data"]["messages"] == [mock_message.to_dict()]
+        assert result["data"]["total"] == 1
+        message_service.conversation_repository.get_conversation_by_uuid.assert_called_once_with(conversation_uuid)
+        message_service.conversation_repository.check_user_access_to_conversation.assert_called_once_with(mock_conversation.id, user_id)
+        message_service.message_repository.get_messages_for_conversation.assert_called_once_with(mock_conversation.id, user_id, page, per_page, order_by)
+
+    def test_get_messages_for_conversation_with_default_order_by(self, message_service, mock_conversation, mock_message):
+        """Test successful retrieval of messages for conversation with default ordering"""
+        # Arrange
+        conversation_uuid = "test-conversation-uuid-123"  # Decoded UUID
+        user_id = 1
+        page = 1
+        per_page = 20
+        
+        mock_repository_result = {
+            "messages": [mock_message],
+            "total": 1,
+            "page": 1,
+            "per_page": 20,
+            "total_pages": 1
+        }
+        
+        message_service.conversation_repository.get_conversation_by_uuid.return_value = mock_conversation
+        message_service.conversation_repository.check_user_access_to_conversation.return_value = True
+        message_service.message_repository.get_messages_for_conversation.return_value = mock_repository_result
+        
+        # Act
+        result = message_service.get_messages_for_conversation(conversation_uuid, user_id, page, per_page)
+        
+        # Assert
+        assert result["success"] is True
+        assert result["data"]["messages"] == [mock_message.to_dict()]
+        assert result["data"]["total"] == 1
+        message_service.conversation_repository.get_conversation_by_uuid.assert_called_once_with(conversation_uuid)
+        message_service.conversation_repository.check_user_access_to_conversation.assert_called_once_with(mock_conversation.id, user_id)
+        message_service.message_repository.get_messages_for_conversation.assert_called_once_with(mock_conversation.id, user_id, page, per_page, "-created_at")
+
+    def test_get_messages_for_conversation_with_descending_order_by(self, message_service, mock_conversation, mock_message):
+        """Test successful retrieval of messages for conversation with descending ordering"""
+        # Arrange
+        conversation_uuid = "test-conversation-uuid-123"  # Decoded UUID
+        user_id = 1
+        page = 1
+        per_page = 20
+        order_by = "-created_at"
+        
+        mock_repository_result = {
+            "messages": [mock_message],
+            "total": 1,
+            "page": 1,
+            "per_page": 20,
+            "total_pages": 1
+        }
+        
+        message_service.conversation_repository.get_conversation_by_uuid.return_value = mock_conversation
+        message_service.conversation_repository.check_user_access_to_conversation.return_value = True
+        message_service.message_repository.get_messages_for_conversation.return_value = mock_repository_result
+        
+        # Act
+        result = message_service.get_messages_for_conversation(conversation_uuid, user_id, page, per_page, order_by)
+        
+        # Assert
+        assert result["success"] is True
+        assert result["data"]["messages"] == [mock_message.to_dict()]
+        assert result["data"]["total"] == 1
+        message_service.conversation_repository.get_conversation_by_uuid.assert_called_once_with(conversation_uuid)
+        message_service.conversation_repository.check_user_access_to_conversation.assert_called_once_with(mock_conversation.id, user_id)
+        message_service.message_repository.get_messages_for_conversation.assert_called_once_with(mock_conversation.id, user_id, page, per_page, order_by) 

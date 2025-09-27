@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Streaming API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2, h3 { color: #2c3e50; }
+        code { background: #f4f4f4; padding: 2px 4px; border-radius: 3px; }
+        pre { background: #f4f4f4; padding: 15px; border-radius: 5px; overflow-x: auto; }
+        .endpoint { background: #e8f4f8; padding: 10px; border-left: 4px solid #3498db; margin: 10px 0; }
+        .method { font-weight: bold; color: #27ae60; }
+        .error { background: #fdf2f2; padding: 10px; border-left: 4px solid #e74c3c; margin: 10px 0; }
+        .success { background: #f0f9ff; padding: 10px; border-left: 4px solid #10b981; margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <h1>AI Streaming API Documentation</h1>
+    
+    <h2>Overview</h2>
+    <p>This document describes the AI streaming API endpoints that provide real-time AI content generation with Server-Sent Events (SSE) for the Midora.ai chat interface.</p>
+    
+    <h2>Endpoints</h2>
+    
+    <div class="endpoint">
+        <h3><span class="method">POST</span> /api/v1/ai/generate-stream</h3>
+        <p>Generate AI content with real-time streaming response in markdown format.</p>
+        
+        <h4>Request Body</h4>
+        <pre><code>{
+  "query": "string",
+  "conversation_uuid": "string (optional)",
+  "stream": true
+}</code></pre>
+        
+        <h4>Response Format</h4>
+        <p>The response is streamed as Server-Sent Events (SSE) with the following event types:</p>
+        
+        <h5>Metadata Event</h5>
+        <pre><code>data: {"type": "metadata", "conversation_uuid": "encoded-uuid", "message_id": "user-message-id"}</code></pre>
+        
+        <h5>Content Event</h5>
+        <pre><code>data: {"type": "content", "chunk": "streaming content chunk"}</code></pre>
+        
+        <h5>Completion Event</h5>
+        <pre><code>data: {
+  "type": "completion",
+  "model_used": "GPT-4o",
+  "query_category": "general",
+  "selected_provider": "OpenAI",
+  "selected_model": "GPT-4o",
+  "ai_message_id": "ai-message-id"
+}</code></pre>
+        
+        <h5>Error Event</h5>
+        <pre><code>data: {"type": "error", "error": "Error message"}</code></pre>
+        
+        <h5>Unethical Content Event</h5>
+        <pre><code>data: {"type": "unethical", "message": "Content policy violation message"}</code></pre>
+    </div>
+    
+    <div class="endpoint">
+        <h3><span class="method">GET</span> /api/v1/ai/models</h3>
+        <p>Retrieve all available AI models with their metadata including provider information and image paths.</p>
+        
+        <h4>Response</h4>
+        <div class="success">
+            <pre><code>{
+  "success": true,
+  "data": [
+    {
+      "model_name": "GPT-4o",
+      "technical_name": "gpt-4o",
+      "provider_name": "OpenAI",
+      "image_path": "/images/providers/openai.png",
+      "capability": "Most capable OpenAI general model",
+      "input_cost_per_million": 5.00,
+      "output_cost_per_million": 15.00,
+      "generation_category": ["text"]
+    }
+  ]
+}</code></pre>
+        </div>
+    </div>
+    
+    <div class="endpoint">
+        <h3><span class="method">GET</span> /api/v1/ai/models/{provider}</h3>
+        <p>Retrieve AI models for a specific provider (OpenAI, Gemini, Claude, DeepSeek).</p>
+        
+        <h4>Path Parameters</h4>
+        <ul>
+            <li><code>provider</code> - Provider name (OpenAI, Gemini, Claude, DeepSeek)</li>
+        </ul>
+    </div>
+    
+    <h2>Authentication</h2>
+    <p>All endpoints require Bearer token authentication:</p>
+    <pre><code>Authorization: Bearer &lt;your-jwt-token&gt;</code></pre>
+    
+    <h2>Error Handling</h2>
+    <div class="error">
+        <h4>Common Error Responses</h4>
+        <pre><code>{
+  "success": false,
+  "error_type": "INVALID_TOKEN",
+  "error_message": "Invalid or expired token"
+}</code></pre>
+    </div>
+    
+    <h2>Streaming Implementation</h2>
+    <p>The streaming endpoint uses Server-Sent Events (SSE) to provide real-time content generation. The frontend should:</p>
+    <ol>
+        <li>Make a POST request to the streaming endpoint</li>
+        <li>Read the response stream using EventSource or fetch with ReadableStream</li>
+        <li>Parse each "data:" line as JSON</li>
+        <li>Handle different event types appropriately</li>
+        <li>Display content chunks in real-time</li>
+    </ol>
+    
+    <h2>Model Support</h2>
+    <p>The API supports the following AI providers:</p>
+    <ul>
+        <li><strong>OpenAI:</strong> GPT-4o, GPT-4o Mini, GPT-4.1, GPT-4.1 Mini</li>
+        <li><strong>Gemini:</strong> Gemini 1.5 Pro, Gemini 1.5 Flash, Gemini 1.5 Flash-8B</li>
+        <li><strong>Claude:</strong> Claude 3.7 Sonnet, Claude 3.5 Sonnet, Claude 3.5 Haiku</li>
+        <li><strong>DeepSeek:</strong> DeepSeek-Chat (V3), DeepSeek-Reasoner (R1)</li>
+    </ul>
+    
+    <h2>Rate Limiting</h2>
+    <p>API requests are subject to rate limiting based on user subscription and usage patterns. Check response headers for rate limit information.</p>
+    
+    <h2>Example Usage</h2>
+    <h3>JavaScript/TypeScript Frontend Implementation</h3>
+    <pre><code>async function streamAIContent(query, conversationUuid) {
+  const response = await fetch('/api/v1/ai/generate-stream', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      query,
+      conversation_uuid: conversationUuid,
+      stream: true
+    })
+  });
+  
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    
+    const chunk = decoder.decode(value);
+    const lines = chunk.split('\n');
+    
+    for (const line of lines) {
+      if (line.startsWith('data: ')) {
+        const data = JSON.parse(line.slice(6));
+        
+        switch (data.type) {
+          case 'content':
+            // Display streaming content
+            displayContent(data.chunk);
+            break;
+          case 'completion':
+            // Handle completion
+            handleCompletion(data);
+            break;
+          case 'error':
+            // Handle error
+            handleError(data.error);
+            break;
+        }
+      }
+    }
+  }
+}</code></pre>
+</body>
+</html>

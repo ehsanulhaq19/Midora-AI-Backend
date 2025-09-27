@@ -26,17 +26,19 @@ security = HTTPBearer()
 async def get_conversations(
     page: int = Query(1, ge=1, description="Page number"),
     per_page: int = Query(10, ge=1, le=100, description="Items per page"),
+    order_by: str = Query("created_at", description="Field to order by (e.g., 'id', '-id', 'name', '-name', 'created_at', '-created_at')"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
     """
-    Get conversations for the authenticated user with pagination.
+    Get conversations for the authenticated user with pagination and ordering.
     
-    Returns conversations where the user is a participant.
+    Returns conversations where the user is a participant, ordered by the specified field.
     
     Args:
         page: Page number for pagination (default: 1)
         per_page: Number of items per page (default: 10, max: 100)
+        order_by: Field to order by (default: "created_at"). Use "-" prefix for descending order
         credentials: HTTP Bearer token credentials
         db: Database session
         
@@ -57,7 +59,8 @@ async def get_conversations(
     result = conversation_service.get_conversations_for_user(
         user_id=user_info["id"],
         page=page,
-        per_page=per_page
+        per_page=per_page,
+        order_by=order_by
     )
     
     # Handle service response and get the data
@@ -119,7 +122,7 @@ async def get_conversation(
         "data": conversation_data
     }
 
-@router.post("/", response_model=SuccessResponse[ConversationResponse])
+@router.post("", response_model=SuccessResponse[ConversationResponse])
 async def create_conversation(
     conversation_data: ConversationCreate,
     user_ids: List[int] = Query([], description="List of user IDs to add to conversation"),

@@ -1,0 +1,355 @@
+<h1 id="conversation-api-documentation">Conversation API Documentation<a class="headerlink" href="#conversation-api-documentation" title="Link to this section">&para;</a></h1>
+
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The Conversation API provides endpoints for managing chat conversations between users. The system supports multi-user conversations with proper access control, pagination, and ordering capabilities.</p>
+
+<h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Link to this section">&para;</a></h2>
+<h3 id="repository-pattern-implementation">Repository Pattern Implementation<a class="headerlink" href="#repository-pattern-implementation" title="Link to this section">&para;</a></h3>
+<p>The system follows the Repository Pattern with clear separation of concerns:</p>
+<pre><code>┌─────────────────┐
+│   API Routes    │  ← HTTP endpoints, UUID decoding, and request handling
+├─────────────────┤
+│   Services      │  ← Business logic and orchestration (works with decoded UUIDs)
+├─────────────────┤
+│  Repositories   │  ← Data access and database operations (works with decoded UUIDs)
+├─────────────────┤
+│     Models      │  ← Database entities and relationships
+└─────────────────┘
+</code></pre>
+
+<h3 id="uuid-handling-architecture">UUID Handling Architecture<a class="headerlink" href="#uuid-handling-architecture" title="Link to this section">&para;</a></h3>
+<p>The system implements a secure UUID handling approach:</p>
+<ol>
+<li><strong>Route Layer</strong>: Receives encoded UUIDs from API requests and decodes them using the UUID service</li>
+<li><strong>Service Layer</strong>: Works with decoded (original) UUIDs for business logic operations</li>
+<li><strong>Repository Layer</strong>: Performs database operations using decoded UUIDs</li>
+<li><strong>Model Layer</strong>: Stores and returns encoded UUIDs in responses for security</li>
+</ol>
+
+<h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Link to this section">&para;</a></h2>
+<p>All endpoints require authentication using Bearer token in the Authorization header:</p>
+<pre><code>Authorization: Bearer &lt;your_jwt_token&gt;
+</code></pre>
+
+<h2 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Link to this section">&para;</a></h2>
+
+<h3 id="get-conversations">Get Conversations<a class="headerlink" href="#get-conversations" title="Link to this section">&para;</a></h3>
+<p>Retrieve conversations for the authenticated user with pagination and ordering support.</p>
+
+<h4 id="request">Request<a class="headerlink" href="#request" title="Link to this section">&para;</a></h4>
+<pre><code>GET /api/v1/conversations
+</code></pre>
+
+<h4 id="query-parameters">Query Parameters<a class="headerlink" href="#query-parameters" title="Link to this section">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>page</td>
+<td>integer</td>
+<td>No</td>
+<td>1</td>
+<td>Page number for pagination (minimum: 1)</td>
+</tr>
+<tr>
+<td>per_page</td>
+<td>integer</td>
+<td>No</td>
+<td>10</td>
+<td>Number of items per page (minimum: 1, maximum: 100)</td>
+</tr>
+<tr>
+<td>order_by</td>
+<td>string</td>
+<td>No</td>
+<td>"created_at"</td>
+<td>Field to order by. Use "-" prefix for descending order. Valid fields: id, name, created_at, updated_at, created_by</td>
+</tr>
+</tbody>
+</table>
+
+<h4 id="order-by-examples">Order By Examples<a class="headerlink" href="#order-by-examples" title="Link to this section">&para;</a></h4>
+<ul>
+<li><code>id</code> - Order by ID ascending</li>
+<li><code>-id</code> - Order by ID descending</li>
+<li><code>name</code> - Order by name ascending</li>
+<li><code>-name</code> - Order by name descending</li>
+<li><code>created_at</code> - Order by creation date ascending (default)</li>
+<li><code>-created_at</code> - Order by creation date descending</li>
+<li><code>updated_at</code> - Order by last update ascending</li>
+<li><code>-updated_at</code> - Order by last update descending</li>
+<li><code>created_by</code> - Order by creator ID ascending</li>
+<li><code>-created_by</code> - Order by creator ID descending</li>
+</ul>
+
+<h4 id="response">Response<a class="headerlink" href="#response" title="Link to this section">&para;</a></h4>
+<pre><code>{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "uuid": "encoded_uuid_here",
+        "name": "My Conversation",
+        "created_by": 1,
+        "created_at": "2024-01-01T00:00:00Z",
+        "updated_at": "2024-01-01T00:00:00Z"
+      }
+    ],
+    "total": 25,
+    "page": 1,
+    "per_page": 10,
+    "total_pages": 3
+  }
+}
+</code></pre>
+
+<h3 id="get-conversation-by-uuid">Get Conversation by UUID<a class="headerlink" href="#get-conversation-by-uuid" title="Link to this section">&para;</a></h3>
+<p>Retrieve a specific conversation by its encoded UUID.</p>
+
+<h4 id="request-1">Request<a class="headerlink" href="#request-1" title="Link to this section">&para;</a></h4>
+<pre><code>GET /api/v1/conversations/{conversation_uuid}
+</code></pre>
+
+<h4 id="path-parameters">Path Parameters<a class="headerlink" href="#path-parameters" title="Link to this section">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>conversation_uuid</td>
+<td>string</td>
+<td>Yes</td>
+<td>Encoded UUID of the conversation</td>
+</tr>
+</tbody>
+</table>
+
+<h4 id="response-1">Response<a class="headerlink" href="#response-1" title="Link to this section">&para;</a></h4>
+<pre><code>{
+  "success": true,
+  "data": {
+    "uuid": "encoded_uuid_here",
+    "name": "My Conversation",
+    "created_by": 1,
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z"
+  }
+}
+</code></pre>
+
+<h3 id="create-conversation">Create Conversation<a class="headerlink" href="#create-conversation" title="Link to this section">&para;</a></h3>
+<p>Create a new conversation with specified users.</p>
+
+<h4 id="request-2">Request<a class="headerlink" href="#request-2" title="Link to this section">&para;</a></h4>
+<pre><code>POST /api/v1/conversations
+</code></pre>
+
+<h4 id="request-body">Request Body<a class="headerlink" href="#request-body" title="Link to this section">&para;</a></h4>
+<pre><code>{
+  "name": "New Conversation"
+}
+</code></pre>
+
+<h4 id="query-parameters-1">Query Parameters<a class="headerlink" href="#query-parameters-1" title="Link to this section">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>user_ids</td>
+<td>array</td>
+<td>No</td>
+<td>List of user IDs to add to the conversation</td>
+</tr>
+</tbody>
+</table>
+
+<h4 id="response-2">Response<a class="headerlink" href="#response-2" title="Link to this section">&para;</a></h4>
+<pre><code>{
+  "success": true,
+  "data": {
+    "uuid": "encoded_uuid_here",
+    "name": "New Conversation",
+    "created_by": 1,
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z"
+  }
+}
+</code></pre>
+
+<h3 id="delete-conversation">Delete Conversation<a class="headerlink" href="#delete-conversation" title="Link to this section">&para;</a></h3>
+<p>Delete a conversation. Only the creator can delete the conversation.</p>
+
+<h4 id="request-3">Request<a class="headerlink" href="#request-3" title="Link to this section">&para;</a></h4>
+<pre><code>DELETE /api/v1/conversations/{conversation_uuid}
+</code></pre>
+
+<h4 id="path-parameters-1">Path Parameters<a class="headerlink" href="#path-parameters-1" title="Link to this section">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>conversation_uuid</td>
+<td>string</td>
+<td>Yes</td>
+<td>Encoded UUID of the conversation</td>
+</tr>
+</tbody>
+</table>
+
+<h4 id="response-3">Response<a class="headerlink" href="#response-3" title="Link to this section">&para;</a></h4>
+<pre><code>{
+  "success": true,
+  "message": "Conversation deleted successfully"
+}
+</code></pre>
+
+<h2 id="error-responses">Error Responses<a class="headerlink" href="#error-responses" title="Link to this section">&para;</a></h2>
+<p>All error responses follow the standardized format:</p>
+<pre><code>{
+  "success": false,
+  "error_type": "ERROR_TYPE",
+  "error_message": "Error description",
+  "error_id": "UNIQUE_ERROR_ID"
+}
+</code></pre>
+
+<h3 id="common-error-types">Common Error Types<a class="headerlink" href="#common-error-types" title="Link to this section">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Error Type</th>
+<th>HTTP Status</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>INVALID_TOKEN</td>
+<td>401</td>
+<td>Invalid or expired authentication token</td>
+</tr>
+<tr>
+<td>UNAUTHORIZED</td>
+<td>403</td>
+<td>Insufficient permissions to access the resource</td>
+</tr>
+<tr>
+<td>INVALID_ENCODED_UUID</td>
+<td>400</td>
+<td>Invalid encoded UUID format</td>
+</tr>
+<tr>
+<td>CONVERSATION_NOT_FOUND</td>
+<td>404</td>
+<td>Conversation with the specified UUID not found</td>
+</tr>
+<tr>
+<td>CONVERSATION_ACCESS_DENIED</td>
+<td>403</td>
+<td>User does not have access to the conversation</td>
+</tr>
+<tr>
+<td>INVALID_PARAMETER</td>
+<td>400</td>
+<td>Invalid parameter value (e.g., invalid order_by field)</td>
+</tr>
+<tr>
+<td>EMPTY_CONVERSATION_NAME</td>
+<td>400</td>
+<td>Conversation name cannot be empty</td>
+</tr>
+<tr>
+<td>CONVERSATION_NAME_TOO_LONG</td>
+<td>400</td>
+<td>Conversation name exceeds maximum length (255 characters)</td>
+</tr>
+</tbody>
+</table>
+
+<h2 id="data-models">Data Models<a class="headerlink" href="#data-models" title="Link to this section">&para;</a></h2>
+
+<h3 id="conversation-response">Conversation Response<a class="headerlink" href="#conversation-response" title="Link to this section">&para;</a></h3>
+<pre><code>{
+  "uuid": "string",           // Encoded UUID for external use
+  "name": "string",           // Conversation name
+  "created_by": "integer",    // User ID who created the conversation
+  "created_at": "string",     // ISO 8601 timestamp
+  "updated_at": "string"      // ISO 8601 timestamp
+}
+</code></pre>
+
+<h3 id="paginated-response">Paginated Response<a class="headerlink" href="#paginated-response" title="Link to this section">&para;</a></h3>
+<pre><code>{
+  "items": "array",           // Array of conversation objects
+  "total": "integer",         // Total number of items
+  "page": "integer",          // Current page number
+  "per_page": "integer",      // Items per page
+  "total_pages": "integer"    // Total number of pages
+}
+</code></pre>
+
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+
+<h3 id="get-conversations-with-pagination-and-ordering">Get Conversations with Pagination and Ordering<a class="headerlink" href="#get-conversations-with-pagination-and-ordering" title="Link to this section">&para;</a></h3>
+<pre><code># Get first page of conversations, ordered by name ascending
+GET /api/v1/conversations?page=1&per_page=10&order_by=name
+
+# Get second page of conversations, ordered by creation date descending
+GET /api/v1/conversations?page=2&per_page=20&order_by=-created_at
+
+# Get conversations ordered by last update descending
+GET /api/v1/conversations?order_by=-updated_at
+</code></pre>
+
+<h3 id="create-conversation-with-users">Create Conversation with Users<a class="headerlink" href="#create-conversation-with-users" title="Link to this section">&para;</a></h3>
+<pre><code>POST /api/v1/conversations?user_ids=2&user_ids=3&user_ids=4
+Content-Type: application/json
+
+{
+  "name": "Team Discussion"
+}
+</code></pre>
+
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ul>
+<li>All endpoints require valid JWT authentication</li>
+<li>Users can only access conversations they are participants in</li>
+<li>Only conversation creators can delete conversations</li>
+<li>UUIDs are encoded for external API consumption</li>
+<li>Input validation prevents SQL injection and other attacks</li>
+<li>Order by parameter validation prevents unauthorized field access</li>
+</ul>
+
+<h2 id="rate-limiting">Rate Limiting<a class="headerlink" href="#rate-limiting" title="Link to this section">&para;</a></h2>
+<p>API endpoints are subject to rate limiting based on user subscription plan. Rate limits are enforced per user and per endpoint.</p>
+
+<h2 id="versioning">Versioning<a class="headerlink" href="#versioning" title="Link to this section">&para;</a></h2>
+<p>This API is versioned using URL path versioning. The current version is v1, accessible at <code>/api/v1/conversations</code>.</p>
