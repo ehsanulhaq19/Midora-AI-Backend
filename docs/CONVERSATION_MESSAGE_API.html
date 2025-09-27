@@ -186,12 +186,25 @@
 <h2 id="message-endpoints">Message Endpoints<a class="headerlink" href="#message-endpoints" title="Link to this section">&para;</a></h2>
 <h3 id="1-get-messages">1. Get Messages<a class="headerlink" href="#1-get-messages" title="Link to this section">&para;</a></h3>
 <p><strong>Endpoint:</strong> <code>GET /api/v1/messages/conversations/{conversation_uuid}</code></p>
-<p><strong>Description:</strong> Retrieve messages for a specific conversation with pagination.</p>
+<p><strong>Description:</strong> Retrieve messages for a specific conversation with pagination and ordering.</p>
 <p><strong>Path Parameters:</strong><br />
 - <code>conversation_uuid</code>: Encoded UUID of the conversation</p>
 <p><strong>Query Parameters:</strong><br />
 - <code>page</code> (optional): Page number for pagination (default: 1, min: 1)<br />
-- <code>per_page</code> (optional): Number of items per page (default: 20, min: 1, max: 100)</p>
+- <code>per_page</code> (optional): Number of items per page (default: 20, min: 1, max: 100)<br />
+- <code>order_by</code> (optional): Order by field with optional '-' prefix for descending (default: '-created_at')</p>
+<p><strong>Order By Options:</strong><br />
+- <code>id</code> or <code>-id</code>: Order by message ID<br />
+- <code>created_at</code> or <code>-created_at</code>: Order by creation timestamp<br />
+- <code>updated_at</code> or <code>-updated_at</code>: Order by last update timestamp<br />
+- <code>content</code> or <code>-content</code>: Order by message content alphabetically<br />
+- <code>sender_id</code> or <code>-sender_id</code>: Order by sender ID<br />
+- <code>conversation_id</code> or <code>-conversation_id</code>: Order by conversation ID</p>
+<p><strong>Examples:</strong><br />
+- <code>order_by=created_at</code>: Oldest messages first<br />
+- <code>order_by=-created_at</code>: Newest messages first (default)<br />
+- <code>order_by=content</code>: Messages sorted alphabetically by content<br />
+- <code>order_by=-id</code>: Messages sorted by ID in descending order</p>
 <p><strong>Response:</strong></p>
 <pre><code class="language-json">{
   &quot;messages&quot;: [
@@ -300,6 +313,22 @@ result = conversation_service.get_conversation_by_uuid(
     user_id=user_info[&quot;id&quot;]
 )
 </code></pre>
+<h3 id="message-ordering">Message Ordering<a class="headerlink" href="#message-ordering" title="Link to this section">&para;</a></h3>
+<p>The message retrieval endpoint supports flexible ordering through the <code>order_by</code> parameter:</p>
+<ul>
+<li><strong>Field Selection</strong>: Choose from any message field (id, created_at, updated_at, content, sender_id, conversation_id)</li>
+<li><strong>Sort Direction</strong>: Use '-' prefix for descending order, no prefix for ascending order</li>
+<li><strong>Default Behavior</strong>: Defaults to <code>-created_at</code> (newest messages first) if no order_by is specified</li>
+<li><strong>Invalid Fields</strong>: Invalid field names automatically fall back to the default ordering</li>
+<li><strong>Performance</strong>: All orderable fields are indexed for optimal query performance</li>
+</ul>
+<p><strong>Implementation Details:</strong></p>
+<ol>
+<li><strong>Route Layer</strong>: Accepts order_by parameter and passes it to the service layer</li>
+<li><strong>Service Layer</strong>: Validates and passes the order_by parameter to the repository</li>
+<li><strong>Repository Layer</strong>: Parses the order_by parameter and applies appropriate SQLAlchemy ordering</li>
+<li><strong>Database Query</strong>: Executes the query with the specified ordering</li>
+</ol>
 <h3 id="error-handling_1">Error Handling<a class="headerlink" href="#error-handling_1" title="Link to this section">&para;</a></h3>
 <p>The system provides comprehensive error handling for UUID-related operations:</p>
 <ul>
@@ -317,6 +346,9 @@ result = conversation_service.get_conversation_by_uuid(
 <li>Repository layer database operations</li>
 <li>Error handling for invalid UUIDs</li>
 <li>Access control validation</li>
+<li>Message ordering functionality with various order_by parameters</li>
+<li>Order by parameter parsing and validation</li>
+<li>Default ordering behavior when invalid fields are provided</li>
 </ul>
 <h3 id="integration-tests">Integration Tests<a class="headerlink" href="#integration-tests" title="Link to this section">&para;</a></h3>
 <p>Integration tests cover:</p>

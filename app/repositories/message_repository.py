@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import and_
+from sqlalchemy import and_, desc, asc
 from app.models.message import Message
 from app.models.message_user import MessageUser
 from typing import Optional, List, Dict, Any
@@ -21,6 +21,38 @@ class MessageRepository:
             db: SQLAlchemy database session
         """
         self.db = db
+
+    def _parse_order_by(self, order_by: str):
+        """
+        Parse order_by parameter and return appropriate SQLAlchemy ordering.
+        
+        Args:
+            order_by: Order by field with optional '-' prefix for descending
+            
+        Returns:
+            SQLAlchemy ordering expression
+        """
+        # Valid fields for ordering
+        valid_fields = {
+            'id': Message.id,
+            'created_at': Message.created_at,
+            'updated_at': Message.updated_at,
+            'content': Message.content,
+            'sender_id': Message.sender_id,
+            'conversation_id': Message.conversation_id
+        }
+        
+        # Check if descending order is requested
+        if order_by.startswith('-'):
+            field_name = order_by[1:]
+            if field_name in valid_fields:
+                return desc(valid_fields[field_name])
+        else:
+            if order_by in valid_fields:
+                return asc(valid_fields[order_by])
+        
+        # Default to descending created_at if invalid field
+        return desc(Message.created_at)
 
     def create_message(self, content: str, sender_id: int, conversation_id: int) -> Message:
         """
@@ -70,15 +102,16 @@ class MessageRepository:
         """
         return self.db.query(Message).filter(Message.uuid == message_uuid).first()
 
-    def get_messages_for_conversation(self, conversation_id: int, user_id: int, page: int = 1, per_page: int = 20) -> Dict[str, Any]:
+    def get_messages_for_conversation(self, conversation_id: int, user_id: int, page: int = 1, per_page: int = 20, order_by: str = "-created_at") -> Dict[str, Any]:
         """
-        Get messages for a specific conversation with pagination.
+        Get messages for a specific conversation with pagination and ordering.
         
         Args:
             conversation_id: ID of the conversation
             user_id: ID of the user requesting messages
             page: Page number for pagination
             per_page: Number of items per page
+            order_by: Order by field with optional '-' prefix for descending
             
         Returns:
             Dict containing messages data with pagination info
@@ -93,7 +126,7 @@ class MessageRepository:
                 Message.conversation_id == conversation_id,
                 MessageUser.user_id == user_id
             )
-        ).order_by(Message.created_at.desc())
+        ).order_by(self._parse_order_by(order_by))
         
         total = messages_query.count()
         messages = messages_query.offset(offset).limit(per_page).all()

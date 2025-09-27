@@ -14,7 +14,8 @@ from app.constants.error_types import (
     ERROR_CONVERSATION_CREATION_FAILED,
     ERROR_CONVERSATION_DELETION_FAILED,
     ERROR_EMPTY_CONVERSATION_NAME,
-    ERROR_CONVERSATION_NAME_TOO_LONG
+    ERROR_CONVERSATION_NAME_TOO_LONG,
+    ERROR_INVALID_PARAMETER
 )
 
 class TestConversationService:
@@ -136,7 +137,7 @@ class TestConversationService:
         
         # Assert
         assert result["success"] is True
-        assert result["data"]["conversations"] == [mock_conversation.to_dict()]
+        assert result["data"]["items"] == [mock_conversation.to_dict()]
         assert result["data"]["total"] == 1
         conversation_service.conversation_repository.get_conversations_for_user.assert_called_once_with(user_id, page, per_page)
 
@@ -342,4 +343,161 @@ class TestConversationService:
         assert result["success"] is False
         assert result["error"]["type"] == ERROR_CONVERSATION_DELETION_FAILED
         assert result["error"]["error_id"] == "CONV_DELETE_004"
-        mock_db.rollback.assert_called_once() 
+        mock_db.rollback.assert_called_once()
+
+    def test_get_conversations_for_user_with_order_by_success(self, conversation_service, mock_db, mock_conversation):
+        """Test successful retrieval of conversations for user with order_by parameter"""
+        # Arrange
+        user_id = 1
+        page = 1
+        per_page = 10
+        order_by = "name"
+        
+        mock_repository_result = {
+            "conversations": [mock_conversation],
+            "total": 1,
+            "page": 1,
+            "per_page": 10,
+            "total_pages": 1
+        }
+        
+        conversation_service.conversation_repository.get_conversations_for_user.return_value = mock_repository_result
+        
+        # Act
+        result = conversation_service.get_conversations_for_user(user_id, page, per_page, order_by)
+        
+        # Assert
+        assert result["success"] is True
+        assert result["data"]["items"] == [mock_conversation.to_dict()]
+        assert result["data"]["total"] == 1
+        conversation_service.conversation_repository.get_conversations_for_user.assert_called_once_with(user_id, page, per_page, order_by)
+
+    def test_get_conversations_for_user_with_descending_order(self, conversation_service, mock_db, mock_conversation):
+        """Test successful retrieval of conversations for user with descending order"""
+        # Arrange
+        user_id = 1
+        page = 1
+        per_page = 10
+        order_by = "-created_at"
+        
+        mock_repository_result = {
+            "conversations": [mock_conversation],
+            "total": 1,
+            "page": 1,
+            "per_page": 10,
+            "total_pages": 1
+        }
+        
+        conversation_service.conversation_repository.get_conversations_for_user.return_value = mock_repository_result
+        
+        # Act
+        result = conversation_service.get_conversations_for_user(user_id, page, per_page, order_by)
+        
+        # Assert
+        assert result["success"] is True
+        assert result["data"]["items"] == [mock_conversation.to_dict()]
+        conversation_service.conversation_repository.get_conversations_for_user.assert_called_once_with(user_id, page, per_page, order_by)
+
+    def test_get_conversations_for_user_invalid_order_by_field(self, conversation_service):
+        """Test get conversations with invalid order_by field"""
+        # Arrange
+        user_id = 1
+        page = 1
+        per_page = 10
+        order_by = "invalid_field"
+        
+        # Act
+        result = conversation_service.get_conversations_for_user(user_id, page, per_page, order_by)
+        
+        # Assert
+        assert result["success"] is False
+        assert result["error"]["type"] == ERROR_INVALID_PARAMETER
+        assert result["error"]["error_id"] == "CONV_ORDER_002"
+        assert "Invalid order field 'invalid_field'" in result["error"]["message"]
+
+    def test_get_conversations_for_user_empty_order_by(self, conversation_service):
+        """Test get conversations with empty order_by parameter"""
+        # Arrange
+        user_id = 1
+        page = 1
+        per_page = 10
+        order_by = ""
+        
+        # Act
+        result = conversation_service.get_conversations_for_user(user_id, page, per_page, order_by)
+        
+        # Assert
+        assert result["success"] is False
+        assert result["error"]["type"] == ERROR_INVALID_PARAMETER
+        assert result["error"]["error_id"] == "CONV_ORDER_001"
+        assert "Order by parameter must be a non-empty string" in result["error"]["message"]
+
+    def test_get_conversations_for_user_none_order_by(self, conversation_service):
+        """Test get conversations with None order_by parameter"""
+        # Arrange
+        user_id = 1
+        page = 1
+        per_page = 10
+        order_by = None
+        
+        # Act
+        result = conversation_service.get_conversations_for_user(user_id, page, per_page, order_by)
+        
+        # Assert
+        assert result["success"] is False
+        assert result["error"]["type"] == ERROR_INVALID_PARAMETER
+        assert result["error"]["error_id"] == "CONV_ORDER_001"
+
+    def test_validate_order_by_valid_fields(self, conversation_service):
+        """Test order_by validation with valid fields"""
+        # Test all valid fields
+        valid_fields = ["id", "name", "created_at", "updated_at", "created_by"]
+        
+        for field in valid_fields:
+            # Test ascending order
+            result = conversation_service._validate_order_by(field)
+            assert result["valid"] is True
+            
+            # Test descending order
+            result = conversation_service._validate_order_by(f"-{field}")
+            assert result["valid"] is True
+
+    def test_validate_order_by_invalid_field(self, conversation_service):
+        """Test order_by validation with invalid field"""
+        # Arrange
+        order_by = "invalid_field"
+        
+        # Act
+        result = conversation_service._validate_order_by(order_by)
+        
+        # Assert
+        assert result["valid"] is False
+        assert result["error"]["type"] == ERROR_INVALID_PARAMETER
+        assert result["error"]["error_id"] == "CONV_ORDER_002"
+        assert "Invalid order field 'invalid_field'" in result["error"]["message"]
+
+    def test_validate_order_by_empty_string(self, conversation_service):
+        """Test order_by validation with empty string"""
+        # Arrange
+        order_by = ""
+        
+        # Act
+        result = conversation_service._validate_order_by(order_by)
+        
+        # Assert
+        assert result["valid"] is False
+        assert result["error"]["type"] == ERROR_INVALID_PARAMETER
+        assert result["error"]["error_id"] == "CONV_ORDER_001"
+
+    def test_validate_order_by_none(self, conversation_service):
+        """Test order_by validation with None value"""
+        # Arrange
+        order_by = None
+        
+        # Act
+        result = conversation_service._validate_order_by(order_by)
+        
+        # Assert
+        assert result["valid"] is False
+        assert result["error"]["type"] == ERROR_INVALID_PARAMETER
+        assert result["error"]["error_id"] == "CONV_ORDER_001" 

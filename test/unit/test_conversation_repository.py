@@ -335,4 +335,94 @@ class TestConversationRepository:
         
         result = conversation_repository.update_conversation_name(1, "New Name")
         
-        assert result is False 
+        assert result is False
+
+    def test_get_conversations_for_user_with_order_by(self, conversation_repository, mock_db, sample_conversation):
+        """
+        Test get conversations for user with order_by parameter.
+        """
+        mock_query = Mock()
+        mock_join = Mock()
+        mock_filter = Mock()
+        mock_count = Mock()
+        mock_offset = Mock()
+        mock_limit = Mock()
+        mock_all = Mock()
+        
+        mock_db.query.return_value = mock_query
+        mock_query.join.return_value = mock_join
+        mock_join.filter.return_value = mock_filter
+        mock_filter.count.return_value = 1
+        mock_filter.offset.return_value = mock_offset
+        mock_offset.limit.return_value = mock_limit
+        mock_limit.all.return_value = [sample_conversation]
+        
+        result = conversation_repository.get_conversations_for_user(1, 1, 10, "name")
+        
+        assert result["conversations"] == [sample_conversation]
+        assert result["total"] == 1
+        assert result["page"] == 1
+        assert result["per_page"] == 10
+        assert result["total_pages"] == 1
+
+    def test_apply_ordering_ascending(self, conversation_repository):
+        """
+        Test _apply_ordering method with ascending order.
+        """
+        mock_query = Mock()
+        mock_order_by = Mock()
+        
+        mock_query.order_by.return_value = mock_order_by
+        
+        result = conversation_repository._apply_ordering(mock_query, "name")
+        
+        mock_query.order_by.assert_called_once()
+        assert result == mock_order_by
+
+    def test_apply_ordering_descending(self, conversation_repository):
+        """
+        Test _apply_ordering method with descending order.
+        """
+        mock_query = Mock()
+        mock_order_by = Mock()
+        
+        mock_query.order_by.return_value = mock_order_by
+        
+        result = conversation_repository._apply_ordering(mock_query, "-name")
+        
+        mock_query.order_by.assert_called_once()
+        assert result == mock_order_by
+
+    def test_apply_ordering_invalid_field_defaults_to_created_at(self, conversation_repository):
+        """
+        Test _apply_ordering method with invalid field defaults to created_at.
+        """
+        mock_query = Mock()
+        mock_order_by = Mock()
+        
+        mock_query.order_by.return_value = mock_order_by
+        
+        result = conversation_repository._apply_ordering(mock_query, "invalid_field")
+        
+        mock_query.order_by.assert_called_once()
+        assert result == mock_order_by
+
+    def test_apply_ordering_all_valid_fields(self, conversation_repository):
+        """
+        Test _apply_ordering method with all valid fields.
+        """
+        mock_query = Mock()
+        mock_order_by = Mock()
+        
+        mock_query.order_by.return_value = mock_order_by
+        
+        valid_fields = ["id", "name", "created_at", "updated_at", "created_by"]
+        
+        for field in valid_fields:
+            # Test ascending
+            result = conversation_repository._apply_ordering(mock_query, field)
+            assert result == mock_order_by
+            
+            # Test descending
+            result = conversation_repository._apply_ordering(mock_query, f"-{field}")
+            assert result == mock_order_by 

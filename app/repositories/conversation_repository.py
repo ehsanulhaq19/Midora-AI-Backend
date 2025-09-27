@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import and_
+from sqlalchemy import and_, desc, asc
 from app.models.conversation import Conversation
 from app.models.conversation_user import ConversationUser
 from typing import Optional, List, Dict, Any
@@ -50,11 +50,12 @@ class ConversationRepository:
             user_ids: List of user IDs to add
         """
         for user_id in user_ids:
-            conversation_user = ConversationUser(
-                conversation_id=conversation_id,
-                user_id=user_id
-            )
-            self.db.add(conversation_user)
+            if not self.check_user_access_to_conversation(conversation_id, user_id):
+                conversation_user = ConversationUser(
+                    conversation_id=conversation_id,
+                    user_id=user_id
+                )
+                self.db.add(conversation_user)
 
     def get_conversation_by_uuid(self, conversation_uuid: str) -> Optional[Conversation]:
         """
@@ -68,14 +69,15 @@ class ConversationRepository:
         """
         return self.db.query(Conversation).filter(Conversation.uuid == conversation_uuid).first()
 
-    def get_conversations_for_user(self, user_id: int, page: int = 1, per_page: int = 10) -> Dict[str, Any]:
+    def get_conversations_for_user(self, user_id: int, page: int = 1, per_page: int = 10, order_by: str = "created_at") -> Dict[str, Any]:
         """
-        Get conversations for a specific user with pagination.
+        Get conversations for a specific user with pagination and ordering.
         
         Args:
             user_id: ID of the user
             page: Page number for pagination
             per_page: Number of items per page
+            order_by: Field to order by (e.g., "id", "-id", "name", "-name", "created_at", "-created_at")
             
         Returns:
             Dict containing conversations data with pagination info
@@ -86,6 +88,9 @@ class ConversationRepository:
             ConversationUser,
             Conversation.id == ConversationUser.conversation_id
         ).filter(ConversationUser.user_id == user_id)
+        
+        # Apply ordering
+        conversations_query = self._apply_ordering(conversations_query, order_by)
         
         total = conversations_query.count()
         conversations = conversations_query.offset(offset).limit(per_page).all()
@@ -181,4 +186,40 @@ class ConversationRepository:
         if conversation:
             conversation.name = new_name.strip()
             return True
-        return False 
+        return False
+
+    def _apply_ordering(self, query, order_by: str):
+        """
+        Apply ordering to the query based on the order_by parameter.
+        
+        Args:
+            query: SQLAlchemy query object
+            order_by: Field to order by (e.g., "id", "-id", "name", "-name", "created_at", "-created_at")
+            
+        Returns:
+            Query with ordering applied
+        """
+        # Valid fields for ordering
+        valid_fields = {
+            "id": Conversation.id,
+            "name": Conversation.name,
+            "created_at": Conversation.created_at,
+            "updated_at": Conversation.updated_at,
+            "created_by": Conversation.created_by
+        }
+        
+        # Determine sort direction and field
+        if order_by.startswith("-"):
+            field_name = order_by[1:]  # Remove the minus sign
+            direction = desc
+        else:
+            field_name = order_by
+            direction = asc
+        
+        # Validate field name
+        if field_name not in valid_fields:
+            # Default to created_at if invalid field
+            field_name = "created_at"
+        
+        # Apply ordering
+        return query.order_by(direction(valid_fields[field_name])) 

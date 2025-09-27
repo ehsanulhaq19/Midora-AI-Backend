@@ -8,6 +8,7 @@ from app.services.uuid_service import uuid_service
 from app.schemas.message import (
     MessageCreate,
     MessageUpdate,
+    MessageData,
     MessageResponse,
     MessageListResponse
 )
@@ -22,16 +23,17 @@ from app.constants.error_types import (
 router = APIRouter()
 security = HTTPBearer()
 
-@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[MessageResponse])
+@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[MessageData])
 async def get_messages(
     conversation_uuid: str,
     page: int = Query(1, ge=1, description="Page number"),
     per_page: int = Query(20, ge=1, le=100, description="Items per page"),
+    order_by: str = Query("-created_at", description="Order by field (e.g., 'id', '-id', 'created_at', '-created_at', 'updated_at', '-updated_at', 'content', '-content', 'sender_id', '-sender_id')"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
     """
-    Get messages for a specific conversation with pagination.
+    Get messages for a specific conversation with pagination and ordering.
     
     Only users who are participants in the conversation can access its messages.
     
@@ -39,6 +41,7 @@ async def get_messages(
         conversation_uuid: Encoded UUID of the conversation
         page: Page number for pagination (default: 1)
         per_page: Number of items per page (default: 20, max: 100)
+        order_by: Order by field with optional '-' prefix for descending (default: '-created_at')
         credentials: HTTP Bearer token credentials
         db: Database session
         
@@ -68,7 +71,8 @@ async def get_messages(
         conversation_uuid=decoded_conversation_uuid,
         user_id=user_info["id"],
         page=page,
-        per_page=per_page
+        per_page=per_page,
+        order_by=order_by
     )
     
     # Handle service response and get the data

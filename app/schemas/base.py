@@ -27,13 +27,6 @@ class BaseResponseSchema(BaseModel):
                 data['uuid'] = data['encoded_uuid']
                 # Remove the encoded_uuid field to hide it from the response
                 del data['encoded_uuid']
-            # If only uuid exists, encode it
-            elif 'uuid' in data and data['uuid']:
-                try:
-                    data['uuid'] = uuid_service.encode_uuid(data['uuid'])
-                except (ValueError, TypeError):
-                    # If encoding fails, keep the original UUID
-                    pass
         return data
 
     class Config:

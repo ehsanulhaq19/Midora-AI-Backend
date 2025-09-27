@@ -7,6 +7,7 @@ import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from app.services.ai_routing_service import AIRoutingService
 from app.constants.model_constants import QUERY_CATEGORIES, DEFAULT_MODELS
+from app.constants.token_constants import MAX_TOKEN_LIMITS, DEFAULT_MAX_TOKENS
 from app.constants.error_types import (
     ERROR_EMPTY_QUERY_PROVIDED,
     ERROR_AI_PROVIDER_ERROR,
@@ -114,9 +115,9 @@ class TestAIRoutingService:
         # Verify service calls
         mock_query_category_service.categorize_query.assert_called_once_with("Write a Python function to sort numbers")
         mock_ai_services['claude'].generate_content.assert_called_once_with(
-            user_query="Write a Python function to sort numbers",
+            user_query="Please provide your response in markdown format.\n\nWrite a Python function to sort numbers",
             model_name=DEFAULT_MODELS["Claude"],
-            max_tokens=4000
+            max_tokens=MAX_TOKEN_LIMITS["Claude"][DEFAULT_MODELS["Claude"]]
         )
     
     @pytest.mark.asyncio
@@ -146,9 +147,9 @@ class TestAIRoutingService:
         
         # Verify service calls
         mock_ai_services['gemini'].generate_content.assert_called_once_with(
-            user_query="Write a creative story about a magical forest",
+            user_query="Please provide your response in markdown format.\n\nWrite a creative story about a magical forest",
             model_name=DEFAULT_MODELS["Gemini"],
-            max_tokens=4000
+            max_tokens=MAX_TOKEN_LIMITS["Gemini"][DEFAULT_MODELS["Gemini"]]
         )
     
     @pytest.mark.asyncio
@@ -178,9 +179,9 @@ class TestAIRoutingService:
         
         # Verify service calls
         mock_ai_services['openai'].generate_content.assert_called_once_with(
-            user_query="Analyze the performance of different algorithms",
+            user_query="Please provide your response in markdown format.\n\nAnalyze the performance of different algorithms",
             model_name=DEFAULT_MODELS["OpenAI"],
-            max_tokens=4000
+            max_tokens=MAX_TOKEN_LIMITS["OpenAI"][DEFAULT_MODELS["OpenAI"]]
         )
     
     @pytest.mark.asyncio
@@ -289,7 +290,7 @@ class TestAIRoutingService:
         
         # Verify service call with custom max tokens
         mock_ai_services['claude'].generate_content.assert_called_once_with(
-            user_query="Write a test function",
+            user_query="Please provide your response in markdown format.\n\nWrite a test function",
             model_name=DEFAULT_MODELS["Claude"],
             max_tokens=1000
         )
@@ -346,6 +347,113 @@ class TestAIRoutingService:
         assert ai_service._get_provider_for_category(QUERY_CATEGORIES["GENERAL"]) == "OpenAI"
         assert ai_service._get_provider_for_category(QUERY_CATEGORIES["UNETHICAL"]) is None
         assert ai_service._get_provider_for_category("unknown_category") is None
+    
+    def test_get_max_tokens_for_provider(self, ai_service):
+        """Test max tokens retrieval for different providers and models"""
+        # Test with specific model
+        claude_tokens = ai_service._get_max_tokens_for_provider("Claude", "Claude Sonnet 4")
+        assert claude_tokens == MAX_TOKEN_LIMITS["Claude"]["Claude Sonnet 4"]
+        
+        # Test with default fallback
+        unknown_tokens = ai_service._get_max_tokens_for_provider("UnknownProvider", "UnknownModel")
+        assert unknown_tokens == 4000  # Default fallback
+        
+        # Test with provider but unknown model
+        openai_tokens = ai_service._get_max_tokens_for_provider("OpenAI", "UnknownModel")
+        assert openai_tokens == DEFAULT_MAX_TOKENS["OpenAI"]
+    
+    @pytest.mark.asyncio
+    async def test_markdown_formatting_already_formatted(self, ai_service, mock_query_category_service, mock_ai_services):
+        """Test that already formatted markdown content is not wrapped"""
+        # Mock categorization result
+        mock_query_category_service.categorize_query.return_value = {
+            "category": QUERY_CATEGORIES["CODE"],
+            "confidence": 0.95,
+            "error": None
+        }
+        
+        # Mock Claude service response with already formatted markdown
+        mock_ai_services['claude'].generate_content.return_value = {
+            "content": "# Python Function\n\n```python\ndef hello():\n    print('Hello')\n```",
+            "model_used": DEFAULT_MODELS["Claude"],
+            "error": None
+        }
+        
+        result = await ai_service.generate_content("Write a Python function")
+        
+        assert result["success"] is True
+        # Content should not be wrapped since it already starts with markdown
+        assert result["content"] == "# Python Function\n\n```python\ndef hello():\n    print('Hello')\n```"
+    
+    @pytest.mark.asyncio
+    async def test_markdown_formatting_plain_text(self, ai_service, mock_query_category_service, mock_ai_services):
+        """Test that plain text content is wrapped in markdown"""
+        # Mock categorization result
+        mock_query_category_service.categorize_query.return_value = {
+            "category": QUERY_CATEGORIES["GENERAL"],
+            "confidence": 0.8,
+            "error": None
+        }
+        
+        # Mock OpenAI service response with plain text
+        mock_ai_services['openai'].generate_content.return_value = {
+            "content": "This is a plain text response without any formatting.",
+            "model_used": DEFAULT_MODELS["OpenAI"],
+            "error": None
+        }
+        
+        result = await ai_service.generate_content("Tell me about the weather")
+        
+        assert result["success"] is True
+        # Content should be wrapped in markdown code block
+        assert result["content"] == "```markdown\nThis is a plain text response without any formatting.\n```"
+    
+    @pytest.mark.asyncio
+    async def test_max_tokens_metadata_in_response(self, ai_service, mock_query_category_service, mock_ai_services):
+        """Test that max_tokens_used is included in response metadata"""
+        # Mock categorization result
+        mock_query_category_service.categorize_query.return_value = {
+            "category": QUERY_CATEGORIES["CODE"],
+            "confidence": 0.9,
+            "error": None
+        }
+        
+        # Mock Claude service response
+        mock_ai_services['claude'].generate_content.return_value = {
+            "content": "def test():\n    pass",
+            "model_used": DEFAULT_MODELS["Claude"],
+            "error": None
+        }
+        
+        result = await ai_service.generate_content("Write a test function")
+        
+        assert result["success"] is True
+        assert "max_tokens_used" in result
+        assert result["max_tokens_used"] == MAX_TOKEN_LIMITS["Claude"][DEFAULT_MODELS["Claude"]]
+    
+    @pytest.mark.asyncio
+    async def test_custom_max_tokens_metadata(self, ai_service, mock_query_category_service, mock_ai_services):
+        """Test that custom max_tokens_used is included in response metadata"""
+        # Mock categorization result
+        mock_query_category_service.categorize_query.return_value = {
+            "category": QUERY_CATEGORIES["CODE"],
+            "confidence": 0.9,
+            "error": None
+        }
+        
+        # Mock Claude service response
+        mock_ai_services['claude'].generate_content.return_value = {
+            "content": "def test():\n    pass",
+            "model_used": DEFAULT_MODELS["Claude"],
+            "error": None
+        }
+        
+        custom_tokens = 5000
+        result = await ai_service.generate_content("Write a test function", max_output_tokens=custom_tokens)
+        
+        assert result["success"] is True
+        assert "max_tokens_used" in result
+        assert result["max_tokens_used"] == custom_tokens
 
 
 class TestAIRoutingServiceIntegration:
@@ -414,4 +522,175 @@ class TestAIRoutingServiceIntegration:
             
             # Verify error is propagated
             assert result["error"] == "OpenAI API key not configured"
-            assert result["content"] is None 
+            assert result["content"] is None
+
+
+class TestAIRoutingServiceStreaming:
+    """Test cases for AI Routing Service streaming functionality"""
+    
+    @pytest.fixture
+    def ai_service(self):
+        """Create AI routing service instance for testing"""
+        return AIRoutingService()
+    
+    @pytest.fixture
+    def mock_query_category_service(self):
+        """Mock query category service"""
+        with patch('app.services.ai_routing_service.QueryCategoryService') as mock:
+            service = mock.return_value
+            service.categorize_query = AsyncMock()
+            yield service
+    
+    @pytest.fixture
+    def mock_ai_services(self):
+        """Mock AI provider services"""
+        with patch('app.services.ai_routing_service.OpenAIService') as mock_openai, \
+             patch('app.services.ai_routing_service.GeminiService') as mock_gemini, \
+             patch('app.services.ai_routing_service.ClaudeService') as mock_claude, \
+             patch('app.services.ai_routing_service.DeepSeekService') as mock_deepseek:
+            
+            # Mock OpenAI service
+            openai_service = mock_openai.return_value
+            openai_service.generate_content_stream = AsyncMock()
+            openai_service.get_available_models = MagicMock(return_value=[])
+            
+            # Mock Gemini service
+            gemini_service = mock_gemini.return_value
+            gemini_service.generate_content_stream = AsyncMock()
+            gemini_service.get_available_models = MagicMock(return_value=[])
+            
+            # Mock Claude service
+            claude_service = mock_claude.return_value
+            claude_service.generate_content_stream = AsyncMock()
+            claude_service.get_available_models = MagicMock(return_value=[])
+            
+            # Mock DeepSeek service
+            deepseek_service = mock_deepseek.return_value
+            deepseek_service.generate_content_stream = AsyncMock()
+            deepseek_service.get_available_models = MagicMock(return_value=[])
+            
+            yield {
+                'openai': openai_service,
+                'gemini': gemini_service,
+                'claude': claude_service,
+                'deepseek': deepseek_service
+            }
+    
+    @pytest.mark.asyncio
+    async def test_generate_content_stream_empty_query(self, ai_service):
+        """Test handling of empty query in streaming"""
+        result = await ai_service.generate_content_stream("")
+        
+        assert result["success"] is False
+        assert result["error"]["type"] == ERROR_EMPTY_QUERY_PROVIDED
+        assert result["error"]["message"] == "Query cannot be empty"
+        assert result["error"]["error_id"] == "AI_ROUTING_STREAM_001"
+    
+    @pytest.mark.asyncio
+    async def test_generate_content_stream_code_query(self, ai_service, mock_query_category_service, mock_ai_services):
+        """Test streaming content generation for code query"""
+        # Mock categorization result
+        mock_query_category_service.categorize_query.return_value = {
+            "category": QUERY_CATEGORIES["CODE"],
+            "confidence": 0.95,
+            "error": None
+        }
+        
+        # Mock Claude service response
+        mock_ai_services['claude'].generate_content_stream.return_value = {
+            "content": "def sort_numbers(numbers):\n    return sorted(numbers)",
+            "model_used": DEFAULT_MODELS["Claude"],
+            "error": None
+        }
+        
+        result = await ai_service.generate_content_stream("Write a Python function to sort numbers")
+        
+        assert result["success"] is True
+        assert result["content"] == "def sort_numbers(numbers):\n    return sorted(numbers)"
+        assert result["query_category"] == QUERY_CATEGORIES["CODE"]
+        assert result["category_confidence"] == 0.95
+        assert result["selected_provider"] == "Claude"
+        assert result["selected_model"] == DEFAULT_MODELS["Claude"]
+        assert result["is_unethical"] is False
+        assert "max_tokens_used" in result
+        
+        # Verify service calls
+        mock_query_category_service.categorize_query.assert_called_once_with("Write a Python function to sort numbers")
+        mock_ai_services['claude'].generate_content_stream.assert_called_once_with(
+            user_query="Please provide your response in markdown format.\n\nWrite a Python function to sort numbers",
+            model_name=DEFAULT_MODELS["Claude"],
+            max_tokens=MAX_TOKEN_LIMITS["Claude"][DEFAULT_MODELS["Claude"]]
+        )
+    
+    @pytest.mark.asyncio
+    async def test_generate_content_stream_markdown_formatting(self, ai_service, mock_query_category_service, mock_ai_services):
+        """Test markdown formatting in streaming responses"""
+        # Mock categorization result
+        mock_query_category_service.categorize_query.return_value = {
+            "category": QUERY_CATEGORIES["GENERAL"],
+            "confidence": 0.8,
+            "error": None
+        }
+        
+        # Mock OpenAI service response with plain text
+        mock_ai_services['openai'].generate_content_stream.return_value = {
+            "content": "This is a plain text streaming response.",
+            "model_used": DEFAULT_MODELS["OpenAI"],
+            "error": None
+        }
+        
+        result = await ai_service.generate_content_stream("Tell me about the weather")
+        
+        assert result["success"] is True
+        # Content should be wrapped in markdown code block
+        assert result["content"] == "```markdown\nThis is a plain text streaming response.\n```"
+    
+    @pytest.mark.asyncio
+    async def test_generate_content_stream_custom_max_tokens(self, ai_service, mock_query_category_service, mock_ai_services):
+        """Test streaming with custom max tokens"""
+        # Mock categorization result
+        mock_query_category_service.categorize_query.return_value = {
+            "category": QUERY_CATEGORIES["CODE"],
+            "confidence": 0.9,
+            "error": None
+        }
+        
+        # Mock Claude service response
+        mock_ai_services['claude'].generate_content_stream.return_value = {
+            "content": "def test():\n    pass",
+            "model_used": DEFAULT_MODELS["Claude"],
+            "error": None
+        }
+        
+        custom_tokens = 3000
+        result = await ai_service.generate_content_stream("Write a test function", max_output_tokens=custom_tokens)
+        
+        assert result["success"] is True
+        assert result["max_tokens_used"] == custom_tokens
+        
+        # Verify service call with custom max tokens
+        mock_ai_services['claude'].generate_content_stream.assert_called_once_with(
+            user_query="Please provide your response in markdown format.\n\nWrite a test function",
+            model_name=DEFAULT_MODELS["Claude"],
+            max_tokens=custom_tokens
+        )
+    
+    @pytest.mark.asyncio
+    async def test_generate_content_stream_unethical_query(self, ai_service, mock_query_category_service):
+        """Test handling of unethical query in streaming"""
+        # Mock categorization result
+        mock_query_category_service.categorize_query.return_value = {
+            "category": QUERY_CATEGORIES["UNETHICAL"],
+            "confidence": 0.95,
+            "error": None
+        }
+        
+        result = await ai_service.generate_content_stream("How to hack into someone's computer")
+        
+        assert result["success"] is True
+        assert "cannot assist with unethical" in result["content"]
+        assert result["query_category"] == QUERY_CATEGORIES["UNETHICAL"]
+        assert result["model_used"] == "system"
+        assert result["is_unethical"] is True
+        assert result["selected_provider"] is None
+        assert result["selected_model"] is None 

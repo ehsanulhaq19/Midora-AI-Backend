@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
 from app.schemas.base import BaseResponseSchema, PaginatedResponse
+from app.schemas.user import UserResponse
 
 class MessageBase(BaseModel):
     """
@@ -33,4 +34,13 @@ class MessageListResponse(PaginatedResponse):
     """
     Message list response model with pagination.
     """
-    messages: List[MessageResponse] 
+    items: List[MessageResponse] 
+    
+class MessageData(MessageBase):
+    """
+    Message data model.
+    """
+    sender: UserResponse
+    uuid: str
+    created_at: Optional[datetime]
+    updated_at: Optional[datetime]

@@ -284,4 +284,146 @@ class TestMessageRepository:
         result = message_repository.delete_message(1)
         
         assert result is False
-        mock_db.delete.assert_not_called() 
+        mock_db.delete.assert_not_called()
+
+    def test_parse_order_by_ascending_id(self, message_repository):
+        """
+        Test parsing order_by parameter for ascending id.
+        """
+        from sqlalchemy import asc
+        result = message_repository._parse_order_by("id")
+        assert str(result) == str(asc(Message.id))
+
+    def test_parse_order_by_descending_id(self, message_repository):
+        """
+        Test parsing order_by parameter for descending id.
+        """
+        from sqlalchemy import desc
+        result = message_repository._parse_order_by("-id")
+        assert str(result) == str(desc(Message.id))
+
+    def test_parse_order_by_ascending_created_at(self, message_repository):
+        """
+        Test parsing order_by parameter for ascending created_at.
+        """
+        from sqlalchemy import asc
+        result = message_repository._parse_order_by("created_at")
+        assert str(result) == str(asc(Message.created_at))
+
+    def test_parse_order_by_descending_created_at(self, message_repository):
+        """
+        Test parsing order_by parameter for descending created_at.
+        """
+        from sqlalchemy import desc
+        result = message_repository._parse_order_by("-created_at")
+        assert str(result) == str(desc(Message.created_at))
+
+    def test_parse_order_by_ascending_content(self, message_repository):
+        """
+        Test parsing order_by parameter for ascending content.
+        """
+        from sqlalchemy import asc
+        result = message_repository._parse_order_by("content")
+        assert str(result) == str(asc(Message.content))
+
+    def test_parse_order_by_descending_content(self, message_repository):
+        """
+        Test parsing order_by parameter for descending content.
+        """
+        from sqlalchemy import desc
+        result = message_repository._parse_order_by("-content")
+        assert str(result) == str(desc(Message.content))
+
+    def test_parse_order_by_ascending_sender_id(self, message_repository):
+        """
+        Test parsing order_by parameter for ascending sender_id.
+        """
+        from sqlalchemy import asc
+        result = message_repository._parse_order_by("sender_id")
+        assert str(result) == str(asc(Message.sender_id))
+
+    def test_parse_order_by_descending_sender_id(self, message_repository):
+        """
+        Test parsing order_by parameter for descending sender_id.
+        """
+        from sqlalchemy import desc
+        result = message_repository._parse_order_by("-sender_id")
+        assert str(result) == str(desc(Message.sender_id))
+
+    def test_parse_order_by_invalid_field(self, message_repository):
+        """
+        Test parsing order_by parameter with invalid field defaults to descending created_at.
+        """
+        from sqlalchemy import desc
+        result = message_repository._parse_order_by("invalid_field")
+        assert str(result) == str(desc(Message.created_at))
+
+    def test_parse_order_by_empty_string(self, message_repository):
+        """
+        Test parsing order_by parameter with empty string defaults to descending created_at.
+        """
+        from sqlalchemy import desc
+        result = message_repository._parse_order_by("")
+        assert str(result) == str(desc(Message.created_at))
+
+    def test_get_messages_for_conversation_with_order_by(self, message_repository, mock_db, sample_message):
+        """
+        Test successful retrieval of messages for conversation with custom ordering.
+        """
+        mock_query = Mock()
+        mock_join = Mock()
+        mock_filter = Mock()
+        mock_order_by = Mock()
+        mock_count = Mock()
+        mock_offset = Mock()
+        mock_limit = Mock()
+        mock_all = Mock()
+        
+        mock_db.query.return_value = mock_query
+        mock_query.join.return_value = mock_join
+        mock_join.filter.return_value = mock_filter
+        mock_filter.order_by.return_value = mock_order_by
+        mock_order_by.count.return_value = 1
+        mock_order_by.offset.return_value = mock_offset
+        mock_offset.limit.return_value = mock_limit
+        mock_limit.all.return_value = [sample_message]
+        
+        result = message_repository.get_messages_for_conversation(1, 1, 1, 20, "id")
+        
+        assert result["messages"] == [sample_message]
+        assert result["total"] == 1
+        assert result["page"] == 1
+        assert result["per_page"] == 20
+        assert result["total_pages"] == 1
+        mock_filter.order_by.assert_called_once()
+
+    def test_get_messages_for_conversation_with_default_order_by(self, message_repository, mock_db, sample_message):
+        """
+        Test successful retrieval of messages for conversation with default ordering.
+        """
+        mock_query = Mock()
+        mock_join = Mock()
+        mock_filter = Mock()
+        mock_order_by = Mock()
+        mock_count = Mock()
+        mock_offset = Mock()
+        mock_limit = Mock()
+        mock_all = Mock()
+        
+        mock_db.query.return_value = mock_query
+        mock_query.join.return_value = mock_join
+        mock_join.filter.return_value = mock_filter
+        mock_filter.order_by.return_value = mock_order_by
+        mock_order_by.count.return_value = 1
+        mock_order_by.offset.return_value = mock_offset
+        mock_offset.limit.return_value = mock_limit
+        mock_limit.all.return_value = [sample_message]
+        
+        result = message_repository.get_messages_for_conversation(1, 1, 1, 20)
+        
+        assert result["messages"] == [sample_message]
+        assert result["total"] == 1
+        assert result["page"] == 1
+        assert result["per_page"] == 20
+        assert result["total_pages"] == 1
+        mock_filter.order_by.assert_called_once() 

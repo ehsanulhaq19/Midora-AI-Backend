@@ -1,11 +1,11 @@
 """
 LLM Service
-Unified interface for all AI providers using the `llm` Python library
+Unified interface for all AI providers using direct API libraries
 """
 
-import llm
 import os
-from typing import Dict, Any, Optional, List
+import asyncio
+from typing import Dict, Any, Optional, List, AsyncGenerator
 from app.core.config import settings
 from app.constants.model_constants import (
     OPENAI_MODELS, GEMINI_MODELS, CLAUDE_MODELS, DEEPSEEK_MODELS,
@@ -23,25 +23,70 @@ from app.constants.error_types import (
 )
 from app.constants.error_messages import ERROR_MESSAGES
 
+# Import API libraries with error handling
+try:
+    import openai
+    OPENAI_AVAILABLE = True
+except ImportError:
+    OPENAI_AVAILABLE = False
+
+try:
+    import anthropic
+    ANTHROPIC_AVAILABLE = True
+except ImportError:
+    ANTHROPIC_AVAILABLE = False
+
+try:
+    import google.generativeai as genai
+    GOOGLE_AVAILABLE = True
+except ImportError:
+    GOOGLE_AVAILABLE = False
+
+try:
+    import httpx
+    HTTPX_AVAILABLE = True
+except ImportError:
+    HTTPX_AVAILABLE = False
+
 
 class LLMService:
     """
-    Unified service for interacting with AI providers using the `llm` package
+    Unified service for interacting with AI providers using direct API libraries
     """
 
     def __init__(self):
-        """Initialize service and configure API keys for llm library"""
-        # Set environment variables for llm library
-        if settings.openai_api_key:
-            os.environ["OPENAI_API_KEY"] = settings.openai_api_key
-        if settings.anthropic_api_key:
-            os.environ["ANTHROPIC_API_KEY"] = settings.anthropic_api_key
-        if settings.google_api_key:
-            os.environ["GOOGLE_API_KEY"] = settings.google_api_key
-        if settings.deepseek_api_key:
-            os.environ["DEEPSEEK_API_KEY"] = settings.deepseek_api_key
+        """Initialize service and configure API clients"""
+        self.clients = {}
+        self._setup_clients()
+
+    def _setup_clients(self):
+        """Setup API clients for each provider"""
+        # OpenAI client
+        if OPENAI_AVAILABLE and settings.openai_api_key:
+            self.clients["OpenAI"] = openai.AsyncOpenAI(
+                api_key=settings.openai_api_key
+            )
+        
+        # Anthropic client
+        if ANTHROPIC_AVAILABLE and settings.anthropic_api_key:
+            self.clients["Claude"] = anthropic.AsyncAnthropic(
+                api_key=settings.anthropic_api_key
+            )
+        
+        # Google client
+        if GOOGLE_AVAILABLE and settings.google_api_key:
+            genai.configure(api_key=settings.google_api_key)
+            self.clients["Gemini"] = genai
+        
+        # DeepSeek client (using OpenAI-compatible API)
+        if OPENAI_AVAILABLE and settings.deepseek_api_key:
+            self.clients["DeepSeek"] = openai.AsyncOpenAI(
+                api_key=settings.deepseek_api_key,
+                base_url="https://api.deepseek.com"
+            )
 
     def _validate_model(self, model_name: str, provider: str) -> bool:
+        """Validate if model exists in our configuration"""
         provider_models = {
             "OpenAI": OPENAI_MODELS,
             "Gemini": GEMINI_MODELS,
@@ -53,34 +98,161 @@ class LLMService:
         valid_models = [m["model_name"] for m in provider_models[provider]]
         return model_name in valid_models
 
-    def _get_model_mapping(self, model_name: str, provider: str) -> str:
+    def _get_api_model_name(self, model_name: str, provider: str) -> Optional[str]:
+        """Get the API model name for the given model and provider"""
         provider_models = {
             "OpenAI": OPENAI_MODELS,
             "Gemini": GEMINI_MODELS,
             "Claude": CLAUDE_MODELS,
             "DeepSeek": DEEPSEEK_MODELS
         }
+        
         if provider not in provider_models:
-            return DEFAULT_MODELS.get(provider, "")
-        for m in provider_models[provider]:
-            if m["model_name"] == model_name:
-                return m["api_model_name"]
-        return DEFAULT_MODELS.get(provider, "")
+            return None
+            
+        for model in provider_models[provider]:
+            if model["model_name"] == model_name:
+                return model["api_model_name"]
+        return None
 
     def _get_max_tokens_for_model(self, model_name: str, provider: str) -> int:
+        """Get maximum tokens for a model"""
         if provider in MAX_TOKEN_LIMITS and model_name in MAX_TOKEN_LIMITS[provider]:
             return MAX_TOKEN_LIMITS[provider][model_name]
         return DEFAULT_MAX_TOKENS.get(provider, 4000)
 
     def _calculate_optimal_max_tokens(self, model_name: str, provider: str,
                                       context_messages: List[Dict[str, str]] = None) -> int:
+        """Calculate optimal max tokens based on context"""
         max_context_tokens = self._get_max_tokens_for_model(model_name, provider)
         used_tokens = 0
         if context_messages:
+            # Rough estimation: 1 token ≈ 4 characters
             for msg in context_messages:
                 used_tokens += len(msg.get("content", "")) // 4
+        
         available = max_context_tokens - used_tokens - CONTEXT_WINDOW_BUFFER
         return max(int(available * CONTEXT_WINDOW_RATIO), 1000)
+
+    def _build_messages(self, prompt: str, context_messages: List[Dict[str, str]] = None) -> List[Dict[str, str]]:
+        """Build messages array for API calls"""
+        messages = []
+        if context_messages:
+            messages.extend(context_messages)
+        messages.append({"role": "user", "content": prompt})
+        return messages
+
+    async def _generate_openai(self, messages: List[Dict], api_model_name: str, 
+                             max_tokens: int, temperature: float) -> Dict[str, Any]:
+        """Generate content using OpenAI API"""
+        try:
+            response = await self.clients["OpenAI"].chat.completions.create(
+                model=api_model_name,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature
+            )
+            return {
+                "text": response.choices[0].message.content,
+                "usage": response.usage.dict() if response.usage else None,
+                "raw": response
+            }
+        except Exception as e:
+            return {"error": f"OpenAI API error: {str(e)}"}
+
+    async def _generate_claude(self, messages: List[Dict], api_model_name: str,
+                             max_tokens: int, temperature: float) -> Dict[str, Any]:
+        """Generate content using Claude API"""
+        try:
+            # Convert messages format for Claude
+            system_message = ""
+            claude_messages = []
+            
+            for msg in messages:
+                if msg["role"] == "system":
+                    system_message = msg["content"]
+                else:
+                    claude_messages.append({
+                        "role": msg["role"],
+                        "content": msg["content"]
+                    })
+            
+            kwargs = {
+                "model": api_model_name,
+                "messages": claude_messages,
+                "max_tokens": max_tokens,
+                "temperature": temperature
+            }
+            
+            if system_message:
+                kwargs["system"] = system_message
+                
+            response = await self.clients["Claude"].messages.create(**kwargs)
+            
+            return {
+                "text": response.content[0].text,
+                "usage": {
+                    "prompt_tokens": response.usage.input_tokens,
+                    "completion_tokens": response.usage.output_tokens,
+                    "total_tokens": response.usage.input_tokens + response.usage.output_tokens
+                },
+                "raw": response
+            }
+        except Exception as e:
+            return {"error": f"Claude API error: {str(e)}"}
+
+    async def _generate_gemini(self, messages: List[Dict], api_model_name: str,
+                             max_tokens: int, temperature: float) -> Dict[str, Any]:
+        """Generate content using Gemini API"""
+        try:
+            model = genai.GenerativeModel(api_model_name)
+            
+            # Convert messages to Gemini format
+            prompt_text = ""
+            for msg in messages:
+                role = "User" if msg["role"] == "user" else "Assistant"
+                prompt_text += f"{role}: {msg['content']}\n\n"
+            
+            response = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: model.generate_content(
+                    prompt_text,
+                    generation_config=genai.types.GenerationConfig(
+                        max_output_tokens=max_tokens,
+                        temperature=temperature
+                    )
+                )
+            )
+            
+            return {
+                "text": response.text,
+                "usage": {
+                    "prompt_tokens": response.usage_metadata.prompt_token_count,
+                    "completion_tokens": response.usage_metadata.candidates_token_count,
+                    "total_tokens": response.usage_metadata.total_token_count
+                } if hasattr(response, 'usage_metadata') else None,
+                "raw": response
+            }
+        except Exception as e:
+            return {"error": f"Gemini API error: {str(e)}"}
+
+    async def _generate_deepseek(self, messages: List[Dict], api_model_name: str,
+                               max_tokens: int, temperature: float) -> Dict[str, Any]:
+        """Generate content using DeepSeek API"""
+        try:
+            response = await self.clients["DeepSeek"].chat.completions.create(
+                model=api_model_name,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature
+            )
+            return {
+                "text": response.choices[0].message.content,
+                "usage": response.usage.dict() if response.usage else None,
+                "raw": response
+            }
+        except Exception as e:
+            return {"error": f"DeepSeek API error: {str(e)}"}
 
     async def generate_content(self,
                                prompt: str,
@@ -89,54 +261,163 @@ class LLMService:
                                context_messages: List[Dict[str, str]] = None,
                                max_tokens: Optional[int] = None,
                                temperature: float = DEFAULT_TEMPERATURE) -> Dict[str, Any]:
-        """Generate content via llm library"""
+        """Generate content using the appropriate provider"""
         if not prompt.strip():
             return {"error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED]}
 
         if not self._validate_model(model_name, provider):
             return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
 
-        # Check API key availability
-        api_key_configured = {
-            "OpenAI": bool(settings.openai_api_key),
-            "Claude": bool(settings.anthropic_api_key),
-            "Gemini": bool(settings.google_api_key),
-            "DeepSeek": bool(settings.deepseek_api_key)
-        }
-        if not api_key_configured.get(provider, False):
-            return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
+        if provider not in self.clients:
+            return {"error": f"{provider} client not available. Check API key and library installation."}
 
-        llm_model = self._get_model_mapping(model_name, provider)
-        if not llm_model:
+        api_model_name = self._get_api_model_name(model_name, provider)
+        if not api_model_name:
             return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
 
         if max_tokens is None:
             max_tokens = self._calculate_optimal_max_tokens(model_name, provider, context_messages)
 
-        # Build conversation string
-        conversation = ""
-        if context_messages:
-            for m in context_messages:
-                conversation += f"{m['role'].capitalize()}: {m['content']}\n\n"
-        conversation += f"User: {prompt}"
+        messages = self._build_messages(prompt, context_messages)
 
+        # Route to appropriate provider
         try:
-            model = llm.get_model(llm_model)
-            response = model.prompt(
-                conversation,
-                temperature=temperature,
-                max_tokens=max_tokens
-            )
+            if provider == "OpenAI":
+                result = await self._generate_openai(messages, api_model_name, max_tokens, temperature)
+            elif provider == "Claude":
+                result = await self._generate_claude(messages, api_model_name, max_tokens, temperature)
+            elif provider == "Gemini":
+                result = await self._generate_gemini(messages, api_model_name, max_tokens, temperature)
+            elif provider == "DeepSeek":
+                result = await self._generate_deepseek(messages, api_model_name, max_tokens, temperature)
+            else:
+                return {"error": f"Unsupported provider: {provider}"}
+
+            if "error" not in result:
+                result.update({
+                    "model_used": model_name,
+                    "provider": provider,
+                    "api_model_name": api_model_name
+                })
             
-            return {
-                "text": response.text(),
-                "raw": response
-            }
+            return result
+
         except Exception as e:
-            print("----error---------", e)
+            print(f"Error generating content with {provider}/{model_name}: {e}")
             return {"error": ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}
 
+    async def generate_content_stream(self,
+                                    prompt: str,
+                                    model_name: str,
+                                    provider: str,
+                                    context_messages: List[Dict[str, str]] = None,
+                                    max_tokens: Optional[int] = None,
+                                    temperature: float = DEFAULT_TEMPERATURE) -> Dict[str, Any]:
+        """Generate streaming content using the appropriate provider"""
+        if not prompt.strip():
+            return {"error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED]}
+
+        if not self._validate_model(model_name, provider):
+            return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
+
+        if provider not in self.clients:
+            return {"error": f"{provider} client not available. Check API key and library installation."}
+
+        api_model_name = self._get_api_model_name(model_name, provider)
+        if not api_model_name:
+            print("-------error----------", provider, model_name)
+            return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
+
+        if max_tokens is None:
+            max_tokens = self._calculate_optimal_max_tokens(model_name, provider, context_messages)
+
+        messages = self._build_messages(prompt, context_messages)
+        print("-------", provider, api_model_name)
+        try:
+            async def stream_generator() -> AsyncGenerator[str, None]:
+                try:
+                    if provider == "OpenAI":
+                        stream = await self.clients["OpenAI"].chat.completions.create(
+                            model=api_model_name,
+                            messages=messages,
+                            max_tokens=max_tokens,
+                            temperature=temperature,
+                            stream=True
+                        )
+                        async for chunk in stream:
+                            if chunk.choices[0].delta.content:
+                                yield chunk.choices[0].delta.content
+
+                    elif provider == "Claude":
+                        system_message = ""
+                        claude_messages = []
+                        
+                        for msg in messages:
+                            if msg["role"] == "system":
+                                system_message = msg["content"]
+                            else:
+                                claude_messages.append({
+                                    "role": msg["role"],
+                                    "content": msg["content"]
+                                })
+                        
+                        kwargs = {
+                            "model": api_model_name,
+                            "messages": claude_messages,
+                            "max_tokens": max_tokens,
+                            "temperature": temperature
+                        }
+                        
+                        if system_message:
+                            kwargs["system"] = system_message
+
+                        async with self.clients["Claude"].messages.stream(**kwargs) as stream:
+                            async for text in stream.text_stream:
+                                yield text
+
+                    elif provider == "DeepSeek":
+                        stream = await self.clients["DeepSeek"].chat.completions.create(
+                            model=api_model_name,
+                            messages=messages,
+                            max_tokens=max_tokens,
+                            temperature=temperature,
+                            stream=True
+                        )
+                        async for chunk in stream:
+                            if chunk.choices[0].delta.content:
+                                yield chunk.choices[0].delta.content
+
+                    else:
+                        # For providers without streaming, simulate it
+                        result = await self.generate_content(
+                            prompt, model_name, provider, context_messages, max_tokens, temperature
+                        )
+                        if "error" in result:
+                            yield f"Error: {result['error']}"
+                        else:
+                            content = result["text"]
+                            chunk_size = 50
+                            for i in range(0, len(content), chunk_size):
+                                chunk = content[i:i + chunk_size]
+                                yield chunk
+                                await asyncio.sleep(0.05)
+
+                except Exception as e:
+                    yield f"Streaming error: {str(e)}"
+
+            return {
+                "stream": stream_generator(),
+                "model_used": model_name,
+                "provider": provider,
+                "api_model_name": api_model_name
+            }
+
+        except Exception as e:
+            print(f"Error with streaming for {provider}/{model_name}: {e}")
+            return {"error": f"Streaming error: {str(e)}"}
+
     def get_available_models(self, provider: str) -> List[Dict[str, Any]]:
+        """Get available models for a provider"""
         provider_models = {
             "OpenAI": OPENAI_MODELS,
             "Gemini": GEMINI_MODELS,
@@ -146,10 +427,45 @@ class LLMService:
         return provider_models.get(provider, [])
 
     def get_provider_info(self) -> Dict[str, Any]:
+        """Get information about all providers and their models"""
         return {
             "providers": list(PROVIDERS.values()),
             "models": {
                 provider: self.get_available_models(provider)
                 for provider in PROVIDERS.values()
+            },
+            "available_clients": list(self.clients.keys())
+        }
+
+    def check_model_availability(self, model_name: str, provider: str) -> Dict[str, Any]:
+        """Check if a model is available and properly configured"""
+        if not self._validate_model(model_name, provider):
+            return {
+                "available": False,
+                "reason": "Model not found in configuration"
             }
+
+        if provider not in self.clients:
+            required_libs = {
+                "OpenAI": "pip install openai",
+                "Claude": "pip install anthropic",
+                "Gemini": "pip install google-generativeai",
+                "DeepSeek": "pip install openai (uses OpenAI-compatible API)"
+            }
+            return {
+                "available": False,
+                "reason": f"Client not available. Install required library: {required_libs.get(provider, 'Unknown')}"
+            }
+
+        api_model_name = self._get_api_model_name(model_name, provider)
+        if not api_model_name:
+            return {
+                "available": False,
+                "reason": "Unable to map to API model name"
+            }
+
+        return {
+            "available": True,
+            "api_model_name": api_model_name,
+            "client_available": True
         }

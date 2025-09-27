@@ -3,7 +3,7 @@ DeepSeek Service
 Handles communication with DeepSeek API for content generation using LLM service
 """
 
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional, List, AsyncGenerator
 from app.constants.model_constants import DEEPSEEK_MODELS, DEFAULT_MODELS, FALLBACK_MODELS
 from app.constants.token_constants import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
 from app.constants.error_types import (
@@ -15,6 +15,7 @@ from app.constants.error_types import (
 )
 from app.constants.error_messages import ERROR_MESSAGES
 from app.services.llm_service import LLMService
+from app.constants.prompts import MARKDOWN_RESPONSE_FORMAT_PROMPT
 
 
 class DeepSeekService:
@@ -222,6 +223,86 @@ class DeepSeekService:
                 result["fallback_model"] = fallback_model
         
         return result
+    
+    async def generate_content_stream(self, 
+                                    user_query: str,
+                                    model_name: str = None,
+                                    max_tokens: int = None,
+                                    temperature: float = DEFAULT_TEMPERATURE,
+                                    system_prompt: Optional[str] = None,
+                                    context_messages: List[Dict[str, str]] = None) -> Dict[str, Any]:
+        """
+        Generate content using DeepSeek API with streaming support
+        
+        Args:
+            user_query: User's input query
+            model_name: Model to use for generation
+            max_tokens: Maximum tokens for response (auto-calculated if None)
+            temperature: Response creativity
+            system_prompt: Optional system prompt
+            context_messages: List of context messages for conversation
+            
+        Returns:
+            Streaming content response
+        """
+        if not user_query or not user_query.strip():
+            return {
+                "error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED],
+                "content": None,
+                "model_used": model_name or DEFAULT_MODELS["DeepSeek"]
+            }
+        
+        if model_name is None:
+            model_name = DEFAULT_MODELS["DeepSeek"]
+        
+        # Prepare messages with context
+        messages = []
+        
+        if system_prompt:
+            messages.append({
+                "role": "system",
+                "content": system_prompt
+            })
+        else:
+            # Use markdown formatting as default system prompt
+            messages.append({
+                "role": "system",
+                "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
+            })
+        
+        # Add context messages if provided
+        if context_messages:
+            messages.extend(context_messages)
+        
+        messages.append({
+            "role": "user",
+            "content": user_query
+        })
+        
+        # Use LLM service to generate streaming content
+        response = await self.llm_service.generate_content_stream(
+            prompt=user_query,
+            model_name=model_name,
+            provider=self.provider,
+            context_messages=context_messages,
+            max_tokens=max_tokens,
+            temperature=temperature
+        )
+        
+        if "error" in response:
+            return {
+                "error": response["error"],
+                "content": None,
+                "model_used": model_name,
+                "details": response.get("details")
+            }
+        
+        return {
+            "stream": response.get("stream"),
+            "model_used": model_name,
+            "provider": self.provider,
+            "error": None
+        }
     
     def get_available_models(self) -> List[Dict[str, Any]]:
         """
