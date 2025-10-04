@@ -77,7 +77,7 @@
   &quot;category_confidence&quot;: 0.95,
   &quot;selected_provider&quot;: &quot;Claude&quot;,
   &quot;selected_model&quot;: &quot;Claude Sonnet 4&quot;,
-  &quot;max_tokens_used&quot;: 200000,
+  &quot;max_tokens_used&quot;: 4000,
   &quot;is_unethical&quot;: false
 }
 </code></pre>
@@ -298,24 +298,24 @@
 <p>Token limits are automatically managed using constants from <code>app/constants/token_constants.py</code>:</p>
 <pre><code class="language-python">MAX_TOKEN_LIMITS = {
     &quot;OpenAI&quot;: {
-        &quot;GPT-4o&quot;: 128000,
-        &quot;GPT-4o Mini&quot;: 128000,
-        &quot;GPT-4 Turbo&quot;: 128000
+        &quot;GPT-4o&quot;: 4000,
+        &quot;GPT-4o Mini&quot;: 4000,
+        &quot;GPT-4 Turbo&quot;: 4000
     },
     &quot;Gemini&quot;: {
-        &quot;Gemini 2.5 Pro&quot;: 1000000,
-        &quot;Gemini 2.5 Flash&quot;: 1000000,
-        &quot;Gemini 2.5 Flash-Lite&quot;: 1000000
+        &quot;Gemini 2.5 Pro&quot;: 4000,
+        &quot;Gemini 2.5 Flash&quot;: 4000,
+        &quot;Gemini 2.5 Flash-Lite&quot;: 4000
     },
     &quot;Claude&quot;: {
-        &quot;Claude Opus 4&quot;: 200000,
-        &quot;Claude Sonnet 4&quot;: 200000,
-        &quot;Claude Haiku 3.5&quot;: 200000
+        &quot;Claude Opus 4&quot;: 4000,
+        &quot;Claude Sonnet 4&quot;: 4000,
+        &quot;Claude Haiku 3.5&quot;: 4000
     },
     &quot;DeepSeek&quot;: {
-        &quot;DeepSeek-Reasoner (R1-0528)&quot;: 128000,
-        &quot;DeepSeek-Chat (V3-0324)&quot;: 128000,
-        &quot;DeepSeek-V2.5&quot;: 128000
+        &quot;DeepSeek-Reasoner (R1-0528)&quot;: 4000,
+        &quot;DeepSeek-Chat (V3-0324)&quot;: 4000,
+        &quot;DeepSeek-V2.5&quot;: 4000
     }
 }
 </code></pre>

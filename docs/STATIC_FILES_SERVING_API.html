@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Static Files Serving API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #7f8c8d;
+            margin-top: 25px;
+        }
+        .code-block {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+            font-family: 'Courier New', monospace;
+            overflow-x: auto;
+        }
+        .endpoint {
+            background-color: #e8f4f8;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 0 4px 4px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            color: white;
+            margin-right: 10px;
+        }
+        .get { background-color: #27ae60; }
+        .file-list {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .file-list ul {
+            margin: 0;
+            padding-left: 20px;
+        }
+        .file-list li {
+            margin: 5px 0;
+            font-family: monospace;
+        }
+        .note {
+            background-color: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .success {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Static Files Serving API Documentation</h1>
+        
+        <h2>Overview</h2>
+        <p>The Midora.ai API now supports serving static files from the <code>public</code> directory. This allows clients to access static resources like images, documents, and other files directly via HTTP URLs.</p>
+        
+        <h2>Configuration</h2>
+        <p>Static file serving is configured in the main FastAPI application using the <code>StaticFiles</code> middleware:</p>
+        
+        <div class="code-block">
+from fastapi.staticfiles import StaticFiles
+
+app.mount("/public", StaticFiles(directory="public"), name="public")
+        </div>
+        
+        <h2>Available Static Files</h2>
+        <p>The following files are currently available in the public directory:</p>
+        
+        <div class="file-list">
+            <h3>AI Service Provider Images</h3>
+            <ul>
+                <li>/public/images/anthropic.png</li>
+                <li>/public/images/deepseek.png</li>
+                <li>/public/images/google.png</li>
+                <li>/public/images/openai.png</li>
+            </ul>
+        </div>
+        
+        <h2>Accessing Static Files</h2>
+        <p>Static files can be accessed using GET requests to the <code>/public</code> endpoint:</p>
+        
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <strong>/public/{file_path}</strong>
+        </div>
+        
+        <h3>Parameters</h3>
+        <ul>
+            <li><code>file_path</code> - The path to the file within the public directory (e.g., "images/anthropic.png")</li>
+        </ul>
+        
+        <h3>Response</h3>
+        <p>Returns the requested file with appropriate content-type headers:</p>
+        
+        <div class="code-block">
+Status: 200 OK
+Content-Type: image/png (for images)
+Content-Type: application/octet-stream (for other files)
+        </div>
+        
+        <h2>Example Usage</h2>
+        
+        <h3>Accessing AI Service Provider Images</h3>
+        <div class="code-block">
+# Anthropic logo
+GET /public/images/anthropic.png
+
+# DeepSeek logo  
+GET /public/images/deepseek.png
+
+# Google logo
+GET /public/images/google.png
+
+# OpenAI logo
+GET /public/images/openai.png
+        </div>
+        
+        <h3>cURL Examples</h3>
+        <div class="code-block">
+# Download an image
+curl -o anthropic.png http://localhost:8000/public/images/anthropic.png
+
+# Get image info
+curl -I http://localhost:8000/public/images/openai.png
+        </div>
+        
+        <h3>JavaScript Examples</h3>
+        <div class="code-block">
+// Fetch an image
+const imageUrl = 'http://localhost:8000/public/images/anthropic.png';
+const response = await fetch(imageUrl);
+const blob = await response.blob();
+
+// Display in img tag
+const img = document.createElement('img');
+img.src = imageUrl;
+document.body.appendChild(img);
+        </div>
+        
+        <h2>File Structure</h2>
+        <p>The public directory structure is organized as follows:</p>
+        
+        <div class="code-block">
+public/
+├── images/
+│   ├── anthropic.png
+│   ├── deepseek.png
+│   ├── google.png
+│   └── openai.png
+└── [other static files can be added here]
+        </div>
+        
+        <h2>Adding New Static Files</h2>
+        <p>To add new static files:</p>
+        <ol>
+            <li>Place the file in the appropriate subdirectory within the <code>public</code> folder</li>
+            <li>The file will be immediately accessible via <code>/public/path/to/file</code></li>
+            <li>No server restart is required for new files</li>
+        </ol>
+        
+        <div class="note">
+            <strong>Note:</strong> The static files are served directly by FastAPI and don't require authentication. Make sure to only place public files in this directory.
+        </div>
+        
+        <h2>Security Considerations</h2>
+        <div class="warning">
+            <strong>Important:</strong>
+            <ul>
+                <li>Only place publicly accessible files in the public directory</li>
+                <li>Do not store sensitive files, configuration files, or secrets in this directory</li>
+                <li>The public directory is accessible to anyone who can reach your API</li>
+                <li>Consider implementing additional security measures for production deployments</li>
+            </ul>
+        </div>
+        
+        <h2>Production Considerations</h2>
+        <p>For production deployments, consider:</p>
+        <ul>
+            <li>Using a reverse proxy (nginx, Apache) to serve static files for better performance</li>
+            <li>Implementing CDN for static assets</li>
+            <li>Setting appropriate cache headers for static files</li>
+            <li>Monitoring file access and implementing rate limiting if needed</li>
+        </ul>
+        
+        <h2>Error Handling</h2>
+        <p>If a requested file doesn't exist, the API will return:</p>
+        
+        <div class="code-block">
+Status: 404 Not Found
+Content-Type: application/json
+
+{
+    "detail": "Not Found"
+}
+        </div>
+        
+        <div class="success">
+            <strong>✅ Static file serving is now configured and ready to use!</strong>
+        </div>
+    </div>
+</body>
+</html>

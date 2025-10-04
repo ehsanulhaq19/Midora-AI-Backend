@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Service Provider Management API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-bottom: 2px solid #ecf0f1;
+            padding-bottom: 5px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 0 5px 5px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .get { background: #d4edda; color: #155724; }
+        .post { background: #d1ecf1; color: #0c5460; }
+        .put { background: #fff3cd; color: #856404; }
+        .delete { background: #f8d7da; color: #721c24; }
+        .code {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 15px;
+            font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        .response-example {
+            background: #e8f5e8;
+            border: 1px solid #c3e6c3;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .error-example {
+            background: #ffeaea;
+            border: 1px solid #ffcccc;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .parameter {
+            margin: 10px 0;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 4px;
+        }
+        .parameter-name {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .parameter-type {
+            color: #7f8c8d;
+            font-style: italic;
+        }
+        .required {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        .optional {
+            color: #95a5a6;
+        }
+        .note {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+        }
+        .toc {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        .toc ul {
+            margin: 0;
+            padding-left: 20px;
+        }
+        .toc a {
+            text-decoration: none;
+            color: #3498db;
+        }
+        .toc a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Service Provider Management API Documentation</h1>
+        
+        <div class="toc">
+            <h3>Table of Contents</h3>
+            <ul>
+                <li><a href="#overview">Overview</a></li>
+                <li><a href="#authentication">Authentication</a></li>
+                <li><a href="#response-format">Response Format</a></li>
+                <li><a href="#ai-service-provider-endpoints">AI Service Provider Endpoints</a></li>
+                <li><a href="#ai-model-endpoints">AI Model Endpoints</a></li>
+                <li><a href="#error-handling">Error Handling</a></li>
+                <li><a href="#examples">Usage Examples</a></li>
+            </ul>
+        </div>
+
+        <h2 id="overview">Overview</h2>
+        <p>The AI Service Provider Management API provides endpoints for retrieving information about AI service providers and their associated models. These APIs are designed to be accessible by all authenticated users, making them suitable for client applications that need to display available AI providers and models.</p>
+        
+        <div class="note">
+            <strong>Note:</strong> All GET endpoints in this API are accessible by any authenticated user (both regular users and administrators). This design allows client applications to display available AI providers and models to all users.
+        </div>
+
+        <h2 id="authentication">Authentication</h2>
+        <p>All endpoints require authentication using Bearer token authentication. Include the token in the Authorization header:</p>
+        <div class="code">
+Authorization: Bearer &lt;your_access_token&gt;
+        </div>
+
+        <h2 id="response-format">Response Format</h2>
+        <p>All API responses follow a standardized format:</p>
+
+        <h3>Success Response</h3>
+        <div class="response-example">
+            <pre>{
+  "success": true,
+  "data": {
+    // Response data here
+  }
+}</pre>
+        </div>
+
+        <h3>Error Response</h3>
+        <div class="error-example">
+            <pre>{
+  "success": false,
+  "error_type": "RELATED_ERROR_TYPE",
+  "error_message": "RELATED_SHORT_MESSAGE",
+  "error_id": "UNIQUE_ERROR_ID"
+}</pre>
+        </div>
+
+        <h2 id="ai-service-provider-endpoints">AI Service Provider Endpoints</h2>
+
+        <div class="endpoint">
+            <h3><span class="method get">GET</span> /api/v1/ai-service-providers</h3>
+            <p>Retrieve all AI service providers available in the system.</p>
+            
+            <h4>Parameters</h4>
+            <p>None</p>
+
+            <h4>Response</h4>
+            <div class="code">
+{
+  "success": true,
+  "data": [
+    {
+      "uuid": "encoded-provider-uuid",
+      "name": "OpenAI",
+      "api_key": "sk-...",
+      "created_at": "2024-01-01T00:00:00",
+      "updated_at": "2024-01-01T00:00:00"
+    }
+  ]
+}
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <h3><span class="method get">GET</span> /api/v1/ai-service-providers/{provider_uuid}</h3>
+            <p>Retrieve a specific AI service provider by its UUID.</p>
+            
+            <h4>Parameters</h4>
+            <div class="parameter">
+                <span class="parameter-name">provider_uuid</span>
+                <span class="parameter-type required">string (path)</span> - Encoded UUID of the service provider
+            </div>
+
+            <h4>Response</h4>
+            <div class="code">
+{
+  "success": true,
+  "data": {
+    "uuid": "encoded-provider-uuid",
+    "name": "OpenAI",
+    "api_key": "sk-...",
+    "created_at": "2024-01-01T00:00:00",
+    "updated_at": "2024-01-01T00:00:00"
+  }
+}
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <h3><span class="method get">GET</span> /api/v1/ai-service-providers/with-active-models</h3>
+            <p>Retrieve all AI service providers along with their active models.</p>
+            
+            <h4>Parameters</h4>
+            <p>None</p>
+
+            <h4>Response</h4>
+            <div class="code">
+{
+  "success": true,
+  "data": {
+    "providers": [
+      {
+        "uuid": "encoded-provider-uuid",
+        "name": "OpenAI",
+        "api_key": "sk-...",
+        "active_models": [
+          {
+            "uuid": "encoded-model-uuid",
+            "name": "GPT-4",
+            "api_model_name": "gpt-4",
+            "is_active": true
+          }
+        ],
+        "active_models_count": 1
+      }
+    ],
+    "count": 1,
+    "message": "Service providers with active models retrieved successfully"
+  }
+}
+            </div>
+        </div>
+
+        <h2 id="ai-model-endpoints">AI Model Endpoints</h2>
+
+        <div class="endpoint">
+            <h3><span class="method get">GET</span> /api/v1/ai-models/active-providers-with-models</h3>
+            <p>Retrieve all active AI service providers with their active models in a single consolidated response.</p>
+            
+            <h4>Parameters</h4>
+            <p>None</p>
+
+            <h4>Response</h4>
+            <div class="code">
+{
+  "success": true,
+  "data": {
+    "providers": [
+      {
+        "uuid": "encoded-provider-uuid",
+        "name": "OpenAI",
+        "api_key": "sk-...",
+        "active_models": [
+          {
+            "uuid": "encoded-model-uuid",
+            "name": "GPT-4",
+            "api_model_name": "gpt-4",
+            "is_active": true,
+            "created_at": "2024-01-01T00:00:00",
+            "updated_at": "2024-01-01T00:00:00"
+          }
+        ],
+        "active_models_count": 1,
+        "created_at": "2024-01-01T00:00:00",
+        "updated_at": "2024-01-01T00:00:00"
+      }
+    ],
+    "count": 1,
+    "message": "Active service providers with models retrieved successfully"
+  }
+}
+            </div>
+        </div>
+
+        <h2 id="error-handling">Error Handling</h2>
+        <p>The API uses standard HTTP status codes and returns detailed error information:</p>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Status Code</th>
+                    <th>Error Type</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>400</td>
+                    <td>INVALID_INPUT</td>
+                    <td>Invalid request parameters</td>
+                </tr>
+                <tr>
+                    <td>401</td>
+                    <td>UNAUTHENTICATED</td>
+                    <td>Missing or invalid authentication token</td>
+                </tr>
+                <tr>
+                    <td>403</td>
+                    <td>UNAUTHORIZED</td>
+                    <td>Valid token but insufficient permissions</td>
+                </tr>
+                <tr>
+                    <td>404</td>
+                    <td>AI_SERVICE_PROVIDER_NOT_FOUND</td>
+                    <td>Service provider not found</td>
+                </tr>
+                <tr>
+                    <td>404</td>
+                    <td>AI_MODEL_NOT_FOUND</td>
+                    <td>AI model not found</td>
+                </tr>
+                <tr>
+                    <td>500</td>
+                    <td>INTERNAL_SERVER_ERROR</td>
+                    <td>Internal server error</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h3>Example Error Response</h3>
+        <div class="error-example">
+            <pre>{
+  "success": false,
+  "error_type": "AI_SERVICE_PROVIDER_NOT_FOUND",
+  "error_message": "AI service provider not found",
+  "error_id": "SERVICE_PROVIDER_GET_002"
+}</pre>
+        </div>
+
+        <h2 id="examples">Usage Examples</h2>
+
+        <h3>JavaScript/TypeScript Example</h3>
+        <div class="code">
+// Get all service providers
+const response = await fetch('/api/v1/ai-service-providers', {
+  headers: {
+    'Authorization': 'Bearer ' + accessToken,
+    'Content-Type': 'application/json'
+  }
+});
+
+const data = await response.json();
+if (data.success) {
+  console.log('Available providers:', data.data);
+} else {
+  console.error('Error:', data.error_message);
+}
+
+// Get service provider with active models
+const providersWithModels = await fetch('/api/v1/ai-service-providers/with-active-models', {
+  headers: {
+    'Authorization': 'Bearer ' + accessToken,
+    'Content-Type': 'application/json'
+  }
+});
+
+const providersData = await providersWithModels.json();
+if (providersData.success) {
+  providersData.data.providers.forEach(provider => {
+    console.log(`Provider: ${provider.name}`);
+    console.log(`Active models: ${provider.active_models_count}`);
+    provider.active_models.forEach(model => {
+      console.log(`  - ${model.name} (${model.api_model_name})`);
+    });
+  });
+}
+
+// Get active providers with models from AI Model Management
+const activeProvidersWithModels = await fetch('/api/v1/ai-models/active-providers-with-models', {
+  headers: {
+    'Authorization': 'Bearer ' + accessToken,
+    'Content-Type': 'application/json'
+  }
+});
+
+const activeProvidersData = await activeProvidersWithModels.json();
+if (activeProvidersData.success) {
+  console.log(`Found ${activeProvidersData.data.count} active providers`);
+  activeProvidersData.data.providers.forEach(provider => {
+    console.log(`Provider: ${provider.name}`);
+    console.log(`Active models: ${provider.active_models_count}`);
+    provider.active_models.forEach(model => {
+      console.log(`  - ${model.name} (${model.api_model_name})`);
+    });
+  });
+}
+        </div>
+
+        <h3>Python Example</h3>
+        <div class="code">
+import requests
+
+headers = {
+    'Authorization': f'Bearer {access_token}',
+    'Content-Type': 'application/json'
+}
+
+# Get all service providers
+response = requests.get('/api/v1/ai-service-providers', headers=headers)
+data = response.json()
+
+if data['success']:
+    for provider in data['data']:
+        print(f"Provider: {provider['name']}")
+        print(f"API Key: {provider['api_key'][:10]}...")
+else:
+    print(f"Error: {data['error_message']}")
+
+# Get active providers with models from AI Model Management
+response = requests.get('/api/v1/ai-models/active-providers-with-models', headers=headers)
+data = response.json()
+
+if data['success']:
+    print(f"Found {data['data']['count']} active providers")
+    for provider in data['data']['providers']:
+        print(f"\nProvider: {provider['name']}")
+        print(f"Active models: {provider['active_models_count']}")
+        for model in provider['active_models']:
+            print(f"  - {model['name']} ({model['api_model_name']})")
+else:
+    print(f"Error: {data['error_message']}")
+        </div>
+
+        <h2>Best Practices</h2>
+        <div class="success">
+            <h4>Performance Considerations</h4>
+            <ul>
+                <li>Cache provider and model information on the client side when possible</li>
+                <li>Use the <code>/with-active-models</code> endpoint to get comprehensive data in a single request</li>
+                <li>Consider implementing client-side filtering for large datasets</li>
+            </ul>
+        </div>
+
+        <div class="note">
+            <h4>Security Notes</h4>
+            <ul>
+                <li>Never expose API keys in client-side code</li>
+                <li>Always validate UUIDs on the client side before making requests</li>
+                <li>Implement proper error handling for network failures</li>
+            </ul>
+        </div>
+
+        <div class="warning">
+            <h4>Important Notes</h4>
+            <ul>
+                <li>All UUIDs returned by the API are encoded for security purposes</li>
+                <li>The API does not support pagination for these endpoints as they are designed to return all available data</li>
+                <li>All endpoints require valid authentication - no public access is provided</li>
+            </ul>
+        </div>
+
+        <footer style="margin-top: 50px; padding-top: 20px; border-top: 1px solid #dee2e6; color: #6c757d; text-align: center;">
+            <p>AI Service Provider Management API Documentation | Generated on 2024-01-01</p>
+        </footer>
+    </div>
+</body>
+</html>

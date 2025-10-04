@@ -4,7 +4,8 @@ Handles communication with Google Gemini API for content generation using LLM se
 """
 
 from typing import Dict, Any, Optional, List, AsyncGenerator
-from app.constants.model_constants import GEMINI_MODELS, DEFAULT_MODELS, FALLBACK_MODELS
+# Gemini Service uses database service for all model and provider data
+from app.services.ai_models_database_service import AiModelsDatabaseService
 from app.constants.token_constants import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
 from app.constants.error_types import (
     ERROR_INVALID_MODEL, 
@@ -24,9 +25,14 @@ class GeminiService:
     Service for interacting with Google Gemini API using LLM service
     """
     
-    def __init__(self):
-        """Initialize Gemini service with LLM service"""
-        self.llm_service = LLMService()
+    def __init__(self, db_session=None):
+        """
+        Initialize Gemini service with LLM service
+        
+        Args:
+            db_session: SQLAlchemy database session for model/provider data
+        """
+        self.llm_service = LLMService(db_session)
         self.provider = "Gemini"
         
     def _validate_model(self, model_name: str) -> bool:

@@ -4,7 +4,8 @@ Handles communication with OpenAI API for content generation using LLM service
 """
 
 from typing import Dict, Any, Optional, List, AsyncGenerator
-from app.constants.model_constants import OPENAI_MODELS, DEFAULT_MODELS, FALLBACK_MODELS
+# OpenAI Service uses database service for all model and provider data
+from app.services.ai_models_database_service import AiModelsDatabaseService
 from app.constants.token_constants import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
 from app.constants.error_types import (
     ERROR_INVALID_MODEL, 
@@ -23,9 +24,14 @@ class OpenAIService:
     Service for interacting with OpenAI API using LLM service
     """
     
-    def __init__(self):
-        """Initialize OpenAI service with LLM service"""
-        self.llm_service = LLMService()
+    def __init__(self, db_session=None):
+        """
+        Initialize OpenAI service with LLM service
+        
+        Args:
+            db_session: SQLAlchemy database session for model/provider data
+        """
+        self.llm_service = LLMService(db_session)
         self.provider = "OpenAI"
         
     def _validate_model(self, model_name: str) -> bool:

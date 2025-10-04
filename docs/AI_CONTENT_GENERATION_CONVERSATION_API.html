@@ -1,211 +1,462 @@
-<h1 id="ai-content-generation-with-conversation-management-api">AI Content Generation with Conversation Management API<a class="headerlink" href="#ai-content-generation-with-conversation-management-api" title="Link to this section">&para;</a></h1>
-<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
-<p>The AI Content Generation API has been enhanced to support conversation management, allowing users to maintain chat history with AI responses. The API now automatically creates conversations, saves user queries and AI responses as messages, and provides conversation UUIDs for continued interactions.</p>
-<h2 id="features">Features<a class="headerlink" href="#features" title="Link to this section">&para;</a></h2>
-<ul>
-<li><strong>Automatic Conversation Creation</strong>: Creates new conversations when no conversation UUID is provided</li>
-<li><strong>Message Persistence</strong>: Saves both user queries and AI responses as messages</li>
-<li><strong>Bot User Integration</strong>: Uses a dedicated bot user for AI responses</li>
-<li><strong>Conversation Continuity</strong>: Supports continuing conversations using conversation UUIDs</li>
-<li><strong>User Authentication</strong>: Requires valid JWT authentication</li>
-<li><strong>Error Handling</strong>: Comprehensive error handling with proper error codes and messages</li>
-</ul>
-<h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
-<h3 id="post-apiv1ai-contentgenerate">POST /api/v1/ai-content/generate<a class="headerlink" href="#post-apiv1ai-contentgenerate" title="Link to this section">&para;</a></h3>
-<p>Generate AI content with conversation management.</p>
-<h4 id="request-body">Request Body<a class="headerlink" href="#request-body" title="Link to this section">&para;</a></h4>
-<pre><code class="language-json">{
-  &quot;query&quot;: &quot;string&quot;,
-  &quot;conversation_uuid&quot;: &quot;string (optional)&quot;
-}
-</code></pre>
-<p><strong>Parameters:</strong><br />
-- <code>query</code> (required): The user's input query for AI content generation<br />
-- <code>conversation_uuid</code> (optional): UUID of an existing conversation to continue</p>
-<h4 id="response">Response<a class="headerlink" href="#response" title="Link to this section">&para;</a></h4>
-<pre><code class="language-json">{
-  &quot;success&quot;: true,
-  &quot;content&quot;: &quot;Generated AI content&quot;,
-  &quot;error&quot;: null,
-  &quot;model_used&quot;: &quot;gpt-4&quot;,
-  &quot;query_category&quot;: &quot;general&quot;,
-  &quot;category_confidence&quot;: 0.95,
-  &quot;selected_provider&quot;: &quot;OpenAI&quot;,
-  &quot;selected_model&quot;: &quot;gpt-4&quot;,
-  &quot;conversation_uuid&quot;: &quot;encoded-conversation-uuid&quot;
-}
-</code></pre>
-<p><strong>Response Fields:</strong><br />
-- <code>success</code>: Boolean indicating if the request was successful<br />
-- <code>content</code>: Generated AI content (null if error)<br />
-- <code>error</code>: Error message if request failed (null if successful)<br />
-- <code>model_used</code>: AI model used for generation<br />
-- <code>query_category</code>: Categorized query type<br />
-- <code>category_confidence</code>: Confidence score for categorization<br />
-- <code>selected_provider</code>: AI provider used<br />
-- <code>selected_model</code>: Specific model used<br />
-- <code>conversation_uuid</code>: UUID of the conversation (new or existing)</p>
-<h4 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Link to this section">&para;</a></h4>
-<p>Requires valid JWT Bearer token in Authorization header:</p>
-<pre><code>Authorization: Bearer &lt;jwt_token&gt;
-</code></pre>
-<h2 id="flow-description">Flow Description<a class="headerlink" href="#flow-description" title="Link to this section">&para;</a></h2>
-<h3 id="new-conversation-flow">New Conversation Flow<a class="headerlink" href="#new-conversation-flow" title="Link to this section">&para;</a></h3>
-<ol>
-<li><strong>Authentication</strong>: Validates user JWT token</li>
-<li><strong>Bot User Check</strong>: Ensures bot user exists in the system</li>
-<li><strong>Conversation Creation</strong>: Creates new conversation with user and bot</li>
-<li><strong>User Message</strong>: Saves user query as a message</li>
-<li><strong>AI Generation</strong>: Generates content using AI routing service</li>
-<li><strong>AI Message</strong>: Saves AI response as a message</li>
-<li><strong>Response</strong>: Returns generated content with conversation UUID</li>
-</ol>
-<h3 id="existing-conversation-flow">Existing Conversation Flow<a class="headerlink" href="#existing-conversation-flow" title="Link to this section">&para;</a></h3>
-<ol>
-<li><strong>Authentication</strong>: Validates user JWT token</li>
-<li><strong>Bot User Check</strong>: Ensures bot user exists in the system</li>
-<li><strong>Conversation Validation</strong>: Decodes and validates conversation UUID</li>
-<li><strong>User Message</strong>: Saves user query as a message</li>
-<li><strong>AI Generation</strong>: Generates content using AI routing service</li>
-<li><strong>AI Message</strong>: Saves AI response as a message</li>
-<li><strong>Response</strong>: Returns generated content with conversation UUID</li>
-</ol>
-<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
-<h3 id="error-response-format">Error Response Format<a class="headerlink" href="#error-response-format" title="Link to this section">&para;</a></h3>
-<pre><code class="language-json">{
-  &quot;error&quot;: {
-    &quot;type&quot;: &quot;ERROR_TYPE&quot;,
-    &quot;message&quot;: &quot;Human readable error message&quot;,
-    &quot;error_id&quot;: &quot;UNIQUE_ERROR_ID&quot;
-  }
-}
-</code></pre>
-<h3 id="common-error-codes">Common Error Codes<a class="headerlink" href="#common-error-codes" title="Link to this section">&para;</a></h3>
-<table>
-<thead>
-<tr>
-<th>Error Code</th>
-<th>HTTP Status</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>ERROR_INVALID_TOKEN</code></td>
-<td>401</td>
-<td>Invalid or expired JWT token</td>
-</tr>
-<tr>
-<td><code>ERROR_BOT_USER_NOT_FOUND</code></td>
-<td>500</td>
-<td>Bot user not found in system</td>
-</tr>
-<tr>
-<td><code>ERROR_CONVERSATION_CREATION_FAILED</code></td>
-<td>500</td>
-<td>Failed to create conversation</td>
-</tr>
-<tr>
-<td><code>ERROR_MESSAGE_CREATION_FAILED</code></td>
-<td>500</td>
-<td>Failed to save message</td>
-</tr>
-<tr>
-<td><code>ERROR_INVALID_CONVERSATION_UUID</code></td>
-<td>400/404</td>
-<td>Invalid or not found conversation UUID</td>
-</tr>
-<tr>
-<td><code>ERROR_CONTENT_GENERATION_FAILED</code></td>
-<td>400</td>
-<td>AI content generation failed</td>
-</tr>
-</tbody>
-</table>
-<h2 id="database-schema">Database Schema<a class="headerlink" href="#database-schema" title="Link to this section">&para;</a></h2>
-<h3 id="user-model-updates">User Model Updates<a class="headerlink" href="#user-model-updates" title="Link to this section">&para;</a></h3>
-<p>The User model now includes a <code>user_type</code> field using integer constants:</p>
-<pre><code class="language-python"># User type constants
-USER_TYPE_USER = 1
-USER_TYPE_BOT = 2
-
-class User(BaseModel):
-    # ... existing fields ...
-    user_type = Column(SmallInteger, default=USER_TYPE_USER, nullable=True)
-</code></pre>
-<h3 id="bot-user">Bot User<a class="headerlink" href="#bot-user" title="Link to this section">&para;</a></h3>
-<p>A dedicated bot user is automatically created on application startup:<br />
-- <strong>Email</strong>: bot@midora.ai<br />
-- <strong>Username</strong>: midora_bot<br />
-- <strong>Name</strong>: Midora Bot<br />
-- <strong>Type</strong>: 2 (BOT)<br />
-- <strong>Status</strong>: Active and verified</p>
-<h2 id="implementation-details">Implementation Details<a class="headerlink" href="#implementation-details" title="Link to this section">&para;</a></h2>
-<h3 id="services-used">Services Used<a class="headerlink" href="#services-used" title="Link to this section">&para;</a></h3>
-<ol>
-<li><strong>AuthService</strong>: User authentication and token validation</li>
-<li><strong>BotUserService</strong>: Bot user management</li>
-<li><strong>ConversationService</strong>: Conversation creation and management</li>
-<li><strong>MessageService</strong>: Message creation and management</li>
-<li><strong>AIRoutingService</strong>: AI content generation</li>
-<li><strong>UUIDService</strong>: UUID encoding/decoding</li>
-</ol>
-<h3 id="repository-pattern">Repository Pattern<a class="headerlink" href="#repository-pattern" title="Link to this section">&para;</a></h3>
-<p>All database operations are handled through repositories:<br />
-- <strong>UserRepository</strong>: User and bot user operations<br />
-- <strong>ConversationRepository</strong>: Conversation operations<br />
-- <strong>MessageRepository</strong>: Message operations</p>
-<h3 id="error-handling_1">Error Handling<a class="headerlink" href="#error-handling_1" title="Link to this section">&para;</a></h3>
-<p>Uses centralized error handling with:<br />
-- <strong>Error Types</strong>: Defined in <code>app/constants/error_types.py</code><br />
-- <strong>Error Messages</strong>: Defined in <code>app/constants/error_messages.py</code><br />
-- <strong>Error Handler</strong>: <code>app/utils/error_handler.py</code></p>
-<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
-<h3 id="starting-a-new-conversation">Starting a New Conversation<a class="headerlink" href="#starting-a-new-conversation" title="Link to this section">&para;</a></h3>
-<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/ai-content/generate&quot; \
-  -H &quot;Authorization: Bearer &lt;jwt_token&gt;&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;query&quot;: &quot;What is artificial intelligence?&quot;
-  }'
-</code></pre>
-<h3 id="continuing-an-existing-conversation">Continuing an Existing Conversation<a class="headerlink" href="#continuing-an-existing-conversation" title="Link to this section">&para;</a></h3>
-<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/ai-content/generate&quot; \
-  -H &quot;Authorization: Bearer &lt;jwt_token&gt;&quot; \
-  -H &quot;Content-Type: application/json&quot; \
-  -d '{
-    &quot;query&quot;: &quot;Can you explain more about machine learning?&quot;,
-    &quot;conversation_uuid&quot;: &quot;encoded-conversation-uuid&quot;
-  }'
-</code></pre>
-<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
-<ol>
-<li><strong>JWT Authentication</strong>: All requests require valid JWT tokens</li>
-<li><strong>UUID Encoding</strong>: Conversation UUIDs are encoded for security</li>
-<li><strong>User Access Control</strong>: Users can only access their own conversations</li>
-<li><strong>Input Validation</strong>: All inputs are validated and sanitized</li>
-<li><strong>Error Information</strong>: Error responses don't expose sensitive information</li>
-</ol>
-<h2 id="performance-considerations">Performance Considerations<a class="headerlink" href="#performance-considerations" title="Link to this section">&para;</a></h2>
-<ol>
-<li><strong>Database Transactions</strong>: All database operations use transactions</li>
-<li><strong>Error Recovery</strong>: Failed operations are rolled back</li>
-<li><strong>Async Operations</strong>: AI generation is handled asynchronously</li>
-<li><strong>Connection Management</strong>: Database connections are properly managed</li>
-</ol>
-<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
-<p>The API includes comprehensive unit tests covering:<br />
-- Authentication scenarios<br />
-- Conversation creation and management<br />
-- Message creation and persistence<br />
-- Error handling and edge cases<br />
-- Bot user integration</p>
-<h2 id="migration">Migration<a class="headerlink" href="#migration" title="Link to this section">&para;</a></h2>
-<p>To apply the database changes:</p>
-<pre><code class="language-bash">alembic upgrade head
-</code></pre>
-<p>This will add the <code>user_type</code> field to the users table and create the bot user on application startup. </p>
-        <div class="footer">
-            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Content Generation Conversation API</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 4px;
+            font-weight: bold;
+            color: white;
+            margin-right: 10px;
+        }
+        .post { background-color: #28a745; }
+        .get { background-color: #007bff; }
+        .put { background-color: #ffc107; color: #212529; }
+        .delete { background-color: #dc3545; }
+        .url {
+            font-family: 'Courier New', monospace;
+            background: #e9ecef;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        code {
+            background: #f8f9fa;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            border: 1px solid #e9ecef;
+        }
+        pre {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            border: 1px solid #4a5568;
+        }
+        .request-example, .response-example {
+            margin: 15px 0;
+        }
+        .field {
+            margin: 10px 0;
+        }
+        .field-name {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .field-type {
+            color: #7f8c8d;
+            font-style: italic;
+        }
+        .required {
+            color: #e74c3c;
+        }
+        .optional {
+            color: #27ae60;
+        }
+        .note {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+            color: #495057;
+        }
+        .stream-example {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Content Generation Conversation API</h1>
         
+        <p>This API provides AI-powered content generation with conversation management, supporting both traditional query-based model selection and direct model specification via UUID.</p>
+
+        <h2>Overview</h2>
+        <p>The AI Content Generation API offers two main flows:</p>
+        <ul>
+            <li><strong>Auto-selection flow:</strong> Query is categorized using DeepSeek, and appropriate AI model/provider is automatically selected</li>
+            <li><strong>Direct model selection:</strong> Specific AI model is selected via provided UUID, with query still categorized for ethical filtering</li>
+        </ul>
+
+        <div class="note">
+            <strong>Note:</strong> All queries are first processed through DeepSeek for categorization and ethical content filtering, regardless of the selected flow.
+        </div>
+
+        <h2>Endpoints</h2>
+
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> /api/v1/ai-content/generate</h3>
+            <div class="url">/api/v1/ai-content/generate</div>
+            <p>Generate AI content with conversation management (non-streaming)</p>
+
+            <h4>Request Body</h4>
+            <div class="request-example">
+                <pre><code>{
+  "query": "Write a Python function to sort numbers",
+  "conversation_uuid": "optional-encoded-uuid",
+  "stream": false,
+  "ai_model_uuid": "optional-encoded-model-uuid"
+}</code></pre>
+            </div>
+
+            <table>
+                <tr>
+                    <th>Field</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td><code>query</code></td>
+                    <td>string</td>
+                    <td class="required">Yes</td>
+                    <td>The user's query or prompt for AI content generation</td>
+                </tr>
+                <tr>
+                    <td><code>conversation_uuid</code></td>
+                    <td>string</td>
+                    <td class="optional">No</td>
+                    <td>Encoded UUID of existing conversation. If not provided, a new conversation will be created</td>
+                </tr>
+                <tr>
+                    <td><code>stream</code></td>
+                    <td>boolean</td>
+                    <td class="optional">No</td>
+                    <td>Whether to use streaming response (default: false)</td>
+                </tr>
+                <tr>
+                    <td><code>ai_model_uuid</code></td>
+                    <td>string</td>
+                    <td class="optional">No</td>
+                    <td>Encoded UUID of specific AI model to use. If not provided, model will be auto-selected based on query category</td>
+                </tr>
+            </table>
+
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre><code>{
+  "success": true,
+  "data": {
+    "content": "# Python Function to Sort Numbers\n\n```python\ndef sort_numbers(numbers):\n    \"\"\"Sort a list of numbers in ascending order\"\"\"\n    return sorted(numbers)\n\n# Example usage\nnumbers = [3, 1, 4, 1, 5, 9, 2, 6]\nsorted_numbers = sort_numbers(numbers)\nprint(sorted_numbers)  # [1, 1, 2, 3, 4, 5, 6, 9]\n```",
+    "model_used": "claude-3-5-sonnet-latest",
+    "query_category": "code",
+    "selected_provider": "Claude",
+    "selected_model": "claude-3-5-sonnet-latest",
+    "conversation_uuid": "encoded-conversation-uuid"
+  }
+}</code></pre>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> /api/v1/ai-content/generate-stream</h3>
+            <div class="url">/api/v1/ai-content/generate-stream</div>
+            <p>Generate AI content with real-time streaming response</p>
+
+            <h4>Request Body</h4>
+            <div class="request-example">
+                <pre><code>{
+  "query": "Write a creative story about a magical forest",
+  "conversation_uuid": "optional-encoded-uuid",
+  "ai_model_uuid": "optional-encoded-model-uuid"
+}</code></pre>
+            </div>
+
+            <h4>Streaming Response Format</h4>
+            <p>The response is sent as Server-Sent Events (SSE) with the following event types:</p>
+
+            <table>
+                <tr>
+                    <th>Event Type</th>
+                    <th>Description</th>
+                    <th>Example</th>
+                </tr>
+                <tr>
+                    <td><code>initial_metadata</code></td>
+                    <td>Initial conversation and message metadata</td>
+                    <td>Contains conversation_uuid, message_id, and user message data</td>
+                </tr>
+                <tr>
+                    <td><code>model_selection</code></td>
+                    <td>AI model and provider selection announcement</td>
+                    <td>Contains selected_model, selected_provider, and query_category</td>
+                </tr>
+                <tr>
+                    <td><code>content</code></td>
+                    <td>Real-time content chunks</td>
+                    <td>Contains incremental content pieces</td>
+                </tr>
+                <tr>
+                    <td><code>completion</code></td>
+                    <td>Final completion metadata</td>
+                    <td>Contains final model info and AI message data</td>
+                </tr>
+                <tr>
+                    <td><code>error</code></td>
+                    <td>Error messages</td>
+                    <td>Contains error details</td>
+                </tr>
+                <tr>
+                    <td><code>unethical</code></td>
+                    <td>Unethical content detection</td>
+                    <td>Contains message about content policy violation</td>
+                </tr>
+            </table>
+
+            <h4>Streaming Example</h4>
+            <div class="stream-example">
+data: {"type": "initial_metadata", "conversation_uuid": "abc123", "message_id": 456, "message": {...}}
+
+data: {"type": "model_selection", "selected_model": "gemini-2.5-pro", "selected_provider": "Gemini", "query_category": "creative"}
+
+data: {"type": "content", "chunk": "Once upon a time, in a magical forest"}
+
+data: {"type": "content", "chunk": " where the trees whispered secrets"}
+
+data: {"type": "content", "chunk": " and the flowers sang lullabies..."}
+
+data: {"type": "completion", "model_used": "gemini-2.5-pro", "query_category": "creative", "selected_provider": "Gemini", "selected_model": "gemini-2.5-pro", "ai_message_id": 789, "message": {...}}
+            </div>
+        </div>
+
+        <h2>AI Model Selection</h2>
+
+        <h3>Auto-Selection Flow</h3>
+        <p>When no <code>ai_model_uuid</code> is provided, the system:</p>
+        <ol>
+            <li>Categorizes the query using DeepSeek</li>
+            <li>Maps the category to appropriate AI provider:
+                <ul>
+                    <li><strong>code</strong> → Claude</li>
+                    <li><strong>creative</strong> → Gemini</li>
+                    <li><strong>analytical</strong> → OpenAI</li>
+                    <li><strong>general</strong> → OpenAI</li>
+                    <li><strong>unethical</strong> → No provider (error returned)</li>
+                </ul>
+            </li>
+            <li>Selects the default model for the chosen provider</li>
+        </ol>
+
+        <h3>Direct Model Selection</h3>
+        <p>When <code>ai_model_uuid</code> is provided, the system:</p>
+        <ol>
+            <li>Still categorizes the query using DeepSeek for ethical filtering</li>
+            <li>Decodes the provided model UUID</li>
+            <li>Retrieves the specific model and its service provider</li>
+            <li>Uses that exact model for content generation</li>
+        </ol>
+
+        <div class="note">
+            <strong>Important:</strong> Even when a specific model is selected via UUID, the query is still processed through DeepSeek categorization to ensure ethical content filtering and prevent inappropriate requests.
+        </div>
+
+        <h2>Error Handling</h2>
+
+        <h3>Common Error Responses</h3>
+        <table>
+            <tr>
+                <th>Error Type</th>
+                <th>HTTP Status</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td><code>INVALID_TOKEN</code></td>
+                <td>401</td>
+                <td>Invalid or expired authentication token</td>
+            </tr>
+            <tr>
+                <td><code>AI_MODEL_NOT_FOUND</code></td>
+                <td>404</td>
+                <td>Specified AI model UUID not found or invalid format</td>
+            </tr>
+            <tr>
+                <td><code>UNETHICAL_CONTENT</code></td>
+                <td>400</td>
+                <td>Query contains unethical or inappropriate content</td>
+            </tr>
+            <tr>
+                <td><code>CONTENT_GENERATION_FAILED</code></td>
+                <td>500</td>
+                <td>AI service error during content generation</td>
+            </tr>
+            <tr>
+                <td><code>CONVERSATION_CREATION_FAILED</code></td>
+                <td>500</td>
+                <td>Failed to create new conversation</td>
+            </tr>
+            <tr>
+                <td><code>MESSAGE_CREATION_FAILED</code></td>
+                <td>500</td>
+                <td>Failed to save user or AI message</td>
+            </tr>
+        </table>
+
+        <h3>Error Response Format</h3>
+        <div class="response-example">
+            <pre><code>{
+  "success": false,
+  "error_type": "AI_MODEL_NOT_FOUND",
+  "error_message": "AI model with UUID abc123 not found",
+  "error_id": "AI_GEN_009"
+}</code></pre>
+        </div>
+
+        <h2>Authentication</h2>
+        <p>All endpoints require Bearer token authentication:</p>
+        <div class="request-example">
+            <pre><code>Authorization: Bearer your_jwt_token_here</code></pre>
+        </div>
+
+        <h2>Usage Examples</h2>
+
+        <h3>Auto-Selection Example</h3>
+        <div class="request-example">
+            <pre><code>curl -X POST "https://api.midora.ai/api/v1/ai-content/generate" \
+  -H "Authorization: Bearer your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Write a Python function to calculate fibonacci numbers",
+    "conversation_uuid": "encoded-uuid-123"
+  }'</code></pre>
+        </div>
+
+        <h3>Direct Model Selection Example</h3>
+        <div class="request-example">
+            <pre><code>curl -X POST "https://api.midora.ai/api/v1/ai-content/generate" \
+  -H "Authorization: Bearer your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Write a creative story about space exploration",
+    "ai_model_uuid": "encoded-model-uuid-456"
+  }'</code></pre>
+        </div>
+
+        <h3>Streaming Example</h3>
+        <div class="request-example">
+            <pre><code>curl -X POST "https://api.midora.ai/api/v1/ai-content/generate-stream" \
+  -H "Authorization: Bearer your_token" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream" \
+  -d '{
+    "query": "Explain quantum computing in simple terms",
+    "ai_model_uuid": "encoded-model-uuid-789"
+  }'</code></pre>
+        </div>
+
+        <h2>Rate Limiting</h2>
+        <p>API requests are subject to rate limiting based on the user's subscription plan. Exceeding the rate limit will result in a <code>429 Too Many Requests</code> response.</p>
+
+        <h2>Query Categories</h2>
+        <p>The system automatically categorizes queries into the following categories:</p>
+        <ul>
+            <li><strong>code:</strong> Programming, software development, technical implementation</li>
+            <li><strong>creative:</strong> Creative writing, stories, art, design, imaginative content</li>
+            <li><strong>analytical:</strong> Data analysis, research, statistics, problem-solving</li>
+            <li><strong>general:</strong> General questions, casual conversation, miscellaneous topics</li>
+            <li><strong>unethical:</strong> Harmful, illegal, or inappropriate content (blocked)</li>
+        </ul>
+
+        <div class="warning">
+            <strong>Content Policy:</strong> The system automatically detects and blocks unethical, harmful, or inappropriate content. Such requests will return an error message without generating any content.
+        </div>
+
+        <h2>Best Practices</h2>
+        <ul>
+            <li>Always handle streaming responses properly by listening for different event types</li>
+            <li>Implement proper error handling for all possible error scenarios</li>
+            <li>Use conversation_uuid to maintain conversation context across multiple requests</li>
+            <li>Validate ai_model_uuid format before sending requests</li>
+            <li>Monitor rate limits and implement appropriate retry logic</li>
+            <li>Cache model UUIDs to avoid repeated lookups</li>
+        </ul>
+
+        <h2>Changelog</h2>
+        <h3>Version 2.0.0</h3>
+        <ul>
+            <li>Added optional <code>ai_model_uuid</code> field for direct model selection</li>
+            <li>Implemented DeepSeek-based query categorization for ethical filtering</li>
+            <li>Added model and provider selection announcements in streaming responses</li>
+            <li>Enhanced error handling for invalid model UUIDs</li>
+            <li>Improved streaming response format with structured event types</li>
+        </ul>
     </div>
+</body>
+</html>
