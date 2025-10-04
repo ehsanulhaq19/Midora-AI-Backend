@@ -22,6 +22,8 @@ class AiModelCreate(AiModelBase):
     """
     AI model creation model.
     """
+    service_provider_id: int
+    generation_category: List[str]
     pass
 
 
@@ -44,6 +46,7 @@ class AiModelResponse(AiModelBase, BaseResponseSchema):
     """
     AI model response model with automatic UUID encoding.
     """
+    id: Optional[int] = None
     uuid: str  # This will automatically contain the encoded UUID
     model_name: str
     capability: str
