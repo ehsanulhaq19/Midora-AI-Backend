@@ -7,10 +7,8 @@ import os
 import asyncio
 from typing import Dict, Any, Optional, List, AsyncGenerator
 from app.core.config import settings
-from app.constants.model_constants import (
-    OPENAI_MODELS, GEMINI_MODELS, CLAUDE_MODELS, DEEPSEEK_MODELS,
-    DEFAULT_MODELS, PROVIDERS
-)
+# LLM Service uses database service for all model and provider data
+from app.services.ai_models_database_service import AiModelsDatabaseService
 from app.constants.token_constants import (
     DEFAULT_MAX_TOKENS, MAX_TOKEN_LIMITS, DEFAULT_TEMPERATURE,
     CONTEXT_WINDOW_BUFFER, CONTEXT_WINDOW_RATIO
@@ -54,9 +52,22 @@ class LLMService:
     Unified service for interacting with AI providers using direct API libraries
     """
 
-    def __init__(self):
-        """Initialize service and configure API clients"""
+    def __init__(self, db_session=None):
+        """
+        Initialize service and configure API clients
+        
+        Args:
+            db_session: SQLAlchemy database session for model/provider data
+        """
         self.clients = {}
+        self.db_session = db_session
+        
+        # Initialize database service if session provided
+        if db_session:
+            self.ai_models_service = AiModelsDatabaseService(db_session)
+        else:
+            self.ai_models_service = None
+            
         self._setup_clients()
 
     def _setup_clients(self):
@@ -86,40 +97,22 @@ class LLMService:
             )
 
     def _validate_model(self, model_name: str, provider: str) -> bool:
-        """Validate if model exists in our configuration"""
-        provider_models = {
-            "OpenAI": OPENAI_MODELS,
-            "Gemini": GEMINI_MODELS,
-            "Claude": CLAUDE_MODELS,
-            "DeepSeek": DEEPSEEK_MODELS
-        }
-        if provider not in provider_models:
-            return False
-        valid_models = [m["model_name"] for m in provider_models[provider]]
-        return model_name in valid_models
+        """Validate if model exists in our database configuration"""
+        if self.ai_models_service:
+            return self.ai_models_service.validate_model_for_provider(model_name, provider)
+        return False
 
     def _get_api_model_name(self, model_name: str, provider: str) -> Optional[str]:
-        """Get the API model name for the given model and provider"""
-        provider_models = {
-            "OpenAI": OPENAI_MODELS,
-            "Gemini": GEMINI_MODELS,
-            "Claude": CLAUDE_MODELS,
-            "DeepSeek": DEEPSEEK_MODELS
-        }
-        
-        if provider not in provider_models:
-            return None
-            
-        for model in provider_models[provider]:
-            if model["model_name"] == model_name:
-                return model["api_model_name"]
+        """Get the API model name for the given model and provider from database"""
+        if self.ai_models_service:
+            return self.ai_models_service.get_api_model_name(model_name)
         return None
 
     def _get_max_tokens_for_model(self, model_name: str, provider: str) -> int:
-        """Get maximum tokens for a model"""
-        if provider in MAX_TOKEN_LIMITS and model_name in MAX_TOKEN_LIMITS[provider]:
-            return MAX_TOKEN_LIMITS[provider][model_name]
-        return DEFAULT_MAX_TOKENS.get(provider, 4000)
+        """Get maximum tokens for a model from database"""
+        if self.ai_models_service:
+            return self.ai_models_service.get_max_tokens_for_model(model_name, provider)
+        return 4000  # Default fallback
 
     def _calculate_optimal_max_tokens(self, model_name: str, provider: str,
                                       context_messages: List[Dict[str, str]] = None) -> int:

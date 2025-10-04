@@ -1,58 +1,38 @@
-"""
-AI Routing Service
-Main orchestrator for AI content generation with simplified routing logic
-"""
-
-from typing import Dict, Any, Optional, List, AsyncGenerator
-from app.services.query_category_service import QueryCategoryService
+import logging
+from sqlalchemy.orm import Session
+from typing import Optional, Dict, Any, AsyncGenerator
+from app.services.ai_models_database_service import AiModelsDatabaseService
 from app.services.openai_service import OpenAIService
 from app.services.gemini_service import GeminiService
 from app.services.claude_service import ClaudeService
 from app.services.deepseek_service import DeepSeekService
-from app.constants.model_constants import (
-    CATEGORY_PROVIDER_MAPPING, 
-    QUERY_CATEGORIES,
-    DEFAULT_MODELS
-)
-from app.constants.token_constants import (
-    DEFAULT_MAX_TOKENS,
-    MAX_TOKEN_LIMITS
-)
-from app.constants.prompts import MARKDOWN_RESPONSE_FORMAT_PROMPT
-from app.utils.response_handler import create_error_response
+from app.services.uuid_service import UUIDService
 from app.constants.error_types import (
-    ERROR_UNETHICAL_QUERY,
-    ERROR_AI_PROVIDER_ERROR,
-    ERROR_AI_MODEL_NOT_AVAILABLE,
-    ERROR_EMPTY_QUERY_PROVIDED
+    ERROR_INTERNAL_SERVER_ERROR, 
+    ERROR_AI_MODEL_NOT_FOUND,
+    ERROR_UNETHICAL_CONTENT
 )
+from app.utils.response_handler import create_error_response
 
+logger = logging.getLogger(__name__)
 
 class AIRoutingService:
     """
-    Simplified service for AI content generation with basic routing
+    AI Routing Service for routing queries to appropriate AI providers.
+    Uses database service to get model and provider information.
     """
-    
-    def __init__(self):
-        """Initialize the AI routing service with required services"""
-        self.query_category_service = QueryCategoryService()
-        self.openai_service = OpenAIService()
-        self.gemini_service = GeminiService()
-        self.claude_service = ClaudeService()
-        self.deepseek_service = DeepSeekService()
-        
-    async def _categorize_query(self, user_query: str) -> Dict[str, Any]:
+
+    def __init__(self, db_session: Session):
         """
-        Categorize user query using query category service
+        Initialize AI Routing Service with database session.
         
         Args:
-            user_query: User's input query
-            
-        Returns:
-            Categorization result
+            db_session: SQLAlchemy database session
         """
-        return await self.query_category_service.categorize_query(user_query)
-    
+        self.db_session = db_session
+        self.ai_models_service = AiModelsDatabaseService(db_session)
+        self.uuid_service = UUIDService()
+
     def _get_provider_for_category(self, category: str) -> Optional[str]:
         """
         Get the appropriate provider for a given category
@@ -63,11 +43,12 @@ class AIRoutingService:
         Returns:
             Provider name or None for unethical queries
         """
-        return CATEGORY_PROVIDER_MAPPING.get(category)
+        category_mapping = self.ai_models_service.get_category_provider_mapping()
+        return category_mapping.get(category)
     
     def _get_max_tokens_for_provider(self, provider: str, model_name: str = None) -> int:
         """
-        Get the maximum tokens for a provider and model
+        Get the maximum tokens for a provider and model from database
         
         Args:
             provider: AI provider name
@@ -76,290 +57,475 @@ class AIRoutingService:
         Returns:
             Maximum tokens for the provider/model combination
         """
-        if model_name and provider in MAX_TOKEN_LIMITS and model_name in MAX_TOKEN_LIMITS[provider]:
-            return MAX_TOKEN_LIMITS[provider][model_name]
-        return DEFAULT_MAX_TOKENS.get(provider, 4000)
-    
-    async def _generate_with_provider(self, 
-                                    provider: str, 
-                                    user_query: str, 
-                                    max_tokens: int = None) -> Dict[str, Any]:
+        if model_name:
+            return self.ai_models_service.get_max_tokens_for_model(model_name, provider)
+        return self.ai_models_service.get_default_max_tokens_for_provider(provider)
+
+    def _get_default_model_name(self, provider: str) -> Optional[str]:
         """
-        Generate content using the specified provider with default model
+        Get the default model name for a provider
+        
+        Args:
+            provider: Provider name
+            
+        Returns:
+            Default model name or None if not found
+        """
+        default_model = self.ai_models_service.get_default_model_for_provider(provider)
+        return default_model.model_name if default_model else None
+
+    def _generate_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None) -> Dict[str, Any]:
+        """
+        Generate content with the specified provider
         
         Args:
             provider: AI provider name
-            user_query: User's input query
-            max_tokens: Maximum tokens for response (uses constants if None)
+            query: User query
+            max_tokens: Maximum tokens for response
+            model_name: Specific model to use
             
         Returns:
-            Generated content response in markdown format
-        """
-        default_model = DEFAULT_MODELS.get(provider)
-        
-        if not default_model:
-            return create_error_response(
-                ERROR_AI_MODEL_NOT_AVAILABLE,
-                f"No default model found for provider: {provider}",
-                error_id="AI_ROUTING_001"
-            )
-        
-        # Use max tokens from constants if not provided
-        if max_tokens is None:
-            max_tokens = self._get_max_tokens_for_provider(provider, default_model)
-        
-        if provider == "OpenAI":
-            result = await self.openai_service.generate_content(
-                user_query=formatted_query,
-                model_name=default_model,
-                max_tokens=max_tokens
-            )
-        elif provider == "Gemini":
-            result = await self.gemini_service.generate_content(
-                user_query=formatted_query,
-                model_name=default_model,
-                max_tokens=max_tokens
-            )
-        elif provider == "Claude":
-            result = await self.claude_service.generate_content(
-                user_query=formatted_query,
-                model_name=default_model,
-                max_tokens=max_tokens
-            )
-        elif provider == "DeepSeek":
-            result = await self.deepseek_service.generate_content(
-                user_query=formatted_query,
-                model_name=default_model,
-                max_tokens=max_tokens
-            )
-        else:
-            return create_error_response(
-                ERROR_AI_PROVIDER_ERROR,
-                f"Unsupported provider: {provider}",
-                error_id="AI_ROUTING_002"
-            )
-        
-        # Ensure the response is in markdown format
-        if result.get("success") and result.get("content"):
-            content = result["content"]
-            # If content doesn't start with markdown formatting, wrap it
-            if not content.strip().startswith(("#", "**", "*", "```", ">", "-", "1.", "2.")):
-                result["content"] = f"```markdown\n{content}\n```"
-        
-        return result
-    
-    async def _handle_unethical_query(self) -> Dict[str, Any]:
-        """
-        Handle unethical queries with system response
-        
-        Returns:
-            System response for unethical queries
-        """
-        return {
-            "success": True,
-            "content": "I cannot assist with unethical or harmful requests. Please ensure your query follows ethical guidelines.",
-            "model_used": "system",
-            "query_category": QUERY_CATEGORIES["UNETHICAL"],
-            "is_unethical": True,
-            "error": None
-        }
-    
-    async def generate_content(self, 
-                             user_query: str,
-                             max_output_tokens: int = None) -> Dict[str, Any]:
-        """
-        Main method for AI content generation with simplified routing
-        
-        Args:
-            user_query: User's input query
-            max_output_tokens: Maximum output tokens (uses constants if None)
-            
-        Returns:
-            Generated content response with metadata in markdown format
-        """
-        if not user_query or not user_query.strip():
-            return create_error_response(
-                ERROR_EMPTY_QUERY_PROVIDED,
-                "Query cannot be empty",
-                error_id="AI_ROUTING_003"
-            )
-        
-        categorization_result = await self._categorize_query(user_query)
-        category = categorization_result["category"]
-        
-        if category == QUERY_CATEGORIES["UNETHICAL"]:
-            return await self._handle_unethical_query()
-        
-        provider = self._get_provider_for_category(category)
-        
-        if not provider:
-            return create_error_response(
-                ERROR_AI_PROVIDER_ERROR,
-                f"No provider found for category: {category}",
-                error_id="AI_ROUTING_004"
-            )
-        
-        result = await self._generate_with_provider(
-            provider, user_query, max_output_tokens
-        )
-        
-        if result.get("error"):
-            return result
-        
-        result.update({
-            "success": True,
-            "query_category": category,
-            "category_confidence": categorization_result.get("confidence", 0.0),
-            "selected_provider": provider,
-            "selected_model": DEFAULT_MODELS.get(provider, "unknown"),
-            "max_tokens_used": max_output_tokens or self._get_max_tokens_for_provider(provider, DEFAULT_MODELS.get(provider))
-        })
-        
-        return result
-    
-    async def generate_content_stream(self, 
-                                    user_query: str,
-                                    max_output_tokens: int = None) -> Dict[str, Any]:
-        """
-        Generate content with streaming support
-        
-        Args:
-            user_query: User's input query
-            max_output_tokens: Maximum output tokens (uses constants if None)
-            
-        Returns:
-            Streaming content response with metadata in markdown format
-        """
-        if not user_query or not user_query.strip():
-            return create_error_response(
-                ERROR_EMPTY_QUERY_PROVIDED,
-                "Query cannot be empty",
-                error_id="AI_ROUTING_STREAM_001"
-            )
-        
-        categorization_result = await self._categorize_query(user_query)
-        category = categorization_result["category"]
-        
-        if category == QUERY_CATEGORIES["UNETHICAL"]:
-            return await self._handle_unethical_query()
-        
-        provider = self._get_provider_for_category(category)
-        print("-------provider----------", provider)
-        if not provider:
-            return create_error_response(
-                ERROR_AI_PROVIDER_ERROR,
-                f"No provider found for category: {category}",
-                error_id="AI_ROUTING_STREAM_002"
-            )
-        
-        result = await self._generate_with_provider_stream(
-            provider, user_query, max_output_tokens
-        )
-        
-        if result.get("error"):
-            return result
-        
-        result.update({
-            "success": True,
-            "query_category": category,
-            "category_confidence": categorization_result.get("confidence", 0.0),
-            "selected_provider": provider,
-            "selected_model": DEFAULT_MODELS.get(provider, "unknown"),
-            "max_tokens_used": max_output_tokens or self._get_max_tokens_for_provider(provider, DEFAULT_MODELS.get(provider))
-        })
-        
-        return result
-    
-    async def _generate_with_provider_stream(self, 
-                                           provider: str, 
-                                           user_query: str, 
-                                           max_tokens: int = None) -> Dict[str, Any]:
-        """
-        Generate content with streaming for a specific provider
-        
-        Args:
-            provider: AI provider name
-            user_query: User's input query
-            max_tokens: Maximum tokens for response (uses constants if None)
-            
-        Returns:
-            Streaming content response in markdown format
+            Response from the AI provider
         """
         try:
-            default_model = DEFAULT_MODELS.get(provider)
+            # Get default model if not specified
+            if not model_name:
+                model_name = self._get_default_model_name(provider)
+                if not model_name:
+                    logger.error(f"No default model found for provider: {provider}")
+                    return create_error_response(
+                        ERROR_INTERNAL_SERVER_ERROR,
+                        f"No default model configured for provider: {provider}"
+                    )
             
-            if not default_model:
-                return create_error_response(
-                    ERROR_AI_MODEL_NOT_AVAILABLE,
-                    f"No default model found for provider: {provider}",
-                    error_id="AI_ROUTING_STREAM_001"
-                )
+            # Get max tokens if not specified
+            if not max_tokens:
+                max_tokens = self._get_max_tokens_for_provider(provider, model_name)
             
-            # Use max tokens from constants if not provided
-            if max_tokens is None:
-                max_tokens = self._get_max_tokens_for_provider(provider, default_model)
-            
+            # Route to appropriate service
             if provider == "OpenAI":
-                result = await self.openai_service.generate_content_stream(
-                    user_query=user_query,
-                    model_name=default_model,
-                    max_tokens=max_tokens,
-                    system_prompt=MARKDOWN_RESPONSE_FORMAT_PROMPT
-                )
+                service = OpenAIService(self.db_session)
+                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
             elif provider == "Gemini":
-                result = await self.gemini_service.generate_content_stream(
-                    user_query=user_query,
-                    model_name=default_model,
-                    max_tokens=max_tokens,
-                    system_prompt=MARKDOWN_RESPONSE_FORMAT_PROMPT
-                )
+                service = GeminiService(self.db_session)
+                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
             elif provider == "Claude":
-                result = await self.claude_service.generate_content_stream(
-                    user_query=user_query,
-                    model_name=default_model,
-                    max_tokens=max_tokens,
-                    system_prompt=MARKDOWN_RESPONSE_FORMAT_PROMPT
-                )
+                service = ClaudeService(self.db_session)
+                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
             elif provider == "DeepSeek":
-                result = await self.deepseek_service.generate_content_stream(
-                    user_query=user_query,
-                    model_name=default_model,
-                    max_tokens=max_tokens,
-                    system_prompt=MARKDOWN_RESPONSE_FORMAT_PROMPT
-                )
+                service = DeepSeekService(self.db_session)
+                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
             else:
+                logger.error(f"Unknown provider: {provider}")
                 return create_error_response(
-                    ERROR_AI_PROVIDER_ERROR,
-                    f"Unsupported provider: {provider}",
-                    error_id="AI_ROUTING_STREAM_003"
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    f"Unknown AI provider: {provider}"
+                )
+                
+        except Exception as e:
+            logger.error(f"Error generating content with provider {provider}: {str(e)}")
+            return create_error_response(
+                ERROR_INTERNAL_SERVER_ERROR,
+                f"Failed to generate content: {str(e)}"
+            )
+
+    def _handle_unethical_query(self, query: str) -> Dict[str, Any]:
+        """
+        Handle unethical queries by returning an appropriate response
+        
+        Args:
+            query: User query
+            
+        Returns:
+            Response indicating the query cannot be processed
+        """
+        return {
+            "success": False,
+            "error": {
+                "error_type": "UNETHICAL_QUERY",
+                "message": "I cannot assist with this request as it may involve harmful, illegal, or unethical content."
+            }
+        }
+
+    async def _categorize_query_with_deepseek(self, query: str) -> Dict[str, Any]:
+        """
+        Categorize query using DeepSeek service for ethical content filtering and categorization
+        
+        Args:
+            query: User query to categorize
+            
+        Returns:
+            Dict containing category and ethical status
+        """
+        try:
+            deepseek_service = DeepSeekService()
+            
+            # Create categorization prompt
+            categorization_prompt = f"""
+            Analyze the following query and categorize it into one of these categories: code, creative, analytical, general, or unethical.
+            
+            Rules:
+            - If the query contains harmful, illegal, unethical, or inappropriate content, categorize it as "unethical"
+            - If the query is about programming, coding, software development, categorize it as "code"
+            - If the query is about creative writing, stories, art, design, categorize it as "creative"
+            - If the query is about analysis, data, research, statistics, categorize it as "analytical"
+            - For all other queries, categorize as "general"
+            
+            Query: {query}
+            
+            Respond with only the category name (code, creative, analytical, general, or unethical).
+            """
+            
+            result = await deepseek_service.generate_content(
+                prompt=categorization_prompt,
+                max_tokens=50,
+                model_name="deepseek-chat"
+            )
+            
+            if result.get("error"):
+                logger.error(f"DeepSeek categorization failed: {result.get('error')}")
+                return {"category": "general", "is_unethical": False}
+            
+            category = result.get("content", "").strip().lower()
+            
+            # Validate category
+            valid_categories = ["code", "creative", "analytical", "general", "unethical"]
+            if category not in valid_categories:
+                logger.warning(f"Invalid category returned: {category}, defaulting to general")
+                category = "general"
+            
+            is_unethical = category == "unethical"
+            
+            return {
+                "category": category,
+                "is_unethical": is_unethical
+            }
+            
+        except Exception as e:
+            logger.error(f"Error in query categorization: {str(e)}")
+            return {"category": "general", "is_unethical": False}
+
+    def _get_model_by_uuid(self, model_uuid: str) -> Dict[str, Any]:
+        """
+        Get AI model by encoded UUID
+        
+        Args:
+            model_uuid: Encoded UUID of the AI model
+            
+        Returns:
+            Dict containing model information or error
+        """
+        try:
+            # Decode the UUID
+            decoded_uuid = self.uuid_service.decode_uuid(model_uuid)
+            
+            # Get model from database
+            model = self.ai_models_service.model_repo.get_model_by_uuid(decoded_uuid)
+            
+            if not model:
+                return create_error_response(
+                    ERROR_AI_MODEL_NOT_FOUND,
+                    f"AI model with UUID {model_uuid} not found"
                 )
             
-            # Ensure the response is in markdown format
-            if result.get("success") and result.get("content"):
-                content = result["content"]
-                # If content doesn't start with markdown formatting, wrap it
-                if not content.strip().startswith(("#", "**", "*", "```", ">", "-", "1.", "2.")):
-                    result["content"] = f"```markdown\n{content}\n```"
+            # Get service provider information
+            provider = self.ai_models_service.get_provider_by_name(model.provider)
+            
+            if not provider:
+                return create_error_response(
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    f"Service provider {model.provider} not found"
+                )
+            
+            return {
+                "success": True,
+                "model": model,
+                "provider": provider
+            }
+            
+        except ValueError as e:
+            return create_error_response(
+                ERROR_AI_MODEL_NOT_FOUND,
+                f"Invalid model UUID format: {str(e)}"
+            )
+        except Exception as e:
+            logger.error(f"Error getting model by UUID: {str(e)}")
+            return create_error_response(
+                ERROR_INTERNAL_SERVER_ERROR,
+                f"Failed to retrieve model: {str(e)}"
+            )
+
+    async def generate_content(self, user_query: str, ai_model_uuid: str = None, max_output_tokens: int = None) -> Dict[str, Any]:
+        """
+        Generate content with two flows:
+        1. If ai_model_uuid is provided, use that specific model
+        2. If not provided, categorize query and select appropriate model
+        
+        Args:
+            user_query: User query
+            ai_model_uuid: Optional encoded UUID of specific AI model to use
+            max_output_tokens: Maximum tokens for response (optional)
+            
+        Returns:
+            Generated content or error response
+        """
+        try:
+            # Always categorize query first for ethical filtering
+            categorization_result = await self._categorize_query_with_deepseek(user_query)
+            category = categorization_result.get("category", "general")
+            is_unethical = categorization_result.get("is_unethical", False)
+            
+            # Check for unethical content
+            if is_unethical:
+                return {
+                    "error": "I cannot assist with this request as it may involve harmful, illegal, or unethical content.",
+                    "is_unethical": True
+                }
+            
+            # Flow 1: Use specific model if UUID is provided
+            if ai_model_uuid:
+                model_result = self._get_model_by_uuid(ai_model_uuid)
+                if not model_result.get("success"):
+                    return model_result
+                
+                model = model_result["model"]
+                provider = model_result["provider"]
+                
+                # Generate content with specific model
+                result = self._generate_with_provider(
+                    provider=provider.name,
+                    query=user_query,
+                    max_tokens=max_output_tokens,
+                    model_name=model.model_name
+                )
+                
+                if result.get("error"):
+                    return result
+                
+                # Add metadata
+                result.update({
+                    "query_category": category,
+                    "selected_provider": provider.name,
+                    "selected_model": model.model_name,
+                    "model_used": model.model_name
+                })
+                
+                return result
+            
+            # Flow 2: Auto-select model based on category
+            provider = self._get_provider_for_category(category)
+            if not provider:
+                logger.error(f"No provider configured for category: {category}")
+                return create_error_response(
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    f"No AI provider configured for category: {category}"
+                )
+            
+            # Get default model for the provider
+            default_model = self._get_default_model_name(provider)
+            if not default_model:
+                logger.error(f"No default model found for provider: {provider}")
+                return create_error_response(
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    f"No default model configured for provider: {provider}"
+                )
+            
+            # Generate content with auto-selected model
+            result = self._generate_with_provider(
+                provider=provider,
+                query=user_query,
+                max_tokens=max_output_tokens,
+                model_name=default_model
+            )
+            
+            if result.get("error"):
+                return result
+            
+            # Add metadata
+            result.update({
+                "query_category": category,
+                "selected_provider": provider,
+                "selected_model": default_model,
+                "model_used": default_model
+            })
             
             return result
             
         except Exception as e:
+            logger.error(f"Error in generate_content: {str(e)}")
             return create_error_response(
-                ERROR_AI_PROVIDER_ERROR,
-                f"Provider error: {str(e)}",
-                error_id="AI_ROUTING_STREAM_004"
+                ERROR_INTERNAL_SERVER_ERROR,
+                f"Failed to generate content: {str(e)}"
             )
-    
-    async def get_available_models(self) -> Dict[str, List[Dict[str, Any]]]:
+
+    async def generate_content_stream(self, user_query: str, ai_model_uuid: str = None, max_output_tokens: int = None) -> Dict[str, Any]:
         """
-        Get all available models from all providers
+        Generate streaming content with two flows:
+        1. If ai_model_uuid is provided, use that specific model
+        2. If not provided, categorize query and select appropriate model
         
+        Args:
+            user_query: User query
+            ai_model_uuid: Optional encoded UUID of specific AI model to use
+            max_output_tokens: Maximum tokens for response (optional)
+            
         Returns:
-            Dictionary of models by provider
+            Dict containing stream generator and metadata
         """
-        return {
-            "OpenAI": self.openai_service.get_available_models(),
-            "Gemini": self.gemini_service.get_available_models(),
-            "Claude": self.claude_service.get_available_models(),
-            "DeepSeek": self.deepseek_service.get_available_models()
-        }
+        try:
+            # Always categorize query first for ethical filtering
+            categorization_result = await self._categorize_query_with_deepseek(user_query)
+            category = categorization_result.get("category", "general")
+            is_unethical = categorization_result.get("is_unethical", False)
+            
+            # Check for unethical content
+            if is_unethical:
+                return {
+                    "error": "I cannot assist with this request as it may involve harmful, illegal, or unethical content.",
+                    "is_unethical": True
+                }
+            
+            # Flow 1: Use specific model if UUID is provided
+            if ai_model_uuid:
+                model_result = self._get_model_by_uuid(ai_model_uuid)
+                if not model_result.get("success"):
+                    return model_result
+                
+                model = model_result["model"]
+                provider = model_result["provider"]
+                
+                # Generate streaming content with specific model
+                stream_generator = self._generate_stream_with_provider(
+                    provider=provider.name,
+                    query=user_query,
+                    max_tokens=max_output_tokens,
+                    model_name=model.model_name
+                )
+                
+                return {
+                    "stream": stream_generator,
+                    "query_category": category,
+                    "selected_provider": provider.name,
+                    "selected_model": model.model_name,
+                    "model_used": model.model_name
+                }
+            
+            # Flow 2: Auto-select model based on category
+            provider = self._get_provider_for_category(category)
+            if not provider:
+                logger.error(f"No provider configured for category: {category}")
+                return create_error_response(
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    f"No AI provider configured for category: {category}"
+                )
+            
+            # Get default model for the provider
+            default_model = self._get_default_model_name(provider)
+            if not default_model:
+                logger.error(f"No default model found for provider: {provider}")
+                return create_error_response(
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    f"No default model configured for provider: {provider}"
+                )
+            
+            # Generate streaming content with auto-selected model
+            stream_generator = self._generate_stream_with_provider(
+                provider=provider,
+                query=user_query,
+                max_tokens=max_output_tokens,
+                model_name=default_model
+            )
+            
+            return {
+                "stream": stream_generator,
+                "query_category": category,
+                "selected_provider": provider,
+                "selected_model": default_model,
+                "model_used": default_model
+            }
+            
+        except Exception as e:
+            logger.error(f"Error in generate_content_stream: {str(e)}")
+            return create_error_response(
+                ERROR_INTERNAL_SERVER_ERROR,
+                f"Failed to generate streaming content: {str(e)}"
+            )
+
+    async def _generate_stream_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None) -> AsyncGenerator[str, None]:
+        """
+        Generate streaming content with the specified provider
+        
+        Args:
+            provider: AI provider name
+            query: User query
+            max_tokens: Maximum tokens for response
+            model_name: Specific model to use
+            
+        Yields:
+            Streaming content chunks
+        """
+        try:
+            # Get max tokens if not specified
+            if not max_tokens:
+                max_tokens = self._get_max_tokens_for_provider(provider, model_name)
+            
+            # Route to appropriate streaming service
+            if provider == "OpenAI":
+                service = OpenAIService(self.db_session)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                if result.get("error"):
+                    error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
+                    yield error_msg
+                else:
+                    stream = result.get("stream")
+                    if stream:
+                        async for chunk in stream:
+                            yield chunk
+            elif provider == "Gemini":
+                service = GeminiService(self.db_session)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                if result.get("error"):
+                    error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
+                    yield error_msg
+                else:
+                    stream = result.get("stream")
+                    if stream:
+                        async for chunk in stream:
+                            yield chunk
+            elif provider == "Claude":
+                service = ClaudeService(self.db_session)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                if result.get("error"):
+                    error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
+                    yield error_msg
+                else:
+                    stream = result.get("stream")
+                    if stream:
+                        async for chunk in stream:
+                            yield chunk
+            elif provider == "DeepSeek":
+                service = DeepSeekService(self.db_session)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                if result.get("error"):
+                    error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
+                    yield error_msg
+                else:
+                    stream = result.get("stream")
+                    if stream:
+                        async for chunk in stream:
+                            yield chunk
+            else:
+                logger.error(f"Unknown provider: {provider}")
+                error_response = create_error_response(
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    f"Unknown AI provider: {provider}"
+                )
+                yield str(error_response)
+                
+        except Exception as e:
+            logger.error(f"Error generating streaming content with provider {provider}: {str(e)}")
+            error_response = create_error_response(
+                ERROR_INTERNAL_SERVER_ERROR,
+                f"Failed to generate streaming content: {str(e)}"
+            )
+            yield str(error_response)

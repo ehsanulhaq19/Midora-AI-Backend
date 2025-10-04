@@ -1,10 +1,8 @@
 """
-Model Constants
-Contains all model-related constants and configurations
+Model Constants Backup
+Contains all model-related constants and configurations for migration purposes
 (Aligned to LangChain integration model IDs)
 """
-
-from app.constants.error_messages import ERROR_MESSAGES
 
 # Query Categories
 QUERY_CATEGORIES = {
@@ -35,7 +33,7 @@ OPENAI_MODELS = [
         "input_cost_per_million": 5.00,
         "output_cost_per_million": 15.00,
         "provider": "OpenAI",
-        "api_model_name": "gpt-4o",  # Updated: Removed date suffix - LangChain uses aliased names
+        "api_model_name": "gpt-4o",
         "generation_category": ["text"],
         "image_path": "/images/providers/openai.png"
     },
@@ -45,7 +43,7 @@ OPENAI_MODELS = [
         "input_cost_per_million": 0.15,
         "output_cost_per_million": 0.60,
         "provider": "OpenAI",
-        "api_model_name": "gpt-4o-mini",  # Updated: Removed date suffix
+        "api_model_name": "gpt-4o-mini",
         "generation_category": ["text"],
         "image_path": "/images/providers/openai.png"
     },
@@ -55,7 +53,7 @@ OPENAI_MODELS = [
         "input_cost_per_million": 10.00,
         "output_cost_per_million": 30.00,
         "provider": "OpenAI",
-        "api_model_name": "gpt-4-turbo",  # Updated: This is the current supported name
+        "api_model_name": "gpt-4-turbo",
         "generation_category": ["text"],
         "image_path": "/images/providers/openai.png"
     },
@@ -65,7 +63,7 @@ OPENAI_MODELS = [
         "input_cost_per_million": 0.50,
         "output_cost_per_million": 1.50,
         "provider": "OpenAI",
-        "api_model_name": "gpt-3.5-turbo",  # Updated: Standard model name
+        "api_model_name": "gpt-3.5-turbo",
         "generation_category": ["text"],
         "image_path": "/images/providers/openai.png"
     },
@@ -80,10 +78,10 @@ GEMINI_MODELS = [
     {
         "model_name": "Gemini 2.5 Pro",
         "capability": "Our most advanced reasoning model. Best for highly complex tasks, coding, and multi-turn, long-context conversations (1M token context window).",
-        "input_cost_per_million": "Check Official API Pricing", # Note: Input and output costs are for reference only and subject to change. Always verify current prices.
+        "input_cost_per_million": "Check Official API Pricing",
         "output_cost_per_million": "Check Official API Pricing",
         "provider": "Gemini",
-        "api_model_name": "gemini-2.5-pro", # Stable API name for the latest Pro model
+        "api_model_name": "gemini-2.5-pro",
         "generation_category": ["text", "multimodal"],
         "image_path": "/images/providers/google.png"
     },
@@ -93,7 +91,7 @@ GEMINI_MODELS = [
         "input_cost_per_million": "Check Official API Pricing",
         "output_cost_per_million": "Check Official API Pricing",
         "provider": "Gemini",
-        "api_model_name": "gemini-2.5-flash", # Stable API name for the latest Flash model
+        "api_model_name": "gemini-2.5-flash",
         "generation_category": ["text", "multimodal"],
         "image_path": "/images/providers/google.png"
     },
@@ -103,7 +101,7 @@ GEMINI_MODELS = [
         "input_cost_per_million": "Check Official API Pricing",
         "output_cost_per_million": "Check Official API Pricing",
         "provider": "Gemini",
-        "api_model_name": "gemini-2.5-flash-lite", # Stable API name for the latest Flash-Lite model
+        "api_model_name": "gemini-2.5-flash-lite",
         "generation_category": ["text", "multimodal"],
         "image_path": "/images/providers/google.png"
     },
@@ -121,7 +119,7 @@ CLAUDE_MODELS = [
         "input_cost_per_million": 3.00,
         "output_cost_per_million": 15.00,
         "provider": "Claude",
-        "api_model_name": "claude-sonnet-4-20250514",  # Updated: Current Claude 4 model ID
+        "api_model_name": "claude-sonnet-4-20250514",
         "generation_category": ["text"],
         "image_path": "/images/providers/anthropic.png"
     },
@@ -131,7 +129,7 @@ CLAUDE_MODELS = [
         "input_cost_per_million": 3.00,
         "output_cost_per_million": 15.00,
         "provider": "Claude",
-        "api_model_name": "claude-3-7-sonnet-latest",  # Updated: This is correct for latest
+        "api_model_name": "claude-3-7-sonnet-latest",
         "generation_category": ["text"],
         "image_path": "/images/providers/anthropic.png"
     },
@@ -141,7 +139,7 @@ CLAUDE_MODELS = [
         "input_cost_per_million": 3.00,
         "output_cost_per_million": 15.00,
         "provider": "Claude",
-        "api_model_name": "claude-3-5-sonnet-latest",  # Updated: This is correct for latest
+        "api_model_name": "claude-3-5-sonnet-latest",
         "generation_category": ["text"],
         "image_path": "/images/providers/anthropic.png"
     },
@@ -151,7 +149,7 @@ CLAUDE_MODELS = [
         "input_cost_per_million": 0.80,
         "output_cost_per_million": 4.00,
         "provider": "Claude",
-        "api_model_name": "claude-3-5-haiku-latest",  # Updated: This is correct for latest
+        "api_model_name": "claude-3-5-haiku-latest",
         "generation_category": ["text"],
         "image_path": "/images/providers/anthropic.png"
     },
@@ -197,7 +195,7 @@ ALL_MODELS = {
 DEFAULT_MODELS = {
     "OpenAI": "GPT-4o",
     "Gemini": "Gemini 2.5 Pro", 
-    "Claude": "Claude 4 Sonnet (latest)",  # Updated to use Claude 4
+    "Claude": "Claude 4 Sonnet (latest)",
     "DeepSeek": "DeepSeek-Chat (V3)",
 }
 

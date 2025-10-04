@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Models Database API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        h4 {
+            color: #7f8c8d;
+            margin-top: 20px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 12px;
+            margin-right: 10px;
+        }
+        .get { background: #28a745; color: white; }
+        .post { background: #007bff; color: white; }
+        .put { background: #ffc107; color: black; }
+        .delete { background: #dc3545; color: white; }
+        .path {
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            color: #495057;
+        }
+        .description {
+            margin: 10px 0;
+            color: #6c757d;
+        }
+        .parameter {
+            background: #fff;
+            border: 1px solid #dee2e6;
+            border-radius: 3px;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        .param-name {
+            font-weight: bold;
+            color: #495057;
+        }
+        .param-type {
+            color: #6c757d;
+            font-style: italic;
+        }
+        .param-required {
+            color: #dc3545;
+            font-size: 12px;
+            margin-left: 5px;
+        }
+        .response {
+            background: #f8f9fa;
+            border-left: 4px solid #28a745;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .error {
+            background: #f8f9fa;
+            border-left: 4px solid #dc3545;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .code {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 3px;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        .highlight {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 3px;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        .warning {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 3px;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        .info {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            border-radius: 3px;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background: #f8f9fa;
+            font-weight: bold;
+        }
+        ul, ol {
+            margin: 10px 0;
+            padding-left: 20px;
+        }
+        li {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Models Database API Documentation</h1>
+        
+        <div class="info">
+            <strong>Overview:</strong> This API provides comprehensive management of AI models and service providers through database-backed operations. It replaces the previous constants-based approach with a dynamic, database-driven system that supports real-time updates and management of AI models and their configurations.
+        </div>
+
+        <h2>Table of Contents</h2>
+        <ul>
+            <li><a href="#authentication">Authentication</a></li>
+            <li><a href="#ai-service-providers">AI Service Provider Management</a></li>
+            <li><a href="#ai-models">AI Model Management</a></li>
+            <li><a href="#data-migration">Data Migration</a></li>
+            <li><a href="#error-handling">Error Handling</a></li>
+            <li><a href="#response-format">Response Format</a></li>
+            <li><a href="#examples">Usage Examples</a></li>
+        </ul>
+
+        <h2 id="authentication">Authentication</h2>
+        <p>All AI Models Database API endpoints require admin-level authentication. Include the Bearer token in the Authorization header:</p>
+        <div class="code">
+Authorization: Bearer &lt;your_admin_token&gt;
+        </div>
+
+        <div class="warning">
+            <strong>Admin Access Required:</strong> All endpoints in this API require admin privileges. Regular users cannot access these endpoints.
+        </div>
+
+        <h2 id="ai-service-providers">AI Service Provider Management</h2>
+        
+        <h3>Create AI Service Provider</h3>
+        <div class="endpoint">
+            <span class="method post">POST</span>
+            <span class="path">/v1/ai-service-providers</span>
+            <div class="description">Create a new AI service provider with name and API key.</div>
+        </div>
+
+        <h4>Request Body</h4>
+        <div class="parameter">
+            <div class="param-name">name</div>
+            <div class="param-type">string (required)</div>
+            <div>Unique name for the AI service provider (e.g., "OpenAI", "Claude", "Gemini")</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">api_key</div>
+            <div class="param-type">string (required)</div>
+            <div>API key for the service provider</div>
+        </div>
+
+        <h4>Response</h4>
+        <div class="response">
+            <div class="code">
+{
+  "success": true,
+  "data": {
+    "uuid": "encoded_uuid_here",
+    "name": "OpenAI",
+    "api_key": "sk-...",
+    "created_at": "2024-01-01T00:00:00Z",
+    "updated_at": "2024-01-01T00:00:00Z"
+  }
+}
+            </div>
+        </div>
+
+        <h3>Get All AI Service Providers</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-service-providers</span>
+            <div class="description">Retrieve all AI service providers.</div>
+        </div>
+
+        <h3>Get AI Service Provider by UUID</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-service-providers/{encoded_uuid}</span>
+            <div class="description">Retrieve a specific AI service provider by encoded UUID.</div>
+        </div>
+
+        <h3>Get AI Service Provider by Name</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-service-providers/by-name/{name}</span>
+            <div class="description">Retrieve a specific AI service provider by name.</div>
+        </div>
+
+        <h3>Update AI Service Provider</h3>
+        <div class="endpoint">
+            <span class="method put">PUT</span>
+            <span class="path">/v1/ai-service-providers/{encoded_uuid}</span>
+            <div class="description">Update an existing AI service provider.</div>
+        </div>
+
+        <h3>Delete AI Service Provider</h3>
+        <div class="endpoint">
+            <span class="method delete">DELETE</span>
+            <span class="path">/v1/ai-service-providers/{encoded_uuid}</span>
+            <div class="description">Delete an AI service provider. Cannot delete if it has associated models.</div>
+        </div>
+
+        <h2 id="ai-models">AI Model Management</h2>
+
+        <h3>Create AI Model</h3>
+        <div class="endpoint">
+            <span class="method post">POST</span>
+            <span class="path">/v1/ai-models</span>
+            <div class="description">Create a new AI model with all required configuration.</div>
+        </div>
+
+        <h4>Request Body</h4>
+        <div class="parameter">
+            <div class="param-name">model_name</div>
+            <div class="param-type">string (required)</div>
+            <div>Display name for the AI model</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">capability</div>
+            <div class="param-type">string (required)</div>
+            <div>Description of model capabilities</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">input_cost_per_million</div>
+            <div class="param-type">string (required)</div>
+            <div>Cost per million input tokens (can be "Check Official API Pricing")</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">output_cost_per_million</div>
+            <div class="param-type">string (required)</div>
+            <div>Cost per million output tokens (can be "Check Official API Pricing")</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">provider</div>
+            <div class="param-type">string (required)</div>
+            <div>Provider name (must match existing service provider)</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">api_model_name</div>
+            <div class="param-type">string (required)</div>
+            <div>API identifier for the model</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">generation_category</div>
+            <div class="param-type">array (required)</div>
+            <div>Array of supported categories (e.g., ["text", "multimodal"])</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">image_path</div>
+            <div class="param-type">string (optional)</div>
+            <div>Path to provider logo/image</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">is_fallback_model</div>
+            <div class="param-type">boolean (optional)</div>
+            <div>Whether this is a fallback model for the provider</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">is_default_model</div>
+            <div class="param-type">boolean (optional)</div>
+            <div>Whether this is the default model for the provider</div>
+        </div>
+        <div class="parameter">
+            <div class="param-name">service_provider_id</div>
+            <div class="param-type">integer (required)</div>
+            <div>ID of the associated service provider</div>
+        </div>
+
+        <h3>Get All AI Models</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-models</span>
+            <div class="description">Retrieve all AI models with their configurations.</div>
+        </div>
+
+        <h3>Get AI Model by UUID</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-models/{encoded_uuid}</span>
+            <div class="description">Retrieve a specific AI model by encoded UUID.</div>
+        </div>
+
+        <h3>Get AI Model by Name</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-models/by-name/{model_name}</span>
+            <div class="description">Retrieve a specific AI model by model name.</div>
+        </div>
+
+        <h3>Get AI Model by API Name</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-models/by-api-name/{api_model_name}</span>
+            <div class="description">Retrieve a specific AI model by API model name.</div>
+        </div>
+
+        <h3>Get AI Models by Provider</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-models/by-provider/{provider_name}</span>
+            <div class="description">Retrieve all AI models for a specific provider.</div>
+        </div>
+
+        <h3>Get AI Models by Generation Category</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-models/by-category/{generation_category}</span>
+            <div class="description">Retrieve all AI models that support a specific generation category.</div>
+        </div>
+
+        <h3>Get Default and Fallback Models</h3>
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/v1/ai-models/default-and-fallback/models</span>
+            <div class="description">Retrieve default and fallback models for all providers.</div>
+        </div>
+
+        <h3>Update AI Model</h3>
+        <div class="endpoint">
+            <span class="method put">PUT</span>
+            <span class="path">/v1/ai-models/{encoded_uuid}</span>
+            <div class="description">Update an existing AI model configuration.</div>
+        </div>
+
+        <h3>Delete AI Model</h3>
+        <div class="endpoint">
+            <span class="method delete">DELETE</span>
+            <span class="path">/v1/ai-models/{encoded_uuid}</span>
+            <div class="description">Delete an AI model.</div>
+        </div>
+
+        <h2 id="data-migration">Data Migration</h2>
+        
+        <div class="highlight">
+            <strong>Automatic Data Migration:</strong> The system automatically seeds the database with data from the previous constants-based system during application startup. This ensures a smooth transition without data loss.
+        </div>
+
+        <h3>Startup Seeding Process</h3>
+        <p>The following data is automatically migrated during application startup:</p>
+        <ul>
+            <li><strong>Service Providers:</strong> OpenAI, Gemini, Claude, DeepSeek</li>
+            <li><strong>AI Models:</strong> All models from ALL_MODELS constant</li>
+            <li><strong>Default Models:</strong> Models marked as default for each provider</li>
+            <li><strong>Fallback Models:</strong> Models marked as fallback for each provider</li>
+        </ul>
+
+        <h2 id="error-handling">Error Handling</h2>
+
+        <p>All API endpoints return standardized error responses with the following format:</p>
+
+        <div class="error">
+            <div class="code">
+{
+  "success": false,
+  "error": {
+    "type": "ERROR_TYPE",
+    "message": "Human readable error message",
+    "status_code": 400,
+    "error_id": "UNIQUE_ERROR_ID"
+  }
+}
+            </div>
+        </div>
+
+        <h3>Common Error Types</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Error Type</th>
+                    <th>Status Code</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>ADMIN_ACCESS_REQUIRED</td>
+                    <td>403</td>
+                    <td>Admin privileges required</td>
+                </tr>
+                <tr>
+                    <td>AI_SERVICE_PROVIDER_NOT_FOUND</td>
+                    <td>404</td>
+                    <td>Service provider not found</td>
+                </tr>
+                <tr>
+                    <td>AI_SERVICE_PROVIDER_ALREADY_EXISTS</td>
+                    <td>400</td>
+                    <td>Service provider name already exists</td>
+                </tr>
+                <tr>
+                    <td>AI_MODEL_NOT_FOUND</td>
+                    <td>404</td>
+                    <td>AI model not found</td>
+                </tr>
+                <tr>
+                    <td>AI_MODEL_ALREADY_EXISTS</td>
+                    <td>400</td>
+                    <td>AI model name or API name already exists</td>
+                </tr>
+                <tr>
+                    <td>INVALID_ENCODED_UUID</td>
+                    <td>400</td>
+                    <td>Invalid encoded UUID provided</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2 id="response-format">Response Format</h2>
+
+        <h3>Success Response</h3>
+        <div class="response">
+            <div class="code">
+{
+  "success": true,
+  "data": {
+    // Response data here
+  }
+}
+            </div>
+        </div>
+
+        <h3>List Response</h3>
+        <div class="response">
+            <div class="code">
+{
+  "success": true,
+  "data": [
+    // Array of items
+  ]
+}
+            </div>
+        </div>
+
+        <h2 id="examples">Usage Examples</h2>
+
+        <h3>Creating a New AI Service Provider</h3>
+        <div class="code">
+POST /v1/ai-service-providers
+Content-Type: application/json
+Authorization: Bearer &lt;admin_token&gt;
+
+{
+  "name": "CustomAI",
+  "api_key": "custom_api_key_here"
+}
+        </div>
+
+        <h3>Creating a New AI Model</h3>
+        <div class="code">
+POST /v1/ai-models
+Content-Type: application/json
+Authorization: Bearer &lt;admin_token&gt;
+
+{
+  "model_name": "CustomAI Pro",
+  "capability": "Advanced reasoning and coding capabilities",
+  "input_cost_per_million": "2.50",
+  "output_cost_per_million": "10.00",
+  "provider": "CustomAI",
+  "api_model_name": "customai-pro",
+  "generation_category": ["text", "code"],
+  "image_path": "/images/providers/customai.png",
+  "is_fallback_model": false,
+  "is_default_model": true,
+  "service_provider_id": 5
+}
+        </div>
+
+        <h3>Getting Default and Fallback Models</h3>
+        <div class="code">
+GET /v1/ai-models/default-and-fallback/models
+Authorization: Bearer &lt;admin_token&gt;
+
+Response:
+{
+  "success": true,
+  "data": {
+    "OpenAI": {
+      "default": {
+        "uuid": "encoded_uuid",
+        "model_name": "GPT-4o",
+        "provider": "OpenAI",
+        "is_default_model": true
+      },
+      "fallback": {
+        "uuid": "encoded_uuid",
+        "model_name": "GPT-4o Mini",
+        "provider": "OpenAI",
+        "is_fallback_model": true
+      }
+    }
+  }
+}
+        </div>
+
+        <h2>Migration Benefits</h2>
+
+        <div class="info">
+            <h3>Dynamic Configuration</h3>
+            <p>AI models and service providers can now be managed dynamically through the API without requiring code changes or application restarts.</p>
+        </div>
+
+        <div class="info">
+            <h3>Real-time Updates</h3>
+            <p>Changes to AI models and service providers take effect immediately without requiring application deployment.</p>
+        </div>
+
+        <div class="info">
+            <h3>Enhanced Management</h3>
+            <p>Admin users can now add, update, and remove AI models and service providers through a comprehensive API interface.</p>
+        </div>
+
+        <div class="info">
+            <h3>Data Integrity</h3>
+            <p>The database ensures referential integrity between service providers and their associated models.</p>
+        </div>
+
+        <div class="info">
+            <h3>Audit Trail</h3>
+            <p>All changes are tracked with timestamps and UUIDs for comprehensive audit capabilities.</p>
+        </div>
+
+        <h2>Backward Compatibility</h2>
+
+        <div class="highlight">
+            <strong>Seamless Transition:</strong> The AI routing service has been updated to use the database while maintaining fallback to constants, ensuring zero downtime during the migration process.
+        </div>
+
+        <p>The system maintains full backward compatibility during the transition period, allowing for a smooth migration without service interruption.</p>
+
+        <div class="warning">
+            <strong>Note:</strong> After successful migration and testing, the constants file can be removed to complete the transition to the database-driven system.
+        </div>
+
+    </div>
+</body>
+</html>

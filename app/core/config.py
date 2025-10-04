@@ -3,6 +3,7 @@ from typing import Optional, List
 import json
 
 class Settings(BaseSettings):
+    APP_URL: str
     DATABASE_URL: str
     OPENAI_API_KEY: str
     ANTHROPIC_API_KEY: str
@@ -38,6 +39,10 @@ class Settings(BaseSettings):
     @property
     def database_url(self):
         return self.DATABASE_URL
+
+    @property
+    def app_url(self):
+        return self.APP_URL
     
     @property
     def openai_api_key(self):

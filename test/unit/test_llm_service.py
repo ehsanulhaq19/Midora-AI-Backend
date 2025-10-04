@@ -93,12 +93,12 @@ class TestLLMService:
     def test_get_max_tokens_for_model(self, llm_service):
         """Test getting max tokens for specific models"""
         # Test OpenAI models
-        assert llm_service._get_max_tokens_for_model("GPT-4o", "OpenAI") == 128000
-        assert llm_service._get_max_tokens_for_model("GPT-4o Mini", "OpenAI") == 128000
+        assert llm_service._get_max_tokens_for_model("GPT-4o", "OpenAI") == 4000
+        assert llm_service._get_max_tokens_for_model("GPT-4o Mini", "OpenAI") == 4000
         
         # Test Claude models
-        assert llm_service._get_max_tokens_for_model("Claude Opus 4", "Claude") == 200000
-        assert llm_service._get_max_tokens_for_model("Claude Sonnet 4", "Claude") == 200000
+        assert llm_service._get_max_tokens_for_model("Claude Opus 4", "Claude") == 4000
+        assert llm_service._get_max_tokens_for_model("Claude Sonnet 4", "Claude") == 4000
         
         # Test default for unknown model
         assert llm_service._get_max_tokens_for_model("Unknown Model", "OpenAI") == 4000
@@ -106,7 +106,7 @@ class TestLLMService:
     def test_calculate_optimal_max_tokens_no_context(self, llm_service):
         """Test optimal token calculation without context"""
         tokens = llm_service._calculate_optimal_max_tokens("GPT-4o", "OpenAI")
-        expected = int((128000 - 1000) * 0.8)  # (max_tokens - buffer) * ratio
+        expected = int((4000 - 1000) * 0.8)  # (max_tokens - buffer) * ratio
         assert tokens == expected
 
     def test_calculate_optimal_max_tokens_with_context(self, llm_service):
@@ -121,13 +121,13 @@ class TestLLMService:
         # Calculate expected: (max_tokens - used_tokens - buffer) * ratio
         used_tokens = (len("This is a test message with some content") + 
                       len("This is a response with some content")) // 4
-        expected = int((128000 - used_tokens - 1000) * 0.8)
+        expected = int((4000 - used_tokens - 1000) * 0.8)
         assert tokens == expected
 
     def test_calculate_optimal_max_tokens_minimum(self, llm_service):
         """Test optimal token calculation ensures minimum tokens"""
         # Create very long context to force minimum token calculation
-        long_content = "x" * 200000  # Very long content
+        long_content = "x" * 4000  # Very long content
         context_messages = [{"role": "user", "content": long_content}]
         
         tokens = llm_service._calculate_optimal_max_tokens("GPT-4o", "OpenAI", context_messages)

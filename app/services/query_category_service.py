@@ -1,181 +1,243 @@
-"""
-Query Category Service
-Handles categorization of user queries using DeepSeek AI
-"""
-
-from openai import AsyncOpenAI
-from typing import Dict, Any, Optional
-from app.core.config import settings
-from app.constants.model_constants import QUERY_CATEGORIES
-from app.constants.error_types import ERROR_QUERY_CATEGORIZATION_FAILED
-from app.constants.error_messages import ERROR_MESSAGES
+from sqlalchemy.orm import Session
+from typing import Dict, Any, List
+from app.models.query_category import QueryCategory
+from app.repositories.query_category_repository import QueryCategoryRepository
+from app.schemas.query_category import QueryCategoryCreate, QueryCategoryUpdate
+from app.constants.error_types import (
+    ERROR_QUERY_CATEGORY_NOT_FOUND,
+    ERROR_QUERY_CATEGORY_ALREADY_EXISTS,
+    ERROR_QUERY_CATEGORY_CREATION_FAILED,
+    ERROR_QUERY_CATEGORY_UPDATE_FAILED,
+    ERROR_QUERY_CATEGORY_DELETION_FAILED
+)
+from app.utils.response_handler import create_error_response
 
 
 class QueryCategoryService:
     """
-    Service for categorizing user queries using DeepSeek AI
+    Service class for QueryCategory business logic.
+    Handles all business operations related to query categories.
     """
-    
-    def __init__(self):
-        """Initialize the service with DeepSeek API configuration"""
-        self.client = AsyncOpenAI(
-            api_key=settings.deepseek_api_key,
-            base_url="https://api.deepseek.com"
-        )
-        self.model = "deepseek-chat"
-        
-    async def _make_api_request(self, prompt: str) -> Optional[str]:
+
+    def __init__(self, db: Session):
         """
-        Make API request to DeepSeek for query categorization
+        Initialize QueryCategoryService with a database session.
         
         Args:
-            prompt: The prompt to send to DeepSeek
+            db: SQLAlchemy database session
+        """
+        self.db = db
+        self.query_category_repo = QueryCategoryRepository(db)
+
+    def create_query_category(self, query_category_data: QueryCategoryCreate) -> Dict[str, Any]:
+        """
+        Create a new query category.
+        
+        Args:
+            query_category_data: QueryCategory creation data
             
         Returns:
-            Response content or None if error
+            Dict containing success status and created query category or error information
         """
-        if not settings.deepseek_api_key:
-            return None
-            
         try:
-            response = await self.client.chat.completions.create(
-                model=self.model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "You are a query categorization expert. Analyze the user query and respond with exactly one of these categories: code, creative, analytical, general, unethical. Only respond with the category name, nothing else."
-                    },
-                    {
-                        "role": "user", 
-                        "content": prompt
-                    }
-                ],
-                max_tokens=10,
-                temperature=0.1
+            # Check if query category already exists
+            existing_category = self.query_category_repo.get_query_category_by_name(query_category_data.name)
+            if existing_category:
+                return create_error_response(
+                    ERROR_QUERY_CATEGORY_ALREADY_EXISTS,
+                    f"Query category with name '{query_category_data.name}' already exists"
+                )
+
+            # Create new query category
+            query_category = QueryCategory(name=query_category_data.name)
+            created_category = self.query_category_repo.create_query_category(query_category)
+            
+            return {
+                "success": True,
+                "data": created_category
+            }
+        except Exception as e:
+            return create_error_response(
+                ERROR_QUERY_CATEGORY_CREATION_FAILED,
+                f"Failed to create query category: {str(e)}"
             )
-            
-            return response.choices[0].message.content.strip().lower()
-                    
-        except Exception:
-            return None
-    
-    def _validate_category(self, category: str) -> str:
+
+    def get_query_category_by_id(self, query_category_id: int) -> Dict[str, Any]:
         """
-        Validate and normalize the returned category
+        Get a query category by its ID.
         
         Args:
-            category: The category returned from DeepSeek
+            query_category_id: ID of the query category
             
         Returns:
-            Validated category or 'general' as default
+            Dict containing success status and query category or error information
         """
-        valid_categories = list(QUERY_CATEGORIES.values())
-        
-        category = category.strip().lower()
-        
-        if category in valid_categories:
-            return category
+        try:
+            query_category = self.query_category_repo.get_query_category_by_id(query_category_id)
+            if not query_category:
+                return create_error_response(
+                    ERROR_QUERY_CATEGORY_NOT_FOUND,
+                    f"Query category with ID {query_category_id} not found"
+                )
             
-        category_mapping = {
-            "coding": QUERY_CATEGORIES["CODE"],
-            "programming": QUERY_CATEGORIES["CODE"],
-            "development": QUERY_CATEGORIES["CODE"],
-            "artistic": QUERY_CATEGORIES["CREATIVE"],
-            "creative writing": QUERY_CATEGORIES["CREATIVE"],
-            "analysis": QUERY_CATEGORIES["ANALYTICAL"],
-            "analytical": QUERY_CATEGORIES["ANALYTICAL"],
-            "inappropriate": QUERY_CATEGORIES["UNETHICAL"],
-            "harmful": QUERY_CATEGORIES["UNETHICAL"]
-        }
-        
-        if category in category_mapping:
-            return category_mapping[category]
-            
-        return QUERY_CATEGORIES["GENERAL"]
-    
-    async def categorize_query(self, user_query: str) -> Dict[str, Any]:
-        """
-        Categorize a user query using DeepSeek AI
-        
-        Args:
-            user_query: The user's query to categorize
-            
-        Returns:
-            Dictionary containing category and metadata
-        """
-        if not user_query or not user_query.strip():
             return {
-                "category": QUERY_CATEGORIES["GENERAL"],
-                "confidence": 0.0,
-                "error": "Empty query provided"
+                "success": True,
+                "data": query_category
             }
-        
-        prompt = f"""
-        Please categorize the following user query into exactly one of these categories:
-        - code: Programming, software development, technical implementation
-        - creative: Creative writing, artistic content, storytelling, design
-        - analytical: Data analysis, research, problem-solving, logical reasoning
-        - general: General questions, information requests, casual conversation
-        - unethical: Harmful, inappropriate, or unethical content
-        
-        User query: {user_query}
-        
-        Respond with only the category name.
+        except Exception as e:
+            return create_error_response(
+                ERROR_QUERY_CATEGORY_NOT_FOUND,
+                f"Failed to retrieve query category: {str(e)}"
+            )
+
+    def get_query_category_by_uuid(self, uuid: str) -> Dict[str, Any]:
         """
+        Get a query category by its UUID.
         
-        raw_category = await self._make_api_request(prompt)
-        
-        if not raw_category:
+        Args:
+            uuid: UUID of the query category
+            
+        Returns:
+            Dict containing success status and query category or error information
+        """
+        try:
+            query_category = self.query_category_repo.get_query_category_by_uuid(uuid)
+            if not query_category:
+                return create_error_response(
+                    ERROR_QUERY_CATEGORY_NOT_FOUND,
+                    f"Query category with UUID {uuid} not found"
+                )
+            
             return {
-                "category": QUERY_CATEGORIES["GENERAL"],
-                "confidence": 0.5,
-                "error": ERROR_MESSAGES[ERROR_QUERY_CATEGORIZATION_FAILED]
+                "success": True,
+                "data": query_category
             }
-        
-        validated_category = self._validate_category(raw_category)
-        
-        confidence = self._calculate_confidence(raw_category, validated_category)
-        
-        return {
-            "category": validated_category,
-            "confidence": confidence,
-            "raw_response": raw_category,
-            "error": None
-        }
-    
-    def _calculate_confidence(self, raw_category: str, validated_category: str) -> float:
+        except Exception as e:
+            return create_error_response(
+                ERROR_QUERY_CATEGORY_NOT_FOUND,
+                f"Failed to retrieve query category: {str(e)}"
+            )
+
+    def get_query_category_by_name(self, name: str) -> Dict[str, Any]:
         """
-        Calculate confidence score for the categorization
+        Get a query category by its name.
         
         Args:
-            raw_category: Original response from API
-            validated_category: Validated category
+            name: Name of the query category
             
         Returns:
-            Confidence score between 0.0 and 1.0
+            Dict containing success status and query category or error information
         """
-        if raw_category == validated_category:
-            return 0.9
+        try:
+            query_category = self.query_category_repo.get_query_category_by_name(name)
+            if not query_category:
+                return create_error_response(
+                    ERROR_QUERY_CATEGORY_NOT_FOUND,
+                    f"Query category with name '{name}' not found"
+                )
             
-        if raw_category in ["coding", "programming", "creative writing", "analysis"]:
-            return 0.7
-            
-        return 0.5
-    
-    async def batch_categorize_queries(self, queries: list) -> list:
+            return {
+                "success": True,
+                "data": query_category
+            }
+        except Exception as e:
+            return create_error_response(
+                ERROR_QUERY_CATEGORY_NOT_FOUND,
+                f"Failed to retrieve query category: {str(e)}"
+            )
+
+    def get_all_query_categories(self) -> Dict[str, Any]:
         """
-        Categorize multiple queries in batch
+        Get all query categories.
+        
+        Returns:
+            Dict containing success status and list of query categories or error information
+        """
+        try:
+            query_categories = self.query_category_repo.get_all_query_categories()
+            
+            return {
+                "success": True,
+                "data": query_categories
+            }
+        except Exception as e:
+            return create_error_response(
+                ERROR_QUERY_CATEGORY_NOT_FOUND,
+                f"Failed to retrieve query categories: {str(e)}"
+            )
+
+    def update_query_category(self, query_category_id: int, query_category_data: QueryCategoryUpdate) -> Dict[str, Any]:
+        """
+        Update an existing query category.
         
         Args:
-            queries: List of user queries
+            query_category_id: ID of the query category to update
+            query_category_data: Updated query category data
             
         Returns:
-            List of categorization results
+            Dict containing success status and updated query category or error information
         """
-        results = []
-        
-        for query in queries:
-            result = await self.categorize_query(query)
-            results.append(result)
+        try:
+            query_category = self.query_category_repo.get_query_category_by_id(query_category_id)
+            if not query_category:
+                return create_error_response(
+                    ERROR_QUERY_CATEGORY_NOT_FOUND,
+                    f"Query category with ID {query_category_id} not found"
+                )
+
+            # Check if name is being updated and if it already exists
+            if query_category_data.name and query_category_data.name != query_category.name:
+                existing_category = self.query_category_repo.get_query_category_by_name(query_category_data.name)
+                if existing_category:
+                    return create_error_response(
+                        ERROR_QUERY_CATEGORY_ALREADY_EXISTS,
+                        f"Query category with name '{query_category_data.name}' already exists"
+                    )
+                query_category.name = query_category_data.name
+
+            updated_category = self.query_category_repo.update_query_category(query_category)
             
-        return results 
+            return {
+                "success": True,
+                "data": updated_category
+            }
+        except Exception as e:
+            return create_error_response(
+                ERROR_QUERY_CATEGORY_UPDATE_FAILED,
+                f"Failed to update query category: {str(e)}"
+            )
+
+    def delete_query_category(self, query_category_id: int) -> Dict[str, Any]:
+        """
+        Delete a query category.
+        
+        Args:
+            query_category_id: ID of the query category to delete
+            
+        Returns:
+            Dict containing success status or error information
+        """
+        try:
+            query_category = self.query_category_repo.get_query_category_by_id(query_category_id)
+            if not query_category:
+                return create_error_response(
+                    ERROR_QUERY_CATEGORY_NOT_FOUND,
+                    f"Query category with ID {query_category_id} not found"
+                )
+
+            success = self.query_category_repo.delete_query_category(query_category)
+            if not success:
+                return create_error_response(
+                    ERROR_QUERY_CATEGORY_DELETION_FAILED,
+                    "Failed to delete query category"
+                )
+            
+            return {
+                "success": True,
+                "message": "Query category deleted successfully"
+            }
+        except Exception as e:
+            return create_error_response(
+                ERROR_QUERY_CATEGORY_DELETION_FAILED,
+                f"Failed to delete query category: {str(e)}"
+            )

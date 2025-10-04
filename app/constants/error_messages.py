@@ -60,6 +60,33 @@ ERROR_MESSAGES = {
     ERROR_AI_RESPONSE_PARSE_FAILED: "Failed to parse AI service response. Please try again.",
     ERROR_AI_NO_RESPONSE_GENERATED: "No response generated from AI service. Please try again.",
     
+    ERROR_AI_MODEL_NOT_FOUND: "AI model not found.",
+    ERROR_AI_MODEL_ALREADY_EXISTS: "AI model with this name already exists.",
+    ERROR_AI_MODEL_CREATION_FAILED: "Failed to create AI model. Please try again.",
+    ERROR_AI_MODEL_UPDATE_FAILED: "Failed to update AI model. Please try again.",
+    ERROR_AI_MODEL_DELETION_FAILED: "Failed to delete AI model. Please try again.",
+    ERROR_AI_SERVICE_PROVIDER_NOT_FOUND: "AI service provider not found.",
+    ERROR_AI_SERVICE_PROVIDER_ALREADY_EXISTS: "AI service provider with this name already exists.",
+    ERROR_AI_SERVICE_PROVIDER_CREATION_FAILED: "Failed to create AI service provider. Please try again.",
+    ERROR_AI_SERVICE_PROVIDER_UPDATE_FAILED: "Failed to update AI service provider. Please try again.",
+    ERROR_AI_SERVICE_PROVIDER_DELETION_FAILED: "Failed to delete AI service provider. Please try again.",
+    ERROR_AI_SERVICE_PROVIDER_API_KEY_REQUIRED: "API key is required for AI service provider.",
+    ERROR_AI_SERVICE_PROVIDER_API_KEY_INVALID: "Invalid API key for AI service provider.",
+    
+    # Query Category Error Messages
+    ERROR_QUERY_CATEGORY_NOT_FOUND: "Query category not found.",
+    ERROR_QUERY_CATEGORY_ALREADY_EXISTS: "Query category with this name already exists.",
+    ERROR_QUERY_CATEGORY_CREATION_FAILED: "Failed to create query category. Please try again.",
+    ERROR_QUERY_CATEGORY_UPDATE_FAILED: "Failed to update query category. Please try again.",
+    ERROR_QUERY_CATEGORY_DELETION_FAILED: "Failed to delete query category. Please try again.",
+    
+    # AI Model Query Category Error Messages
+    ERROR_AI_MODEL_QUERY_CATEGORY_NOT_FOUND: "AI model query category relationship not found.",
+    ERROR_AI_MODEL_QUERY_CATEGORY_ALREADY_EXISTS: "Relationship between this AI model and query category already exists.",
+    ERROR_AI_MODEL_QUERY_CATEGORY_CREATION_FAILED: "Failed to create AI model query category relationship. Please try again.",
+    ERROR_AI_MODEL_QUERY_CATEGORY_UPDATE_FAILED: "Failed to update AI model query category relationship. Please try again.",
+    ERROR_AI_MODEL_QUERY_CATEGORY_DELETION_FAILED: "Failed to delete AI model query category relationship. Please try again.",
+    
     ERROR_EMAIL_SEND_FAILED: "Failed to send email. Please try again.",
     ERROR_EMAIL_SERVICE_UNAVAILABLE: "Email service is currently unavailable.",
     ERROR_INVALID_EMAIL_ADDRESS: "Invalid email address provided.",

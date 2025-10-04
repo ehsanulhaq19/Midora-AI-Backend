@@ -2,12 +2,24 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
+from fastapi.staticfiles import StaticFiles
 from app.routes.routes import router
 from app.core.database import init_database
+from app.core.migrations import run_database_migrations, check_migration_status
 from app.commands.startup.run_startup_commands import run_startup_commands
 from app.middleware.logging_middleware import LoggingMiddleware
 
 init_database()
+
+logger = __import__('logging').getLogger(__name__)
+logger.info("Starting Midora.ai API application...")
+
+check_migration_status()
+
+migration_success = run_database_migrations()
+if not migration_success:
+    logger.warning("Database migrations failed, but continuing with application startup")
+
 run_startup_commands()
 
 app = FastAPI(
@@ -29,6 +41,8 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api/v1")
+
+app.mount("/public", StaticFiles(directory="public"), name="public")
 
 # Health check endpoint
 @app.get("/")

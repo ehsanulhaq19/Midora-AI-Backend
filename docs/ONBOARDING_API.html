@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Onboarding API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            color: #333;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+        }
+        h3 {
+            color: #2c3e50;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 6px;
+            margin: 20px 0;
+            border-left: 4px solid #3498db;
+        }
+        .method {
+            background: #27ae60;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .method.post {
+            background: #3498db;
+        }
+        .code-block {
+            background: #2c3e50;
+            color: #ecf0f1;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Monaco', 'Menlo', monospace;
+            font-size: 14px;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+            font-weight: bold;
+        }
+        .success {
+            color: #27ae60;
+            font-weight: bold;
+        }
+        .error {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        .warning {
+            color: #f39c12;
+            font-weight: bold;
+        }
+        .info {
+            color: #17a2b8;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Onboarding API Documentation</h1>
+        
+        <h2>Overview</h2>
+        <p>The Onboarding API provides functionality to complete user profile setup. This API allows users to complete their profile by providing their full name and profession.</p>
+        
+        <h2>Features</h2>
+        <ul>
+            <li>Complete user profile setup</li>
+            <li>Update user's first name and last name</li>
+            <li>Set user's profession in metadata</li>
+            <li>Mark user as onboarded</li>
+            <li>JWT token-based authentication</li>
+        </ul>
+
+        <h2>API Endpoints</h2>
+        
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> /api/v1/auth/onboard</h3>
+            <p><strong>Description:</strong> Complete user onboarding by updating profile information.</p>
+            
+            <h4>Headers</h4>
+            <div class="code-block">
+Authorization: Bearer &lt;access_token&gt;
+Content-Type: application/json
+            </div>
+            
+            <h4>Request Body</h4>
+            <div class="code-block">
+{
+  "full_name": "John Doe",
+  "profession": ["Software Engineer", "Research & Analysis", "Content & Creativity"]
+}
+            </div>
+            
+            <h4>Request Parameters</h4>
+            <table>
+                <tr>
+                    <th>Field</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>full_name</td>
+                    <td>string</td>
+                    <td>Yes</td>
+                    <td>User's full name (will be split into first_name and last_name)</td>
+                </tr>
+                <tr>
+                    <td>profession</td>
+                    <td>array of strings</td>
+                    <td>Yes</td>
+                    <td>User's profession or interests (stored in meta_data)</td>
+                </tr>
+            </table>
+            
+            <h4>Success Response (200)</h4>
+            <div class="response-example">
+                <div class="success">Success Response</div>
+                <div class="code-block">
+{
+  "success": true,
+  "data": {
+    "message": "User onboarding completed successfully",
+    "is_onboarded": true
+  }
+}
+                </div>
+            </div>
+            
+            <h4>Error Responses</h4>
+            
+            <h5>Invalid Token (401)</h5>
+            <div class="code-block">
+{
+  "success": false,
+  "error_type": "INVALID_INPUT",
+  "error_message": "Invalid or expired token",
+  "error_id": "ONBOARD_001"
+}
+            </div>
+            
+            <h5>User Not Found (404)</h5>
+            <div class="code-block">
+{
+  "success": false,
+  "error_type": "USER_NOT_FOUND",
+  "error_message": "User not found",
+  "error_id": "ONBOARD_002"
+}
+            </div>
+            
+            <h5>Update Failed (500)</h5>
+            <div class="code-block">
+{
+  "success": false,
+  "error_type": "INTERNAL_SERVER_ERROR",
+  "error_message": "Failed to update user profile",
+  "error_id": "ONBOARD_003"
+}
+            </div>
+            
+            <h5>General Error (500)</h5>
+            <div class="code-block">
+{
+  "success": false,
+  "error_type": "INTERNAL_SERVER_ERROR",
+  "error_message": "Onboarding failed: [error details]",
+  "error_id": "ONBOARD_004"
+}
+            </div>
+        </div>
+
+        <h2>Usage Examples</h2>
+        
+        <h3>JavaScript/TypeScript</h3>
+        <div class="code-block">
+const response = await fetch('/api/v1/auth/onboard', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bearer ' + accessToken,
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    full_name: 'John Doe',
+    profession: ['Software Engineer', 'Research & Analysis', 'Content & Creativity']
+  })
+});
+
+const result = await response.json();
+if (result.success) {
+  console.log('Onboarding completed:', result.data);
+} else {
+  console.error('Onboarding failed:', result.error_message);
+}
+        </div>
+        
+        <h3>Python</h3>
+        <div class="code-block">
+import requests
+
+headers = {
+    'Authorization': f'Bearer {access_token}',
+    'Content-Type': 'application/json'
+}
+
+data = {
+    'full_name': 'John Doe',
+    'profession': ['Software Engineer', 'Research & Analysis', 'Content & Creativity']
+}
+
+response = requests.post('/api/v1/auth/onboard', headers=headers, json=data)
+result = response.json()
+
+if result['success']:
+    print('Onboarding completed:', result['data'])
+else:
+    print('Onboarding failed:', result['error_message'])
+        </div>
+
+        <h2>Implementation Notes</h2>
+        <ul>
+            <li>The API requires a valid JWT access token in the Authorization header</li>
+            <li>The full_name field will be automatically split into first_name and last_name</li>
+            <li>Profession data is stored in the user's meta_data field as an array</li>
+            <li>Upon successful completion, the user's is_onboarded flag is set to true</li>
+            <li>This endpoint can be used by any authenticated user, not just SSO users</li>
+        </ul>
+
+        <h2>Error Handling</h2>
+        <p>All error responses follow the standard error response format with the following fields:</p>
+        <ul>
+            <li><strong>success:</strong> Always false for error responses</li>
+            <li><strong>error_type:</strong> Categorized error type for client-side handling</li>
+            <li><strong>error_message:</strong> Human-readable error description</li>
+            <li><strong>error_id:</strong> Unique error identifier for debugging</li>
+        </ul>
+    </div>
+</body>
+</html>

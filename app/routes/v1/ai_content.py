@@ -26,7 +26,8 @@ from app.constants.error_types import (
     ERROR_CONVERSATION_CREATION_FAILED,
     ERROR_MESSAGE_CREATION_FAILED,
     ERROR_INVALID_CONVERSATION_UUID,
-    ERROR_UNETHICAL_CONTENT
+    ERROR_UNETHICAL_CONTENT,
+    ERROR_AI_MODEL_NOT_FOUND
 )
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.schemas.response import SuccessResponse
@@ -34,14 +35,18 @@ from app.utils.response_handler import raise_http_exception
 
 router = APIRouter()
 security = HTTPBearer()
-ai_routing_service = AIRoutingService()
 uuid_service = UUIDService()
+
+def get_ai_routing_service(db: Session = Depends(get_db)) -> AIRoutingService:
+    """Get AI routing service with database session"""
+    return AIRoutingService(db)
 
 class ContentGenerationRequest(BaseModel):
     """Request model for content generation"""
     query: str
     conversation_uuid: Optional[str] = None
     stream: Optional[bool] = False
+    ai_model_uuid: Optional[str] = None
 
 
 class ContentGenerationData(BaseModel):
@@ -59,7 +64,8 @@ class ContentGenerationData(BaseModel):
 async def generate_content(
     request: ContentGenerationRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ai_routing_service: AIRoutingService = Depends(get_ai_routing_service)
 ):
     """
     Generate AI content with simplified routing and conversation management
@@ -158,8 +164,20 @@ async def generate_content(
             error_id="AI_GEN_006"
         )
     
+    # Validate AI model UUID if provided
+    if request.ai_model_uuid:
+        try:
+            uuid_service.decode_uuid(request.ai_model_uuid)
+        except ValueError:
+            raise_http_exception(
+                error_type=ERROR_AI_MODEL_NOT_FOUND,
+                custom_message="Invalid AI model UUID format",
+                error_id="AI_GEN_008"
+            )
+    
     result = await ai_routing_service.generate_content(
         user_query=request.query,
+        ai_model_uuid=request.ai_model_uuid,
         max_output_tokens=4000
     )
     
@@ -175,10 +193,19 @@ async def generate_content(
         status = STATUS_SUCCESS
     
     if result.get("error"):
-        raise_http_exception(
-            error_type=ERROR_CONTENT_GENERATION_FAILED,
-            custom_message=result.get("error", "Content generation failed")
-        )
+        # Check if it's an AI model not found error
+        if "not found" in result.get("error", "").lower():
+            raise_http_exception(
+                error_type=ERROR_AI_MODEL_NOT_FOUND,
+                custom_message=result.get("error", "AI model not found"),
+                error_id="AI_GEN_009"
+            )
+        else:
+            raise_http_exception(
+                error_type=ERROR_CONTENT_GENERATION_FAILED,
+                custom_message=result.get("error", "Content generation failed"),
+                error_id="AI_GEN_010"
+            )
     
     ai_message_result = message_service.create_message(
         content=result.get("content", ""),
@@ -228,7 +255,8 @@ async def generate_content(
 async def generate_content_stream(
     request: ContentGenerationRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    ai_routing_service: AIRoutingService = Depends(get_ai_routing_service)
 ):
     """
     Generate AI content with streaming response
@@ -336,15 +364,29 @@ async def generate_content_stream(
             }
             yield f"data: {json.dumps(metadata)}\n\n"
             
+            # Validate AI model UUID if provided
+            if request.ai_model_uuid:
+                try:
+                    uuid_service.decode_uuid(request.ai_model_uuid)
+                except ValueError:
+                    error_data = {
+                        "type": "error",
+                        "error": "Invalid AI model UUID format"
+                    }
+                    yield f"data: {json.dumps(error_data)}\n\n"
+                    return
+            
             # Generate content with streaming
             result = await ai_routing_service.generate_content_stream(
-                user_query=request.query
+                user_query=request.query,
+                ai_model_uuid=request.ai_model_uuid
             )
             
-            if result.get("error"):
+            # Check for error responses (from create_error_response)
+            if result.get("success") == False or result.get("error"):
                 error_data = {
                     "type": "error",
-                    "error": result.get("error")
+                    "error": result.get("error_message") or result.get("error") or "Unknown error occurred"
                 }
                 yield f"data: {json.dumps(error_data)}\n\n"
                 return
@@ -357,17 +399,30 @@ async def generate_content_stream(
                 yield f"data: {json.dumps(unethical_data)}\n\n"
                 return
             
+            # Send model and provider selection announcements
+            model_announcement = {
+                "type": "model_selection",
+                "selected_model": result.get("selected_model", "unknown"),
+                "selected_provider": result.get("selected_provider", "unknown"),
+                "query_category": result.get("query_category", "unknown")
+            }
+            yield f"data: {json.dumps(model_announcement)}\n\n"
+            
             # Stream the content
             full_content = ""
-            async for chunk in result.get("stream", []):
-                if chunk:
-                    full_content += chunk
-                    chunk_data = {
-                        "type": "content",
-                        "chunk": chunk
-                    }
-                    yield f"data: {json.dumps(chunk_data)}\n\n"
-                    await asyncio.sleep(0.01)  # Small delay for smooth streaming
+            stream = result.get("stream")
+            if stream:
+                async for chunk in stream:
+                    if chunk:
+                        # Ensure chunk is a string
+                        chunk_str = str(chunk) if not isinstance(chunk, str) else chunk
+                        full_content += chunk_str
+                        chunk_data = {
+                            "type": "content",
+                            "chunk": chunk_str
+                        }
+                        yield f"data: {json.dumps(chunk_data)}\n\n"
+                        await asyncio.sleep(0.01)  # Small delay for smooth streaming
 
             bot_user_obj = user_repo.get_user_by_email("bot@midora.ai")
             # Save the complete AI message
@@ -383,9 +438,9 @@ async def generate_content_stream(
             completion_data = {
                 "type": "completion",
                 "model_used": result.get("model_used", "unknown"),
-                "query_category": result.get("query_category"),
-                "selected_provider": result.get("selected_provider"),
-                "selected_model": result.get("selected_model"),
+                "query_category": result.get("query_category", "unknown"),
+                "selected_provider": result.get("selected_provider", "unknown"),
+                "selected_model": result.get("selected_model", "unknown"),
                 "ai_message_id": ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
                 "message": serialized_ai_message
             }
