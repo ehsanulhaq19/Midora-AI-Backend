@@ -20,7 +20,8 @@ migration_success = run_database_migrations()
 if not migration_success:
     logger.warning("Database migrations failed, but continuing with application startup")
 
-run_startup_commands()
+if False:
+    run_startup_commands()
 
 app = FastAPI(
     title="Midora.ai API",
