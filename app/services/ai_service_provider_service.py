@@ -157,6 +157,69 @@ class AiServiceProviderService:
                 }
             }
 
+    def get_default_model_for_provider(self, provider_name: str) -> Dict[str, Any]:
+        """
+        Get the default model for a specific AI service provider.
+        
+        Args:
+            provider_name: Name of the AI service provider
+            
+        Returns:
+            Dict containing success status and default model information or error
+        """
+        try:
+            provider = self.provider_repo.get_service_provider_by_name(provider_name)
+            if not provider:
+                return create_error_response(
+                    ERROR_AI_SERVICE_PROVIDER_NOT_FOUND,
+                    f"AI service provider '{provider_name}' not found"
+                )
+            
+            from app.repositories.ai_model_repository import AiModelRepository
+            model_repo = AiModelRepository(self.db)
+            
+            models = model_repo.get_models_by_provider(provider_name)
+            if not models:
+                return create_error_response(
+                    ERROR_AI_MODEL_NOT_FOUND,
+                    f"No models found for provider '{provider_name}'"
+                )
+            
+            default_model = None
+            for model in models:
+                if model.is_default_model and model.is_active:
+                    default_model = model
+                    break
+            
+            if not default_model:
+                for model in models:
+                    if model.is_active:
+                        default_model = model
+                        break
+            
+            if not default_model:
+                return create_error_response(
+                    ERROR_AI_MODEL_NOT_FOUND,
+                    f"No active models found for provider '{provider_name}'"
+                )
+            
+            return {
+                "success": True,
+                "data": {
+                    "model_name": default_model.model_name,
+                    "api_model_name": default_model.api_model_name,
+                    "provider_name": provider.name,
+                    "model_id": default_model.id,
+                    "provider_id": provider.id
+                }
+            }
+            
+        except Exception as e:
+            return create_error_response(
+                ERROR_AI_SERVICE_PROVIDER_NOT_FOUND,
+                f"Failed to get default model for provider: {str(e)}"
+            )
+
     def get_all_service_providers_with_active_models(self) -> Dict[str, Any]:
         """
         Get all AI service providers with their active models in a single database operation.

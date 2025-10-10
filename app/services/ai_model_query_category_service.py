@@ -40,20 +40,27 @@ class AiModelQueryCategoryService:
             Dict containing success status and created relationship or error information
         """
         try:
-            # Check if relationship already exists
-            existing_relationship = self.ai_model_query_category_repo.get_relationship_by_ai_model_and_category(
-                relationship_data.ai_model_id, relationship_data.query_category_id
+            # Check if relationship already exists with service provider
+            existing_relationship = self.ai_model_query_category_repo.get_relationship_by_model_category_provider(
+                relationship_data.ai_model_id, 
+                relationship_data.query_category_id,
+                relationship_data.ai_service_provider_id
             )
             if existing_relationship:
                 return create_error_response(
                     ERROR_AI_MODEL_QUERY_CATEGORY_ALREADY_EXISTS,
-                    f"Relationship between AI model ID {relationship_data.ai_model_id} and query category ID {relationship_data.query_category_id} already exists"
+                    f"Relationship between AI model ID {relationship_data.ai_model_id}, query category ID {relationship_data.query_category_id}, and service provider ID {relationship_data.ai_service_provider_id} already exists"
                 )
 
             # Create new relationship
             relationship = AiModelQueryCategory(
                 ai_model_id=relationship_data.ai_model_id,
-                query_category_id=relationship_data.query_category_id
+                query_category_id=relationship_data.query_category_id,
+                ai_service_provider_id=relationship_data.ai_service_provider_id,
+                ai_provider_max_rank=relationship_data.ai_provider_max_rank,
+                ai_provider_min_rank=relationship_data.ai_provider_min_rank,
+                ai_model_max_rank=relationship_data.ai_model_max_rank,
+                ai_model_min_rank=relationship_data.ai_model_min_rank
             )
             created_relationship = self.ai_model_query_category_repo.create_ai_model_query_category(relationship)
             
@@ -220,6 +227,61 @@ class AiModelQueryCategoryService:
                 f"Failed to retrieve AI model query category relationship: {str(e)}"
             )
 
+    def get_relationship_by_model_category_provider(self, ai_model_id: int, query_category_id: int, ai_service_provider_id: int) -> Dict[str, Any]:
+        """
+        Get a specific relationship between an AI model, query category, and service provider.
+        
+        Args:
+            ai_model_id: ID of the AI model
+            query_category_id: ID of the query category
+            ai_service_provider_id: ID of the AI service provider
+            
+        Returns:
+            Dict containing success status and relationship or error information
+        """
+        try:
+            relationship = self.ai_model_query_category_repo.get_relationship_by_model_category_provider(
+                ai_model_id, query_category_id, ai_service_provider_id
+            )
+            if not relationship:
+                return create_error_response(
+                    ERROR_AI_MODEL_QUERY_CATEGORY_NOT_FOUND,
+                    f"Relationship between AI model ID {ai_model_id}, query category ID {query_category_id}, and service provider ID {ai_service_provider_id} not found"
+                )
+            
+            return {
+                "success": True,
+                "data": relationship
+            }
+        except Exception as e:
+            return create_error_response(
+                ERROR_AI_MODEL_QUERY_CATEGORY_NOT_FOUND,
+                f"Failed to retrieve AI model query category relationship: {str(e)}"
+            )
+
+    def get_relationships_by_ai_service_provider_id(self, ai_service_provider_id: int) -> Dict[str, Any]:
+        """
+        Get all relationships for a specific AI service provider.
+        
+        Args:
+            ai_service_provider_id: ID of the AI service provider
+            
+        Returns:
+            Dict containing success status and list of relationships or error information
+        """
+        try:
+            relationships = self.ai_model_query_category_repo.get_relationships_by_ai_service_provider_id(ai_service_provider_id)
+            
+            return {
+                "success": True,
+                "data": relationships
+            }
+        except Exception as e:
+            return create_error_response(
+                ERROR_AI_MODEL_QUERY_CATEGORY_NOT_FOUND,
+                f"Failed to retrieve relationships for AI service provider: {str(e)}"
+            )
+
     def update_ai_model_query_category(self, relationship_id: int, relationship_data: AiModelQueryCategoryUpdate) -> Dict[str, Any]:
         """
         Update an existing AI model query category relationship.
@@ -244,6 +306,16 @@ class AiModelQueryCategoryService:
                 relationship.ai_model_id = relationship_data.ai_model_id
             if relationship_data.query_category_id is not None:
                 relationship.query_category_id = relationship_data.query_category_id
+            if relationship_data.ai_service_provider_id is not None:
+                relationship.ai_service_provider_id = relationship_data.ai_service_provider_id
+            if relationship_data.ai_provider_max_rank is not None:
+                relationship.ai_provider_max_rank = relationship_data.ai_provider_max_rank
+            if relationship_data.ai_provider_min_rank is not None:
+                relationship.ai_provider_min_rank = relationship_data.ai_provider_min_rank
+            if relationship_data.ai_model_max_rank is not None:
+                relationship.ai_model_max_rank = relationship_data.ai_model_max_rank
+            if relationship_data.ai_model_min_rank is not None:
+                relationship.ai_model_min_rank = relationship_data.ai_model_min_rank
 
             updated_relationship = self.ai_model_query_category_repo.update_ai_model_query_category(relationship)
             

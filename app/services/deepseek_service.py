@@ -122,6 +122,7 @@ class DeepSeekService:
         Returns:
             Generated content response
         """
+        print("------model_name----------", model_name)
         if not user_query or not user_query.strip():
             return {
                 "error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED],
@@ -156,7 +157,7 @@ class DeepSeekService:
             max_tokens=max_tokens,
             temperature=temperature
         )
-        
+        print("-----------response----------", model_name, response)
         if "error" in response:
             return {
                 "error": response["error"],
@@ -284,7 +285,7 @@ class DeepSeekService:
             "role": "user",
             "content": user_query
         })
-        
+        print("model_name stream = = = ", model_name)
         # Use LLM service to generate streaming content
         response = await self.llm_service.generate_content_stream(
             prompt=user_query,
