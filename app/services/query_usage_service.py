@@ -93,7 +93,9 @@ class QueryUsageService:
                                 model_selection_type: int = MODEL_SELECTION_AUTO,
                                 input_message_id: Optional[str] = None,
                                 output_message_id: Optional[str] = None,
-                                status: int = STATUS_PENDING) -> Dict[str, Any]:
+                                status: int = STATUS_PENDING,
+                                additional_input_tokens: int = 0,
+                                additional_output_tokens: int = 0) -> Dict[str, Any]:
         """
         Create a query usage record with token calculation.
         
@@ -108,14 +110,16 @@ class QueryUsageService:
             input_message_id: Input message ID
             output_message_id: Output message ID
             status: Query usage status
+            additional_input_tokens: Additional input tokens from categorization/other services
+            additional_output_tokens: Additional output tokens from categorization/other services
             
         Returns:
             Dict containing success status and usage data or error information
         """
         try:
             # Count tokens
-            input_tokens = self._count_tokens(input_content, selected_model)
-            output_tokens = self._count_tokens(output_content, selected_model)
+            input_tokens = self._count_tokens(input_content, selected_model) + additional_input_tokens
+            output_tokens = self._count_tokens(output_content, selected_model) + additional_output_tokens
             total_tokens = input_tokens + output_tokens
             
             # Calculate SM and UPM counts

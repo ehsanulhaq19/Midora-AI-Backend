@@ -7,6 +7,7 @@ from app.services.gemini_service import GeminiService
 from app.services.claude_service import ClaudeService
 from app.services.deepseek_service import DeepSeekService
 from app.services.uuid_service import UUIDService
+from app.services.query_categorization_service import QueryCategorizationService
 from app.constants.error_types import (
     ERROR_INTERNAL_SERVER_ERROR, 
     ERROR_AI_MODEL_NOT_FOUND,
@@ -32,6 +33,7 @@ class AIRoutingService:
         self.db_session = db_session
         self.ai_models_service = AiModelsDatabaseService(db_session)
         self.uuid_service = UUIDService()
+        self.query_categorization_service = QueryCategorizationService(db_session)
 
     def _get_provider_for_category(self, category: str) -> Optional[str]:
         """
@@ -147,63 +149,48 @@ class AIRoutingService:
             }
         }
 
-    async def _categorize_query_with_deepseek(self, query: str) -> Dict[str, Any]:
+    async def try_generate_with_model(self, model_info: Dict[str, Any], user_query: str, max_output_tokens: int = None) -> Dict[str, Any]:
         """
-        Categorize query using DeepSeek service for ethical content filtering and categorization
+        Try to generate content with a specific model.
         
         Args:
-            query: User query to categorize
+            model_info: Dict containing model and provider information
+            user_query: User query
+            max_output_tokens: Maximum tokens for response
             
         Returns:
-            Dict containing category and ethical status
+            Dict with success status and stream generator or error
         """
         try:
-            deepseek_service = DeepSeekService()
+            provider_name = model_info.get("provider_name")
+            model_name = model_info.get("model_name")
             
-            # Create categorization prompt
-            categorization_prompt = f"""
-            Analyze the following query and categorize it into one of these categories: code, creative, analytical, general, or unethical.
+            if not provider_name or not model_name:
+                return {
+                    "success": False,
+                    "error": "Missing provider or model information"
+                }
             
-            Rules:
-            - If the query contains harmful, illegal, unethical, or inappropriate content, categorize it as "unethical"
-            - If the query is about programming, coding, software development, categorize it as "code"
-            - If the query is about creative writing, stories, art, design, categorize it as "creative"
-            - If the query is about analysis, data, research, statistics, categorize it as "analytical"
-            - For all other queries, categorize as "general"
-            
-            Query: {query}
-            
-            Respond with only the category name (code, creative, analytical, general, or unethical).
-            """
-            
-            result = await deepseek_service.generate_content(
-                prompt=categorization_prompt,
-                max_tokens=50,
-                model_name="deepseek-chat"
+            stream_generator = self._generate_stream_with_provider(
+                provider=provider_name,
+                query=user_query,
+                max_tokens=max_output_tokens,
+                model_name=model_name
             )
             
-            if result.get("error"):
-                logger.error(f"DeepSeek categorization failed: {result.get('error')}")
-                return {"category": "general", "is_unethical": False}
-            
-            category = result.get("content", "").strip().lower()
-            
-            # Validate category
-            valid_categories = ["code", "creative", "analytical", "general", "unethical"]
-            if category not in valid_categories:
-                logger.warning(f"Invalid category returned: {category}, defaulting to general")
-                category = "general"
-            
-            is_unethical = category == "unethical"
-            
             return {
-                "category": category,
-                "is_unethical": is_unethical
+                "success": True,
+                "stream": stream_generator,
+                "provider_name": provider_name,
+                "model_name": model_info.get("model_name"),
             }
             
         except Exception as e:
-            logger.error(f"Error in query categorization: {str(e)}")
-            return {"category": "general", "is_unethical": False}
+            logger.error(f"Error trying to generate with model: {str(e)}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
 
     def _get_model_by_uuid(self, model_uuid: str) -> Dict[str, Any]:
         """
@@ -360,9 +347,15 @@ class AIRoutingService:
 
     async def generate_content_stream(self, user_query: str, ai_model_uuid: str = None, max_output_tokens: int = None) -> Dict[str, Any]:
         """
-        Generate streaming content with two flows:
+        Generate streaming content with ranking-based model selection.
+        
+        Flow:
         1. If ai_model_uuid is provided, use that specific model
-        2. If not provided, categorize query and select appropriate model
+        2. If not provided:
+           a. Categorize and rank query using DeepSeek
+           b. If unethical: Return error with ai_message
+           c. If rank ≤ 30: Return ai_message directly (no streaming)
+           d. If rank > 30: Try models in ranking order, fallback to ai_message if all fail
         
         Args:
             user_query: User query
@@ -370,21 +363,9 @@ class AIRoutingService:
             max_output_tokens: Maximum tokens for response (optional)
             
         Returns:
-            Dict containing stream generator and metadata
+            Dict containing stream generator and metadata or direct response
         """
         try:
-            # Always categorize query first for ethical filtering
-            categorization_result = await self._categorize_query_with_deepseek(user_query)
-            category = categorization_result.get("category", "general")
-            is_unethical = categorization_result.get("is_unethical", False)
-            
-            # Check for unethical content
-            if is_unethical:
-                return {
-                    "error": "I cannot assist with this request as it may involve harmful, illegal, or unethical content.",
-                    "is_unethical": True
-                }
-            
             # Flow 1: Use specific model if UUID is provided
             if ai_model_uuid:
                 model_result = self._get_model_by_uuid(ai_model_uuid)
@@ -394,7 +375,9 @@ class AIRoutingService:
                 model = model_result["model"]
                 provider = model_result["provider"]
                 
-                # Generate streaming content with specific model
+                categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
+                category = categorization_result.get("query_category", "general")
+                
                 stream_generator = self._generate_stream_with_provider(
                     provider=provider.name,
                     query=user_query,
@@ -407,41 +390,91 @@ class AIRoutingService:
                     "query_category": category,
                     "selected_provider": provider.name,
                     "selected_model": model.model_name,
-                    "model_used": model.model_name
+                    "model_used": model.model_name,
+                    "rank": categorization_result.get("rank", 0)
                 }
             
-            # Flow 2: Auto-select model based on category
-            provider = self._get_provider_for_category(category)
-            if not provider:
-                logger.error(f"No provider configured for category: {category}")
-                return create_error_response(
-                    ERROR_INTERNAL_SERVER_ERROR,
-                    f"No AI provider configured for category: {category}"
-                )
+            # Flow 2: Auto-select model based on categorization and ranking
+            categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
             
-            # Get default model for the provider
-            default_model = self._get_default_model_name(provider)
-            if not default_model:
-                logger.error(f"No default model found for provider: {provider}")
-                return create_error_response(
-                    ERROR_INTERNAL_SERVER_ERROR,
-                    f"No default model configured for provider: {provider}"
-                )
+            if categorization_result.get("success") == False:
+                logger.error(f"Categorization failed: {categorization_result.get('error_message')}")
+                deepseek_info = self.query_categorization_service.get_default_deepseek_model()
+                return {
+                    "type": "fallback",
+                    "content": "I apologize, but I encountered an issue processing your request. Please try rephrasing your question or try again.",
+                    "query_category": "general",
+                    "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
+                    "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
+                    "model_used": deepseek_info.get("model_name", "deepseek-chat"),
+                    "rank": 0,
+                    "input_tokens": 0,
+                    "output_tokens": 0
+                }
             
-            # Generate streaming content with auto-selected model
-            stream_generator = self._generate_stream_with_provider(
-                provider=provider,
-                query=user_query,
-                max_tokens=max_output_tokens,
-                model_name=default_model
-            )
+            result_type = categorization_result.get("type")
+            query_category = categorization_result.get("query_category", "unknown")
+            rank = categorization_result.get("rank", 0)
+            ai_message = categorization_result.get("ai_message", "")
+            models = categorization_result.get("models", [])
+            input_tokens = categorization_result.get("input_tokens", 0)
+            output_tokens = categorization_result.get("output_tokens", 0)
             
+            deepseek_info = self.query_categorization_service.get_default_deepseek_model()
+            
+            # a) Unethical query
+            if result_type == "error":
+                return {
+                    "type": "error_unethical",
+                    "error": ai_message,
+                    "is_unethical": True,
+                    "query_category": query_category,
+                    "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
+                    "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
+                    "rank": rank,
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens
+                }
+            
+            # b) Low rank (≤ 30) - Return DeepSeek answer directly
+            if result_type == "success_low_rank" or rank <= 30:
+                return {
+                    "type": "low_rank_direct_answer",
+                    "content": ai_message,
+                    "query_category": query_category,
+                    "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
+                    "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
+                    "model_used": deepseek_info.get("model_name", "deepseek-chat"),
+                    "rank": rank,
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens
+                }
+            
+            # c) High rank (> 30) - Try models in order
+            if models and len(models) > 0:
+                return {
+                    "type": "model_list",
+                    "models": models,
+                    "query_category": query_category,
+                    "rank": rank,
+                    "fallback_message": ai_message,
+                    "user_query": user_query,
+                    "max_output_tokens": max_output_tokens,
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens
+                }
+            
+            # d) No models available - Return fallback message
             return {
-                "stream": stream_generator,
-                "query_category": category,
-                "selected_provider": provider,
-                "selected_model": default_model,
-                "model_used": default_model
+                "type": "fallback",
+                "content": ai_message if ai_message else "I apologize, but I'm unable to find a suitable model for your request. Please try again or rephrase your question.",
+                "query_category": query_category,
+                "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
+                "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
+                "model_used": deepseek_info.get("model_name", "deepseek-chat"),
+                "rank": rank,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens
             }
             
         except Exception as e:

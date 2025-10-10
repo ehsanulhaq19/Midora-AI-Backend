@@ -109,6 +109,56 @@ class AiModelQueryCategoryRepository:
             )
         ).first()
 
+    def get_relationship_by_model_category_provider(self, ai_model_id: int, query_category_id: int, ai_service_provider_id: int) -> Optional[AiModelQueryCategory]:
+        """
+        Get a specific relationship between an AI model, query category, and service provider.
+        
+        Args:
+            ai_model_id: ID of the AI model
+            query_category_id: ID of the query category
+            ai_service_provider_id: ID of the AI service provider
+            
+        Returns:
+            Optional[AiModelQueryCategory]: Relationship instance if found, None otherwise
+        """
+        return self.db.query(AiModelQueryCategory).filter(
+            and_(
+                AiModelQueryCategory.ai_model_id == ai_model_id,
+                AiModelQueryCategory.query_category_id == query_category_id,
+                AiModelQueryCategory.ai_service_provider_id == ai_service_provider_id
+            )
+        ).first()
+
+    def get_relationships_by_ai_service_provider_id(self, ai_service_provider_id: int) -> List[AiModelQueryCategory]:
+        """
+        Get all relationships for a specific AI service provider.
+        
+        Args:
+            ai_service_provider_id: ID of the AI service provider
+            
+        Returns:
+            List[AiModelQueryCategory]: List of relationship instances
+        """
+        return self.db.query(AiModelQueryCategory).filter(AiModelQueryCategory.ai_service_provider_id == ai_service_provider_id).all()
+
+    def delete_relationships_by_ai_service_provider_id(self, ai_service_provider_id: int) -> bool:
+        """
+        Delete all relationships for a specific AI service provider.
+        
+        Args:
+            ai_service_provider_id: ID of the AI service provider
+            
+        Returns:
+            bool: True if deleted successfully, False otherwise
+        """
+        try:
+            self.db.query(AiModelQueryCategory).filter(AiModelQueryCategory.ai_service_provider_id == ai_service_provider_id).delete()
+            self.db.commit()
+            return True
+        except Exception:
+            self.db.rollback()
+            return False
+
     def update_ai_model_query_category(self, ai_model_query_category: AiModelQueryCategory) -> AiModelQueryCategory:
         """
         Update an existing AI model query category relationship in the database.
