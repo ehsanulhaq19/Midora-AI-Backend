@@ -139,6 +139,18 @@ class AIContentStreamingService:
         
         categorization_input_tokens = categorization_result.get("input_tokens", 0)
         categorization_output_tokens = categorization_result.get("output_tokens", 0)
+        query_category = categorization_result.get("query_category", "unknown")
+        rank = categorization_result.get("rank", 0)
+        
+        # Send categorization and ranking metadata
+        metadata_data = {
+            "type": "metadata",
+            "query_category": query_category,
+            "rank": rank,
+            "categorization_input_tokens": categorization_input_tokens,
+            "categorization_output_tokens": categorization_output_tokens
+        }
+        yield f"data: {json.dumps(metadata_data)}\n\n"
         
         if categorization_result.get("type") == "error" or categorization_result.get("query_category") == "unethical":
             deepseek_info = self.query_categorization_service.get_default_deepseek_model()
@@ -225,6 +237,7 @@ class AIContentStreamingService:
             "query_category": query_category,
             "selected_provider": selected_provider,
             "selected_model": selected_model,
+            "rank": rank,
             "ai_message_id": ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
             "message": make_json_serializable(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
         }
