@@ -40,7 +40,23 @@ class MessageService:
         self.message_repository = MessageRepository(db)
         self.conversation_repository = ConversationRepository(db)
 
-    def create_message(self, content: str, sender_id: int, conversation_uuid: str) -> Dict[str, Any]:
+    def _get_model_name_from_message(self, message) -> Optional[str]:
+        """
+        Extract model name from message's QueryUsage relationship.
+        
+        Args:
+            message: Message object with loaded QueryUsage relationships
+            
+        Returns:
+            Optional[str]: Model name if found, None otherwise
+        """
+        if hasattr(message, 'output_query_usages') and message.output_query_usages:
+            # Get the first QueryUsage record (there should typically be only one)
+            query_usage = message.output_query_usages[0]
+            return query_usage.selected_model
+        return None
+
+    def create_message(self, content: str, sender_id: int, conversation_uuid: str, parent_message_id: int = None) -> Dict[str, Any]:
         """
         Create a new message in a conversation.
         
@@ -48,6 +64,7 @@ class MessageService:
             content: Content of the message
             sender_id: ID of the user sending the message
             conversation_uuid: UUID of the conversation (decoded)
+            parent_message_id: ID of the parent message (optional)
             
         Returns:
             Dict containing message data or error response
@@ -79,7 +96,7 @@ class MessageService:
                     error_id="MSG_CREATE_004"
                 )
             
-            message = self.message_repository.create_message(content, sender_id, conversation.id)
+            message = self.message_repository.create_message(content, sender_id, conversation.id, parent_message_id)
             
             participant_ids = self.conversation_repository.get_conversation_participants(conversation.id)
             self.message_repository.add_message_users(message.id, participant_ids)
@@ -88,10 +105,13 @@ class MessageService:
             
             
             sender = message.sender
+            message_dict = message.to_dict()
+            message_dict["model_name"] = self._get_model_name_from_message(message)
+            
             return {
                 "success": True,
                 "data": MessageData(
-                    **message.to_dict()
+                    **message_dict
                 ).model_dump()
             }
             
@@ -135,7 +155,9 @@ class MessageService:
             
             message_items = []
             for msg in result["messages"]:
-                message_items.append(MessageData(**msg.to_dict()).model_dump())
+                message_dict = msg.to_dict()
+                message_dict["model_name"] = self._get_model_name_from_message(msg)
+                message_items.append(MessageData(**message_dict).model_dump())
                 
             return {
                 "success": True,
@@ -195,9 +217,11 @@ class MessageService:
             
             if self.message_repository.update_message_content(message.id, content):
                 self.db.commit()
+                message_dict = message.to_dict()
+                message_dict["model_name"] = self._get_model_name_from_message(message)
                 return {
                     "success": True,
-                    "data": message.to_dict()
+                    "data": message_dict
                 }
             else:
                 return create_error_response(
@@ -255,4 +279,98 @@ class MessageService:
             return create_error_response(
                 ERROR_MESSAGE_DELETION_FAILED,
                 error_id="MSG_DELETE_004"
+            )
+
+    def get_message_for_regeneration(self, message_uuid: str, user_id: int) -> Dict[str, Any]:
+        """
+        Get a message and its parent message for regeneration purposes.
+        
+        Args:
+            message_uuid: UUID of the message (decoded)
+            user_id: ID of the user requesting the message
+            
+        Returns:
+            Dict containing parent message data or error response
+        """
+        try:
+            message = self.message_repository.get_message_by_uuid(message_uuid)
+            
+            if not message:
+                return create_error_response(
+                    ERROR_MESSAGE_NOT_FOUND,
+                    error_id="MSG_REGENERATE_001"
+                )
+            
+            if not self.conversation_repository.check_user_access_to_conversation(message.conversation_id, user_id):
+                return create_error_response(
+                    ERROR_MESSAGE_ACCESS_DENIED,
+                    error_id="MSG_REGENERATE_002"
+                )
+            
+            parent_message = None
+            if message.parent_message_id:
+                parent_message = self.message_repository.get_message_by_id(message.parent_message_id)
+                if not parent_message:
+                    return create_error_response(
+                        ERROR_MESSAGE_NOT_FOUND,
+                        error_id="MSG_REGENERATE_003"
+                    )
+            else:
+                return create_error_response(
+                    ERROR_MESSAGE_NOT_FOUND,
+                    error_id="MSG_REGENERATE_004",
+                    custom_message="Message has no parent message for regeneration"
+                )
+            
+            parent_message_dict = parent_message.to_dict()
+            parent_message_dict["model_name"] = self._get_model_name_from_message(parent_message)
+            
+            current_message_dict = message.to_dict()
+            current_message_dict["model_name"] = self._get_model_name_from_message(message)
+            
+            return {
+                "success": True,
+                "data": {
+                    "parent_message": MessageData(**parent_message_dict).model_dump(),
+                    "current_message": MessageData(**current_message_dict).model_dump()
+                }
+            }
+            
+        except Exception as e:
+            return create_error_response(
+                ERROR_MESSAGE_NOT_FOUND,
+                error_id="MSG_REGENERATE_005"
+            )
+
+    def get_message_id_by_uuid(self, message_uuid: str) -> Dict[str, Any]:
+        """
+        Get message ID by UUID.
+        
+        Args:
+            message_uuid: UUID of the message (decoded)
+            
+        Returns:
+            Dict containing message ID or error response
+        """
+        try:
+            message = self.message_repository.get_message_by_uuid(message_uuid)
+            
+            if not message:
+                return create_error_response(
+                    ERROR_MESSAGE_NOT_FOUND,
+                    error_id="MSG_GET_ID_001"
+                )
+            
+            return {
+                "success": True,
+                "data": {
+                    "id": message.id,
+                    "uuid": message.uuid
+                }
+            }
+            
+        except Exception as e:
+            return create_error_response(
+                ERROR_MESSAGE_NOT_FOUND,
+                error_id="MSG_GET_ID_002"
             ) 

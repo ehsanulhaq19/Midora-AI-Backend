@@ -234,3 +234,15 @@ class ConversationService:
             }
         
         return {"valid": True} 
+    
+    def get_conversation_by_message_uuid(self, message_uuid: str) -> Dict[str, Any]:
+        """
+        Get conversation by message UUID.
+        
+        Args:
+            message_uuid: UUID of the message
+            
+        Returns:
+            Dict containing conversation data or error response
+        """
+        return self.conversation_repository.get_conversation_by_message_uuid(message_uuid)

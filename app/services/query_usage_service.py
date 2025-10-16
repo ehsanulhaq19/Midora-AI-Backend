@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from typing import Dict, Any, Optional
 from app.repositories.query_usage_repository import QueryUsageRepository
+from app.repositories.message_repository import MessageRepository
 from app.schemas.query_usage import QueryUsageCreate, QueryUsageUpdate, QueryUsageResponse
 from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
@@ -91,8 +92,8 @@ class QueryUsageService:
                                 selected_provider: str,
                                 query_category: str,
                                 model_selection_type: int = MODEL_SELECTION_AUTO,
-                                input_message_id: Optional[str] = None,
-                                output_message_id: Optional[str] = None,
+                                input_message_uuid: Optional[str] = None,
+                                output_message_uuid: Optional[str] = None,
                                 status: int = STATUS_PENDING,
                                 additional_input_tokens: int = 0,
                                 additional_output_tokens: int = 0) -> Dict[str, Any]:
@@ -107,8 +108,8 @@ class QueryUsageService:
             selected_provider: Selected AI provider
             query_category: Query category
             model_selection_type: Model selection type (auto/manual)
-            input_message_id: Input message ID
-            output_message_id: Output message ID
+            input_message_uuid: Input message UUID
+            output_message_uuid: Output message UUID
             status: Query usage status
             additional_input_tokens: Additional input tokens from categorization/other services
             additional_output_tokens: Additional output tokens from categorization/other services
@@ -124,12 +125,17 @@ class QueryUsageService:
             
             # Calculate SM and UPM counts
             token_counts = self._calculate_sm_upm_counts(total_tokens)
+            message_repo = MessageRepository(self.db)
+            print("input_message_uuid, output_message_uuid = =  = = = ", input_message_uuid, output_message_uuid)
+            input_message = message_repo.get_message_by_uuid(input_message_uuid)
+            output_message = message_repo.get_message_by_uuid(output_message_uuid)
             
+            print("input_message, output_message = =  = = = ", input_message, output_message)
             # Create usage data
             usage_data = QueryUsageCreate(
                 user_id=user_id,
-                input_message_id=input_message_id,
-                output_message_id=output_message_id,
+                input_message_id=input_message.id,
+                output_message_id=output_message.id,
                 input_tokens_count=input_tokens,
                 output_tokens_count=output_tokens,
                 status=status,

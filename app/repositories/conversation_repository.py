@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, desc, asc
 from app.models.conversation import Conversation
+from app.models.message import Message
 from app.models.conversation_user import ConversationUser
 from typing import Optional, List, Dict, Any
 from datetime import datetime
@@ -223,3 +224,15 @@ class ConversationRepository:
         
         # Apply ordering
         return query.order_by(direction(valid_fields[field_name])) 
+    
+    def get_conversation_by_message_uuid(self, message_uuid: str) -> Optional[Conversation]:
+        """
+        Get conversation by message UUID.
+        
+        Args:
+            message_uuid: UUID of the message
+            
+        Returns:
+            Optional[Conversation]: Conversation object if found, None otherwise
+        """
+        return self.db.query(Conversation).join(Message, Conversation.id == Message.conversation_id).filter(Message.uuid == message_uuid).first()

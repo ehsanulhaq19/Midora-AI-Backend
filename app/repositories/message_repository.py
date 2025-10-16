@@ -1,7 +1,8 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, desc, asc
 from app.models.message import Message
 from app.models.message_user import MessageUser
+from app.models.query_usage import QueryUsage
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 
@@ -54,7 +55,7 @@ class MessageRepository:
         # Default to descending created_at if invalid field
         return desc(Message.created_at)
 
-    def create_message(self, content: str, sender_id: int, conversation_id: int) -> Message:
+    def create_message(self, content: str, sender_id: int, conversation_id: int, parent_message_id: int = None) -> Message:
         """
         Create a new message.
         
@@ -62,14 +63,17 @@ class MessageRepository:
             content: Content of the message
             sender_id: ID of the user sending the message
             conversation_id: ID of the conversation
+            parent_message_id: ID of the parent message (optional)
             
         Returns:
             Message: Created message object
         """
+        print(f"parent_message_id repo: {parent_message_id}")
         message = Message(
             content=content.strip(),
             sender_id=sender_id,
-            conversation_id=conversation_id
+            conversation_id=conversation_id,
+            parent_message_id=parent_message_id
         )
         self.db.add(message)
         self.db.flush()
@@ -100,7 +104,37 @@ class MessageRepository:
         Returns:
             Optional[Message]: Message object if found, None otherwise
         """
-        return self.db.query(Message).filter(Message.uuid == message_uuid).first()
+        return self.db.query(Message).options(
+            joinedload(Message.sender),
+            joinedload(Message.output_query_usages)
+        ).filter(Message.uuid == message_uuid).first()
+
+    def get_message_by_id(self, message_id: int) -> Optional[Message]:
+        """
+        Get message by ID.
+        
+        Args:
+            message_id: ID of the message
+            
+        Returns:
+            Optional[Message]: Message object if found, None otherwise
+        """
+        return self.db.query(Message).options(
+            joinedload(Message.sender),
+            joinedload(Message.output_query_usages)
+        ).filter(Message.id == message_id).first()
+
+    def get_messages_by_parent_id(self, parent_message_id: int) -> List[Message]:
+        """
+        Get all messages that have the specified parent message ID.
+        
+        Args:
+            parent_message_id: ID of the parent message
+            
+        Returns:
+            List[Message]: List of child messages
+        """
+        return self.db.query(Message).filter(Message.parent_message_id == parent_message_id).all()
 
     def get_messages_for_conversation(self, conversation_id: int, user_id: int, page: int = 1, per_page: int = 20, order_by: str = "-created_at") -> Dict[str, Any]:
         """
@@ -121,6 +155,12 @@ class MessageRepository:
         messages_query = self.db.query(Message).join(
             MessageUser,
             Message.id == MessageUser.message_id
+        ).outerjoin(
+            QueryUsage,
+            Message.id == QueryUsage.output_message_id
+        ).options(
+            joinedload(Message.sender),
+            joinedload(Message.output_query_usages)
         ).filter(
             and_(
                 Message.conversation_id == conversation_id,

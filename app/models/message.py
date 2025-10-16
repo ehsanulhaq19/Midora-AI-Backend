@@ -14,6 +14,7 @@ class Message(BaseModel):
     content = Column(Text, nullable=False)
     sender_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     conversation_id = Column(Integer, ForeignKey("conversations.id"), nullable=False)
+    parent_message_id = Column(Integer, ForeignKey("messages.id"), nullable=True)
     
     # Relationships
     sender = relationship("User", foreign_keys=[sender_id])
@@ -21,6 +22,9 @@ class Message(BaseModel):
     message_users = relationship("MessageUser", back_populates="message", cascade="all, delete-orphan")
     input_query_usages = relationship("QueryUsage", foreign_keys="QueryUsage.input_message_id", back_populates="input_message")
     output_query_usages = relationship("QueryUsage", foreign_keys="QueryUsage.output_message_id", back_populates="output_message")
+    
+    # Parent-child message relationships
+    parent_message = relationship("Message", remote_side="Message.id", backref="child_messages")
 
     def __repr__(self):
         """
@@ -49,6 +53,7 @@ class Message(BaseModel):
             "sender_id": self.sender_id,
             "sender": self.sender.to_dict(),
             "conversation_id": self.conversation_id,
+            "parent_message_id": self.parent_message_id,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

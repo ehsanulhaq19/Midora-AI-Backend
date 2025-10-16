@@ -19,6 +19,8 @@ from app.services.query_categorization_service import QueryCategorizationService
 from app.repositories.user_repository import UserRepository
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.utils.response_handler import make_json_serializable
+from app.schemas.message import MessageResponse
+from app.services.uuid_service import uuid_service
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +55,7 @@ class AIContentStreamingService:
         user_id: int,
         conversation_uuid: str,
         conversation_original_uuid: str,
-        user_message_id: int,
+        user_message_uuid: str,
         user_message_data: Dict[str, Any],
         ai_model_uuid: str = None
     ) -> AsyncGenerator[str, None]:
@@ -65,7 +67,7 @@ class AIContentStreamingService:
             user_id: ID of the user
             conversation_uuid: Encoded conversation UUID
             conversation_original_uuid: Original conversation UUID
-            user_message_id: User message ID
+            user_message_uuid: User message UUID
             user_message_data: User message data
             ai_model_uuid: Optional encoded AI model UUID (manual mode)
             
@@ -76,8 +78,7 @@ class AIContentStreamingService:
             metadata = {
                 "type": "initial_metadata",
                 "conversation_uuid": conversation_uuid,
-                "message_id": user_message_id,
-                "message": make_json_serializable(user_message_data)
+                "message": get_stream_message(user_message_data)
             }
             yield f"data: {json.dumps(metadata)}\n\n"
             
@@ -88,13 +89,13 @@ class AIContentStreamingService:
             if ai_model_uuid:
                 async for chunk in self._handle_manual_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_id, ai_model_uuid
+                    user_message_uuid, user_message_data, ai_model_uuid
                 ):
                     yield chunk
             else:
                 async for chunk in self._handle_auto_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_id
+                    user_message_uuid, user_message_data
                 ):
                     yield chunk
                     
@@ -109,7 +110,8 @@ class AIContentStreamingService:
         user_id: int,
         conversation_uuid: str,
         conversation_original_uuid: str,
-        user_message_id: int,
+        user_message_uuid: str,
+        user_message_data: Dict[str, Any],
         ai_model_uuid: str
     ) -> AsyncGenerator[str, None]:
         """
@@ -122,7 +124,8 @@ class AIContentStreamingService:
             user_id: ID of the user
             conversation_uuid: Encoded conversation UUID
             conversation_original_uuid: Original conversation UUID
-            user_message_id: User message ID
+            user_message_uuid: User message UUID
+            user_message_data: User message data
             ai_model_uuid: Encoded AI model UUID
             
         Yields:
@@ -171,8 +174,8 @@ class AIContentStreamingService:
                 selected_provider=deepseek_info.get("provider_name", "DeepSeek"),
                 query_category="unethical",
                 model_selection_type=1,
-                input_message_id=user_message_id,
-                output_message_id=None,
+                input_message_uuid=user_message_uuid,
+                output_message_uuid=None,
                 status=STATUS_DECLINED,
                 additional_input_tokens=categorization_input_tokens,
                 additional_output_tokens=categorization_output_tokens
@@ -224,11 +227,16 @@ class AIContentStreamingService:
                     yield f"data: {json.dumps(chunk_data)}\n\n"
                     await asyncio.sleep(0.01)
         
+        # Get parent message ID from UUID
+        parent_message_result = self.message_service.get_message_id_by_uuid(user_message_uuid)
+        parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+        
         bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
         ai_message_result = self.message_service.create_message(
             content=full_content,
             sender_id=bot_user_obj.id,
-            conversation_uuid=conversation_original_uuid
+            conversation_uuid=conversation_original_uuid,
+            parent_message_id=parent_message_id
         )
         
         completion_data = {
@@ -238,11 +246,11 @@ class AIContentStreamingService:
             "selected_provider": selected_provider,
             "selected_model": selected_model,
             "rank": rank,
-            "ai_message_id": ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
-            "message": make_json_serializable(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
+            "message": get_stream_message(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
         
+        output_message_uuid = uuid_service.decode_uuid(ai_message_result.get("data", {}).get("uuid")) if ai_message_result.get("success") else None
         self.query_usage_service.create_query_usage_record(
             user_id=user_id,
             input_content=user_query,
@@ -251,8 +259,8 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             model_selection_type=1,
-            input_message_id=user_message_id,
-            output_message_id=ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
+            input_message_uuid=user_message_uuid,
+            output_message_uuid=output_message_uuid if output_message_uuid else None,
             status=STATUS_SUCCESS,
             additional_input_tokens=categorization_input_tokens,
             additional_output_tokens=categorization_output_tokens
@@ -264,7 +272,8 @@ class AIContentStreamingService:
         user_id: int,
         conversation_uuid: str,
         conversation_original_uuid: str,
-        user_message_id: int
+        user_message_uuid: str,
+        user_message_data: Dict[str, Any]
     ) -> AsyncGenerator[str, None]:
         """
         Handle auto mode where system selects model based on categorization and ranking.
@@ -274,7 +283,8 @@ class AIContentStreamingService:
             user_id: ID of the user
             conversation_uuid: Encoded conversation UUID
             conversation_original_uuid: Original conversation UUID
-            user_message_id: User message ID
+            user_message_uuid: User message UUID
+            user_message_data: User message data
             
         Yields:
             SSE formatted stream messages
@@ -304,7 +314,7 @@ class AIContentStreamingService:
         
         if result_type == "error_unethical":
             async for chunk in self._handle_unethical_query(
-                result, user_id, conversation_uuid, user_message_id,
+                result, user_id, conversation_uuid, user_message_uuid, user_message_data,
                 default_provider, default_model, query_category,
                 categorization_input_tokens, categorization_output_tokens
             ):
@@ -314,7 +324,7 @@ class AIContentStreamingService:
         if result_type == "low_rank_direct_answer":
             async for chunk in self._handle_low_rank_query(
                 result, user_id, conversation_uuid, conversation_original_uuid,
-                user_message_id, default_provider, default_model, query_category, rank,
+                user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens
             ):
                 yield chunk
@@ -323,7 +333,7 @@ class AIContentStreamingService:
         if result_type == "model_list":
             async for chunk in self._handle_high_rank_query(
                 result, user_id, conversation_uuid, conversation_original_uuid,
-                user_message_id, query_category, rank,
+                user_message_uuid, user_message_data, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens
             ):
                 yield chunk
@@ -332,7 +342,7 @@ class AIContentStreamingService:
         if result_type == "fallback":
             async for chunk in self._handle_fallback_query(
                 result, user_id, conversation_uuid, conversation_original_uuid,
-                user_message_id, default_provider, default_model, query_category, rank,
+                user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens
             ):
                 yield chunk
@@ -346,7 +356,7 @@ class AIContentStreamingService:
         }
         async for chunk in self._handle_fallback_query(
             fallback_result, user_id, conversation_uuid, conversation_original_uuid,
-            user_message_id, default_provider, default_model, query_category, rank,
+            user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
             categorization_input_tokens, categorization_output_tokens
         ):
             yield chunk
@@ -356,7 +366,8 @@ class AIContentStreamingService:
         result: Dict[str, Any],
         user_id: int,
         conversation_uuid: str,
-        user_message_id: int,
+        user_message_uuid: str,
+        user_message_data: Dict[str, Any],
         selected_provider: str,
         selected_model: str,
         query_category: str,
@@ -370,7 +381,8 @@ class AIContentStreamingService:
             result: Categorization result
             user_id: User ID
             conversation_uuid: Encoded conversation UUID
-            user_message_id: User message ID
+            user_message_uuid: User message UUID
+            user_message_data: User message data
             selected_provider: Provider name (DeepSeek)
             selected_model: Model name
             query_category: Query category
@@ -396,8 +408,8 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             model_selection_type=0,
-            input_message_id=user_message_id,
-            output_message_id=None,
+            input_message_uuid=user_message_uuid,
+            output_message_uuid=None,
             status=STATUS_DECLINED,
             additional_input_tokens=categorization_input_tokens,
             additional_output_tokens=categorization_output_tokens
@@ -409,7 +421,8 @@ class AIContentStreamingService:
         user_id: int,
         conversation_uuid: str,
         conversation_original_uuid: str,
-        user_message_id: int,
+        user_message_uuid: str,
+        user_message_data: Dict[str, Any],
         selected_provider: str,
         selected_model: str,
         query_category: str,
@@ -456,11 +469,16 @@ class AIContentStreamingService:
             yield f"data: {json.dumps(chunk_data)}\n\n"
             await asyncio.sleep(0.01)
         
+        # Get parent message ID from UUID
+        parent_message_result = self.message_service.get_message_id_by_uuid(user_message_uuid)
+        parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+        
         bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
         ai_message_result = self.message_service.create_message(
             content=direct_content,
             sender_id=bot_user_obj.id,
-            conversation_uuid=conversation_original_uuid
+            conversation_uuid=conversation_original_uuid,
+            parent_message_id=parent_message_id
         )
         
         completion_data = {
@@ -470,11 +488,11 @@ class AIContentStreamingService:
             "selected_provider": selected_provider,
             "selected_model": selected_model,
             "rank": rank,
-            "ai_message_id": ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
-            "message": make_json_serializable(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
+            "message": get_stream_message(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
         
+        output_message_uuid = uuid_service.decode_uuid(ai_message_result.get("data", {}).get("uuid")) if ai_message_result.get("success") else None
         self.query_usage_service.create_query_usage_record(
             user_id=user_id,
             input_content="[Query answered directly]",
@@ -483,8 +501,8 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             model_selection_type=0,
-            input_message_id=user_message_id,
-            output_message_id=ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
+            input_message_uuid=user_message_uuid,
+            output_message_uuid=output_message_uuid if output_message_uuid else None,
             status=STATUS_SUCCESS,
             additional_input_tokens=categorization_input_tokens,
             additional_output_tokens=categorization_output_tokens
@@ -496,7 +514,8 @@ class AIContentStreamingService:
         user_id: int,
         conversation_uuid: str,
         conversation_original_uuid: str,
-        user_message_id: int,
+        user_message_uuid: str,
+        user_message_data: Dict[str, Any],
         query_category: str,
         rank: int,
         categorization_input_tokens: int,
@@ -596,11 +615,16 @@ class AIContentStreamingService:
                 yield f"data: {json.dumps(chunk_data)}\n\n"
                 await asyncio.sleep(0.01)
         
+        # Get parent message ID from UUID
+        parent_message_result = self.message_service.get_message_id_by_uuid(user_message_uuid)
+        parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+        
         bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
         ai_message_result = self.message_service.create_message(
             content=full_content,
             sender_id=bot_user_obj.id,
-            conversation_uuid=conversation_original_uuid
+            conversation_uuid=conversation_original_uuid,
+            parent_message_id=parent_message_id
         )
         
         completion_data = {
@@ -610,11 +634,11 @@ class AIContentStreamingService:
             "selected_provider": selected_provider,
             "selected_model": selected_model,
             "rank": rank,
-            "ai_message_id": ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
-            "message": make_json_serializable(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
+            "message": get_stream_message(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
         
+        output_message_uuid = uuid_service.decode_uuid(ai_message_result.get("data", {}).get("uuid")) if ai_message_result.get("success") else None
         self.query_usage_service.create_query_usage_record(
             user_id=user_id,
             input_content=user_query,
@@ -623,8 +647,8 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             model_selection_type=0,
-            input_message_id=user_message_id,
-            output_message_id=ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
+            input_message_uuid=user_message_uuid,
+            output_message_uuid=output_message_uuid if output_message_uuid else None,
             status=STATUS_SUCCESS,
             additional_input_tokens=categorization_input_tokens,
             additional_output_tokens=categorization_output_tokens
@@ -636,7 +660,8 @@ class AIContentStreamingService:
         user_id: int,
         conversation_uuid: str,
         conversation_original_uuid: str,
-        user_message_id: int,
+        user_message_uuid: str,
+        user_message_data: Dict[str, Any],
         selected_provider: str,
         selected_model: str,
         query_category: str,
@@ -683,11 +708,16 @@ class AIContentStreamingService:
             yield f"data: {json.dumps(chunk_data)}\n\n"
             await asyncio.sleep(0.01)
         
+        # Get parent message ID from UUID
+        parent_message_result = self.message_service.get_message_id_by_uuid(user_message_uuid)
+        parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+        
         bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
         ai_message_result = self.message_service.create_message(
             content=fallback_content,
             sender_id=bot_user_obj.id,
-            conversation_uuid=conversation_original_uuid
+            conversation_uuid=conversation_original_uuid,
+            parent_message_id=parent_message_id
         )
         
         completion_data = {
@@ -697,11 +727,11 @@ class AIContentStreamingService:
             "selected_provider": selected_provider,
             "selected_model": selected_model,
             "rank": rank,
-            "ai_message_id": ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
-            "message": make_json_serializable(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
+            "message": get_stream_message(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
         
+        output_message_uuid = uuid_service.decode_uuid(ai_message_result.get("data", {}).get("uuid")) if ai_message_result.get("success") else None
         self.query_usage_service.create_query_usage_record(
             user_id=user_id,
             input_content="[Query fallback]",
@@ -710,10 +740,13 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             model_selection_type=0,
-            input_message_id=user_message_id,
-            output_message_id=ai_message_result.get("data", {}).get("message", {}).get("id") if ai_message_result.get("success") else None,
+            input_message_uuid=user_message_uuid,
+            output_message_uuid=output_message_uuid if output_message_uuid else None,
             status=STATUS_SUCCESS,
             additional_input_tokens=categorization_input_tokens,
             additional_output_tokens=categorization_output_tokens
         )
 
+def get_stream_message(message_data: Dict[str, Any]) -> str:
+    message_data["uuid"] = uuid_service.encode_uuid(message_data["uuid"])
+    return make_json_serializable(MessageResponse(**message_data).model_dump())

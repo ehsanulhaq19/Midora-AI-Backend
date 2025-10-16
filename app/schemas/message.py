@@ -27,6 +27,8 @@ class MessageResponse(MessageBase, BaseResponseSchema):
     Message response model with automatic UUID encoding.
     """
     uuid: str  # This will automatically contain the encoded UUID
+    sender: UserResponse
+    model_name: Optional[str] = None  # Model name from QueryUsage if available
     created_at: Optional[datetime]
     updated_at: Optional[datetime]
 
@@ -42,5 +44,6 @@ class MessageData(MessageBase):
     """
     sender: UserResponse
     uuid: str
+    model_name: Optional[str] = None  # Model name from QueryUsage if available
     created_at: Optional[datetime]
     updated_at: Optional[datetime]

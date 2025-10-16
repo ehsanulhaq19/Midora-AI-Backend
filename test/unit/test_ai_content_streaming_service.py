@@ -331,7 +331,8 @@ class TestModelSelectionType:
                                     user_id=1,
                                     conversation_uuid="uuid",
                                     conversation_original_uuid="orig-uuid",
-                                    user_message_id=1,
+                                    user_message_uuid="message-uuid",
+                                    user_message_data={"id": 1, "uuid": "message-uuid"},
                                     ai_model_uuid="model-uuid"
                                 ):
                                     pass
@@ -365,7 +366,8 @@ class TestModelSelectionType:
                                 user_id=1,
                                 conversation_uuid="uuid",
                                 conversation_original_uuid="orig-uuid",
-                                user_message_id=1,
+                                user_message_uuid="message-uuid",
+                                user_message_data={"id": 1, "uuid": "message-uuid"},
                                 selected_provider="DeepSeek",
                                 selected_model="deepseek-chat",
                                 query_category="general",

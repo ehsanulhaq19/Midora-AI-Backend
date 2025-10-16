@@ -8,7 +8,7 @@ from app.services.uuid_service import uuid_service
 from app.schemas.message import (
     MessageCreate,
     MessageUpdate,
-    MessageData,
+    MessageResponse,
     MessageResponse,
     MessageListResponse
 )
@@ -23,7 +23,7 @@ from app.constants.error_types import (
 router = APIRouter()
 security = HTTPBearer()
 
-@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[MessageData])
+@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[MessageResponse])
 async def get_messages(
     conversation_uuid: str,
     page: int = Query(1, ge=1, description="Page number"),

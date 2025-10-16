@@ -29,7 +29,8 @@ from app.constants.error_types import (
     ERROR_MESSAGE_CREATION_FAILED,
     ERROR_INVALID_CONVERSATION_UUID,
     ERROR_UNETHICAL_CONTENT,
-    ERROR_AI_MODEL_NOT_FOUND
+    ERROR_AI_MODEL_NOT_FOUND,
+    ERROR_MESSAGE_NOT_FOUND
 )
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.schemas.response import SuccessResponse
@@ -48,6 +49,11 @@ class ContentGenerationRequest(BaseModel):
     query: str
     conversation_uuid: Optional[str] = None
     stream: Optional[bool] = False
+    ai_model_uuid: Optional[str] = None
+
+class RegenerateRequest(BaseModel):
+    """Request model for message regeneration"""
+    message_uuid: str
     ai_model_uuid: Optional[str] = None
 
 
@@ -117,7 +123,7 @@ async def generate_content(
     conversation_original_uuid = None
     
     if not conversation_uuid:
-        conversation_name = f"AI Chat - {request.query[:50]}..." if len(request.query) > 50 else f"AI Chat - {request.query}"
+        conversation_name = f"{request.query[:50]}..." if len(request.query) > 50 else f"{request.query}"
         
         conversation_result = conversation_service.create_conversation(
             name=conversation_name,
@@ -209,10 +215,15 @@ async def generate_content(
                 error_id="AI_GEN_010"
             )
     
+    # Get parent message ID from UUID
+    parent_message_result = message_service.get_message_id_by_uuid(user_message_result.get("data", {}).get("uuid"))
+    parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+    
     ai_message_result = message_service.create_message(
         content=result.get("content", ""),
         sender_id=bot_user_obj.id,
-        conversation_uuid=conversation_original_uuid
+        conversation_uuid=conversation_original_uuid,
+        parent_message_id=parent_message_id
     )
     
     # Create query usage record after AI message is created
@@ -224,8 +235,8 @@ async def generate_content(
         selected_provider=result.get("selected_provider", "unknown"),
         query_category=result.get("query_category", "unknown"),
         model_selection_type=0,  # Auto selection
-        input_message_id=user_message_result.get("data", {}).get("id"),
-        output_message_id=ai_message_result.get("data", {}).get("id") if ai_message_result.get("success") else None,
+        input_message_uuid=user_message_result.get("data", {}).get("uuid"),
+        output_message_uuid=ai_message_result.get("data", {}).get("uuid") if ai_message_result.get("success") else None,
         status=status
     )
     
@@ -268,6 +279,7 @@ async def generate_content_stream(
     2. Auto Mode: No ai_model_uuid - Uses categorization and ranking for model selection
     
     The response is streamed as Server-Sent Events (SSE) with status messages at each step.
+    Creates a parent-child relationship between the user query message and AI response message.
     
     Args:
         request: Content generation request with query and optional conversation UUID and model UUID
@@ -314,7 +326,7 @@ async def generate_content_stream(
     
     if not conversation_uuid:
         conversation_result = conversation_service.create_conversation(
-            name=f"Chat - {request.query[:50]}...",
+            name=f"{request.query[:50]}...",
             created_by=current_user["id"]
         )
         
@@ -355,18 +367,18 @@ async def generate_content_stream(
         )
     
     streaming_service = AIContentStreamingService(db)
-    
     async def generate_stream() -> AsyncGenerator[str, None]:
         """
         Generate streaming content using AIContentStreamingService.
         Delegates all streaming logic to the dedicated service.
         """
+        
         async for chunk in streaming_service.generate_stream(
             user_query=request.query,
             user_id=current_user["id"],
             conversation_uuid=conversation_uuid,
             conversation_original_uuid=conversation_original_uuid,
-            user_message_id=user_message_result.get("data", {}).get("message", {}).get("id"),
+            user_message_uuid=user_message_result.get("data", {}).get("uuid"),
             user_message_data=user_message_result.get("data", {}),
             ai_model_uuid=request.ai_model_uuid
         ):
@@ -374,6 +386,121 @@ async def generate_content_stream(
     
     return StreamingResponse(
         generate_stream(),
+        media_type="text/plain",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "Content-Type": "text/event-stream",
+        }
+    )
+
+@router.post("/regenerate-stream")
+async def regenerate_content_stream(
+    request: RegenerateRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db),
+    ai_routing_service: AIRoutingService = Depends(get_ai_routing_service)
+):
+    """
+    Regenerate AI content stream based on parent message.
+    
+    This endpoint:
+    1. Takes a message UUID and finds its parent message
+    2. Uses the parent message content as the query for regeneration
+    3. Generates a new AI response stream
+    4. Saves the new response as a message with the same parent_message_id
+    
+    Args:
+        request: Regeneration request with message UUID and optional AI model UUID
+        credentials: HTTP Bearer token credentials
+        db: Database session
+        
+    Returns:
+        StreamingResponse: Real-time content stream with status messages
+    """
+    auth_service = AuthService(db)
+    current_user = auth_service.get_current_user(credentials.credentials)
+    
+    if not current_user:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="AI_REGENERATE_STREAM_001"
+        )
+    
+    message_service = MessageService(db)
+    bot_service = BotUserService(db)
+    
+    bot_user = bot_service.get_bot_user()
+    if not bot_user:
+        raise_http_exception(
+            error_type=ERROR_BOT_USER_NOT_FOUND,
+            custom_message="Bot user not found in the system",
+            error_id="AI_REGENERATE_STREAM_002"
+        )
+    
+    from app.repositories.user_repository import UserRepository
+    user_repo = UserRepository(db)
+    bot_user_obj = user_repo.get_user_by_email("bot@midora.ai")
+    if not bot_user_obj:
+        raise_http_exception(
+            error_type=ERROR_BOT_USER_NOT_FOUND,
+            custom_message="Bot user not found in the system",
+            error_id="AI_REGENERATE_STREAM_002"
+        )
+    
+    try:
+        message_original_uuid = uuid_service.decode_uuid(request.message_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_CONVERSATION_UUID,
+            custom_message="Invalid message UUID format",
+            error_id="AI_REGENERATE_STREAM_003"
+        )
+    
+    message_result = message_service.get_message_for_regeneration(
+        message_original_uuid, 
+        current_user["id"]
+    )
+    if not message_result.get("success"):
+        raise_http_exception(
+            error_type=ERROR_MESSAGE_NOT_FOUND,
+            custom_message=message_result.get("error_message", "Message not found or access denied"),
+            error_id="AI_REGENERATE_STREAM_004"
+        )
+    
+    parent_message_data = message_result["data"]["parent_message"]
+    current_message_data = message_result["data"]["current_message"]
+    conversation_service = ConversationService(db)
+    conversation_result = conversation_service.get_conversation_by_message_uuid(current_message_data["uuid"])
+    if not conversation_result:
+        raise_http_exception(
+            error_type=ERROR_INVALID_CONVERSATION_UUID,
+            custom_message="Conversation not found",
+            error_id="AI_REGENERATE_STREAM_005"
+        )
+    conversation_original_uuid = conversation_result.uuid
+    conversation_uuid = uuid_service.encode_uuid(conversation_original_uuid)
+    streaming_service = AIContentStreamingService(db)
+    
+    async def generate_regenerate_stream() -> AsyncGenerator[str, None]:
+        """
+        Generate streaming content for regeneration using AIContentStreamingService.
+        """
+        
+        async for chunk in streaming_service.generate_stream(
+            user_query=parent_message_data["content"],
+            user_id=current_user["id"],
+            conversation_uuid=conversation_uuid,
+            conversation_original_uuid=conversation_original_uuid,
+            user_message_uuid=current_message_data["uuid"],
+            user_message_data=current_message_data,
+            ai_model_uuid=request.ai_model_uuid
+        ):
+            yield chunk
+    
+    return StreamingResponse(
+        generate_regenerate_stream(),
         media_type="text/plain",
         headers={
             "Cache-Control": "no-cache",

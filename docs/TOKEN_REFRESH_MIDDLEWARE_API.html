@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Token Refresh Middleware API Documentation</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .code-block {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 15px;
+            margin: 15px 0;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+        }
+        .highlight {
+            background-color: #fff3cd;
+            border: 1px solid #ffeaa7;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        .error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        .success {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        .info {
+            background-color: #d1ecf1;
+            border: 1px solid #bee5eb;
+            color: #0c5460;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 15px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+            font-weight: bold;
+        }
+        .endpoint {
+            background-color: #e8f4f8;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            color: white;
+            margin-right: 10px;
+        }
+        .get { background-color: #28a745; }
+        .post { background-color: #007bff; }
+        .put { background-color: #ffc107; color: #212529; }
+        .delete { background-color: #dc3545; }
+        ul, ol {
+            padding-left: 30px;
+        }
+        li {
+            margin: 8px 0;
+        }
+        .toc {
+            background-color: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        .toc ul {
+            list-style-type: none;
+            padding-left: 0;
+        }
+        .toc li {
+            margin: 5px 0;
+        }
+        .toc a {
+            text-decoration: none;
+            color: #007bff;
+        }
+        .toc a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Token Refresh Middleware API Documentation</h1>
+        
+        <div class="info">
+            <strong>Version:</strong> 1.0.0<br>
+            <strong>Last Updated:</strong> January 2025<br>
+            <strong>Middleware Type:</strong> Authentication & Authorization
+        </div>
+
+        <div class="toc">
+            <h3>Table of Contents</h3>
+            <ul>
+                <li><a href="#overview">1. Overview</a></li>
+                <li><a href="#features">2. Features</a></li>
+                <li><a href="#architecture">3. Architecture</a></li>
+                <li><a href="#implementation">4. Implementation</a></li>
+                <li><a href="#configuration">5. Configuration</a></li>
+                <li><a href="#usage">6. Usage</a></li>
+                <li><a href="#api-reference">7. API Reference</a></li>
+                <li><a href="#error-handling">8. Error Handling</a></li>
+                <li><a href="#security">9. Security Considerations</a></li>
+                <li><a href="#testing">10. Testing</a></li>
+                <li><a href="#troubleshooting">11. Troubleshooting</a></li>
+            </ul>
+        </div>
+
+        <h2 id="overview">1. Overview</h2>
+        <p>The <strong>Token Refresh Middleware</strong> is an automatic token management system that intercepts API requests to check and refresh expired access tokens. It provides seamless user experience by automatically refreshing tokens without requiring user intervention.</p>
+
+        <div class="highlight">
+            <strong>Key Benefits:</strong>
+            <ul>
+                <li>Automatic token refresh for expired access tokens</li>
+                <li>Seamless user experience without re-authentication</li>
+                <li>Secure token management with HTTP-only cookies</li>
+                <li>Configurable exclusion paths for public endpoints</li>
+                <li>Comprehensive error handling and logging</li>
+            </ul>
+        </div>
+
+        <h2 id="features">2. Features</h2>
+        <h3>2.1 Core Features</h3>
+        <ul>
+            <li><strong>Automatic Token Validation:</strong> Checks if access tokens are expired before processing requests</li>
+            <li><strong>Token Refresh:</strong> Automatically refreshes expired tokens using valid refresh tokens</li>
+            <li><strong>Cookie Management:</strong> Sets new access tokens as HTTP-only cookies in responses</li>
+            <li><strong>Request Header Update:</strong> Updates authorization headers with new tokens</li>
+            <li><strong>Path Exclusion:</strong> Skips token refresh for public and authentication endpoints</li>
+        </ul>
+
+        <h3>2.2 Security Features</h3>
+        <ul>
+            <li>HTTP-only cookie storage for refresh tokens</li>
+            <li>Secure cookie settings for production environments</li>
+            <li>Token hashing for database storage</li>
+            <li>Automatic token expiration handling</li>
+        </ul>
+
+        <h2 id="architecture">3. Architecture</h2>
+        <h3>3.1 Middleware Flow</h3>
+        <div class="code-block">
+Request → Token Validation → Token Expired? → Refresh Token → Update Headers → Process Request → Set Cookies → Response
+        </div>
+
+        <h3>3.2 Component Interaction</h3>
+        <table>
+            <tr>
+                <th>Component</th>
+                <th>Responsibility</th>
+                <th>Dependencies</th>
+            </tr>
+            <tr>
+                <td>TokenRefreshMiddleware</td>
+                <td>Main middleware logic and request processing</td>
+                <td>AuthService, Database</td>
+            </tr>
+            <tr>
+                <td>AuthService</td>
+                <td>Token validation and creation</td>
+                <td>UserRepository, JWT</td>
+            </tr>
+            <tr>
+                <td>UserRepository</td>
+                <td>Database operations for user tokens</td>
+                <td>Database</td>
+            </tr>
+        </table>
+
+        <h2 id="implementation">4. Implementation</h2>
+        <h3>4.1 Middleware Registration</h3>
+        <div class="code-block">
+from app.middleware.token_refresh_middleware import TokenRefreshMiddleware
+
+app.add_middleware(TokenRefreshMiddleware)
+        </div>
+
+        <h3>4.2 Class Structure</h3>
+        <div class="code-block">
+class TokenRefreshMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app)
+    async def dispatch(self, request: Request, call_next: Callable) -> Response
+    def _should_skip_token_refresh(self, request: Request) -> bool
+    def _is_token_expired(self, token_payload: dict) -> bool
+    async def _refresh_access_token(self, request: Request, auth_service: AuthService) -> Optional[str]
+        </div>
+
+        <h2 id="configuration">5. Configuration</h2>
+        <h3>5.1 Environment Variables</h3>
+        <table>
+            <tr>
+                <th>Variable</th>
+                <th>Description</th>
+                <th>Default</th>
+            </tr>
+            <tr>
+                <td>JWT_EXPIRE_MINUTES</td>
+                <td>Access token expiration time in minutes</td>
+                <td>15</td>
+            </tr>
+            <tr>
+                <td>JWT_REFRESH_EXPIRE_MINUTES</td>
+                <td>Refresh token expiration time in minutes</td>
+                <td>10080 (7 days)</td>
+            </tr>
+            <tr>
+                <td>ENVIRONMENT</td>
+                <td>Application environment (production/development)</td>
+                <td>development</td>
+            </tr>
+        </table>
+
+        <h3>5.2 Excluded Paths</h3>
+        <div class="code-block">
+excluded_paths = {
+    "/", "/health", "/docs", "/redoc", "/openapi.json",
+    "/api/docs", "/api/openapi.json"
+}
+
+excluded_auth_paths = {
+    "/api/v1/auth/register", "/api/v1/auth/login",
+    "/api/v1/auth/check-email", "/api/v1/auth/forgot-password",
+    "/api/v1/auth/reset-password"
+}
+        </div>
+
+        <h2 id="usage">6. Usage</h2>
+        <h3>6.1 Basic Usage</h3>
+        <p>The middleware is automatically applied to all requests once registered. No additional configuration is required for basic functionality.</p>
+
+        <h3>6.2 Request Flow Example</h3>
+        <div class="code-block">
+# 1. Client sends request with expired access token
+GET /api/v1/conversations
+Authorization: Bearer expired_token
+Cookie: refresh_token=valid_refresh_token
+
+# 2. Middleware detects expired token and refreshes it
+# 3. Request is processed with new access token
+# 4. Response includes new access token in cookies
+Set-Cookie: access_token=new_token; HttpOnly; Secure; SameSite=Lax
+        </div>
+
+        <h3>6.3 Client-Side Integration</h3>
+        <div class="code-block">
+// JavaScript example for handling token refresh
+fetch('/api/v1/conversations', {
+    method: 'GET',
+    headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Content-Type': 'application/json'
+    },
+    credentials: 'include' // Important for cookie handling
+})
+.then(response => {
+    // New access token is automatically set in cookies
+    // No additional handling required
+    return response.json();
+})
+        </div>
+
+        <h2 id="api-reference">7. API Reference</h2>
+        <h3>7.1 Middleware Methods</h3>
+
+        <h4>dispatch(request, call_next)</h4>
+        <p><strong>Description:</strong> Main middleware entry point that processes requests and handles token refresh.</p>
+        <p><strong>Parameters:</strong></p>
+        <ul>
+            <li><code>request</code> (Request): FastAPI request object</li>
+            <li><code>call_next</code> (Callable): Next middleware or endpoint handler</li>
+        </ul>
+        <p><strong>Returns:</strong> Response object</p>
+
+        <h4>_should_skip_token_refresh(request)</h4>
+        <p><strong>Description:</strong> Determines if token refresh should be skipped for the given request.</p>
+        <p><strong>Parameters:</strong></p>
+        <ul>
+            <li><code>request</code> (Request): FastAPI request object</li>
+        </ul>
+        <p><strong>Returns:</strong> bool - True if token refresh should be skipped</p>
+
+        <h4>_is_token_expired(token_payload)</h4>
+        <p><strong>Description:</strong> Checks if a JWT token is expired.</p>
+        <p><strong>Parameters:</strong></p>
+        <ul>
+            <li><code>token_payload</code> (dict): Decoded JWT payload</li>
+        </ul>
+        <p><strong>Returns:</strong> bool - True if token is expired</p>
+
+        <h4>_refresh_access_token(request, auth_service)</h4>
+        <p><strong>Description:</strong> Refreshes access token using refresh token from cookies.</p>
+        <p><strong>Parameters:</strong></p>
+        <ul>
+            <li><code>request</code> (Request): FastAPI request object</li>
+            <li><code>auth_service</code> (AuthService): Authentication service instance</li>
+        </ul>
+        <p><strong>Returns:</strong> Optional[str] - New access token if refresh successful</p>
+
+        <h2 id="error-handling">8. Error Handling</h2>
+        <h3>8.1 Error Scenarios</h3>
+        <table>
+            <tr>
+                <th>Scenario</th>
+                <th>Behavior</th>
+                <th>Response</th>
+            </tr>
+            <tr>
+                <td>No Authorization Header</td>
+                <td>Skip token refresh</td>
+                <td>Continue to endpoint</td>
+            </tr>
+            <tr>
+                <td>Invalid Access Token</td>
+                <td>Skip token refresh</td>
+                <td>Continue to endpoint</td>
+            </tr>
+            <tr>
+                <td>Expired Access Token + Valid Refresh Token</td>
+                <td>Refresh token and continue</td>
+                <td>Set new cookies</td>
+            </tr>
+            <tr>
+                <td>Expired Access Token + Invalid Refresh Token</td>
+                <td>Skip refresh</td>
+                <td>Continue to endpoint</td>
+            </tr>
+        </table>
+
+        <h3>8.2 Error Response Format</h3>
+        <div class="code-block">
+{
+    "success": false,
+    "error_type": "INVALID_TOKEN",
+    "error_message": "Invalid or malformed authentication token."
+}
+        </div>
+
+        <h2 id="security">9. Security Considerations</h2>
+        <h3>9.1 Token Security</h3>
+        <ul>
+            <li>Access tokens are stored in memory only (not persisted)</li>
+            <li>Refresh tokens are stored as HTTP-only cookies</li>
+            <li>All tokens are hashed before database storage</li>
+            <li>Secure cookie settings in production environments</li>
+        </ul>
+
+        <h3>9.2 Security Best Practices</h3>
+        <div class="highlight">
+            <ul>
+                <li>Always use HTTPS in production</li>
+                <li>Set appropriate cookie security flags</li>
+                <li>Implement token rotation for enhanced security</li>
+                <li>Monitor for suspicious token refresh patterns</li>
+                <li>Use short-lived access tokens</li>
+            </ul>
+        </div>
+
+        <h2 id="testing">10. Testing</h2>
+        <h3>10.1 Unit Tests</h3>
+        <p>Comprehensive unit tests are available in <code>test/unit/test_token_refresh_middleware.py</code></p>
+
+        <h3>10.2 Test Coverage</h3>
+        <ul>
+            <li>Path exclusion logic</li>
+            <li>Token expiration detection</li>
+            <li>Token refresh functionality</li>
+            <li>Error handling scenarios</li>
+            <li>Security validations</li>
+        </ul>
+
+        <h3>10.3 Running Tests</h3>
+        <div class="code-block">
+# Run specific middleware tests
+pytest test/unit/test_token_refresh_middleware.py -v
+
+# Run all tests with coverage
+pytest --cov=app.middleware.token_refresh_middleware
+        </div>
+
+        <h2 id="troubleshooting">11. Troubleshooting</h2>
+        <h3>11.1 Common Issues</h3>
+
+        <h4>Issue: Tokens not being refreshed</h4>
+        <div class="error">
+            <strong>Possible Causes:</strong>
+            <ul>
+                <li>Refresh token is expired or invalid</li>
+                <li>User not found in database</li>
+                <li>Database connection issues</li>
+            </ul>
+            <strong>Solution:</strong> Check refresh token validity and database connectivity
+        </div>
+
+        <h4>Issue: Middleware not intercepting requests</h4>
+        <div class="error">
+            <strong>Possible Causes:</strong>
+            <ul>
+                <li>Middleware not registered in main.py</li>
+                <li>Request path is in excluded paths</li>
+                <li>Middleware order issues</li>
+            </ul>
+            <strong>Solution:</strong> Verify middleware registration and path exclusions
+        </div>
+
+        <h4>Issue: Cookies not being set</h4>
+        <div class="error">
+            <strong>Possible Causes:</strong>
+            <ul>
+                <li>CORS configuration issues</li>
+                <li>Cookie security settings</li>
+                <li>Client not sending credentials</li>
+            </ul>
+            <strong>Solution:</strong> Check CORS settings and ensure credentials are included
+        </div>
+
+        <h3>11.2 Debug Mode</h3>
+        <p>Enable debug logging to troubleshoot middleware issues:</p>
+        <div class="code-block">
+# In environment configuration
+DEBUG=true
+LOG_LEVEL=DEBUG
+        </div>
+
+        <h3>11.3 Monitoring</h3>
+        <p>Monitor the following metrics for optimal performance:</p>
+        <ul>
+            <li>Token refresh success rate</li>
+            <li>Average token refresh time</li>
+            <li>Failed refresh attempts</li>
+            <li>Database query performance</li>
+        </ul>
+
+        <div class="success">
+            <strong>Support:</strong> For additional support or questions about the Token Refresh Middleware, please refer to the main application documentation or contact the development team.
+        </div>
+    </div>
+</body>
+</html>
