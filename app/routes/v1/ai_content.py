@@ -216,7 +216,7 @@ async def generate_content(
             )
     
     # Get parent message ID from UUID
-    parent_message_result = message_service.get_message_id_by_uuid(user_message_result.get("data", {}).get("uuid"))
+    parent_message_result = message_service.get_message_by_uuid(user_message_result.get("data", {}).get("uuid"))
     parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
     
     ai_message_result = message_service.create_message(
@@ -462,6 +462,7 @@ async def regenerate_content_stream(
         message_original_uuid, 
         current_user["id"]
     )
+    
     if not message_result.get("success"):
         raise_http_exception(
             error_type=ERROR_MESSAGE_NOT_FOUND,
@@ -493,8 +494,8 @@ async def regenerate_content_stream(
             user_id=current_user["id"],
             conversation_uuid=conversation_uuid,
             conversation_original_uuid=conversation_original_uuid,
-            user_message_uuid=current_message_data["uuid"],
-            user_message_data=current_message_data,
+            user_message_uuid=parent_message_data["uuid"],
+            user_message_data=parent_message_data,
             ai_model_uuid=request.ai_model_uuid
         ):
             yield chunk

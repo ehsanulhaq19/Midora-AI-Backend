@@ -228,8 +228,9 @@ class AIContentStreamingService:
                     await asyncio.sleep(0.01)
         
         # Get parent message ID from UUID
-        parent_message_result = self.message_service.get_message_id_by_uuid(user_message_uuid)
+        parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
         parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+        parent_message_uuid = parent_message_result.get("data", {}).get("uuid") if parent_message_result.get("success") else None
         
         bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
         ai_message_result = self.message_service.create_message(
@@ -259,7 +260,7 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             model_selection_type=1,
-            input_message_uuid=user_message_uuid,
+            input_message_uuid=parent_message_uuid,
             output_message_uuid=output_message_uuid if output_message_uuid else None,
             status=STATUS_SUCCESS,
             additional_input_tokens=categorization_input_tokens,
@@ -470,8 +471,9 @@ class AIContentStreamingService:
             await asyncio.sleep(0.01)
         
         # Get parent message ID from UUID
-        parent_message_result = self.message_service.get_message_id_by_uuid(user_message_uuid)
+        parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
         parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+        parent_message_uuid = parent_message_result.get("data", {}).get("uuid") if parent_message_result.get("success") else None
         
         bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
         ai_message_result = self.message_service.create_message(
@@ -616,8 +618,9 @@ class AIContentStreamingService:
                 await asyncio.sleep(0.01)
         
         # Get parent message ID from UUID
-        parent_message_result = self.message_service.get_message_id_by_uuid(user_message_uuid)
+        parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
         parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+        parent_message_uuid = parent_message_result.get("data", {}).get("uuid") if parent_message_result.get("success") else None
         
         bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
         ai_message_result = self.message_service.create_message(
@@ -647,7 +650,7 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             model_selection_type=0,
-            input_message_uuid=user_message_uuid,
+            input_message_uuid=parent_message_uuid,
             output_message_uuid=output_message_uuid if output_message_uuid else None,
             status=STATUS_SUCCESS,
             additional_input_tokens=categorization_input_tokens,
@@ -709,8 +712,9 @@ class AIContentStreamingService:
             await asyncio.sleep(0.01)
         
         # Get parent message ID from UUID
-        parent_message_result = self.message_service.get_message_id_by_uuid(user_message_uuid)
+        parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
         parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
+        parent_message_uuid = parent_message_result.get("data", {}).get("uuid") if parent_message_result.get("success") else None
         
         bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
         ai_message_result = self.message_service.create_message(
@@ -740,7 +744,7 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             model_selection_type=0,
-            input_message_uuid=user_message_uuid,
+            input_message_uuid=parent_message_uuid,
             output_message_uuid=output_message_uuid if output_message_uuid else None,
             status=STATUS_SUCCESS,
             additional_input_tokens=categorization_input_tokens,

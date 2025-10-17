@@ -19,7 +19,7 @@ from app.constants.error_types import (
     ERROR_CONVERSATION_NOT_FOUND,
     ERROR_CONVERSATION_ACCESS_DENIED
 )
-from app.schemas.message import MessageData
+from app.schemas.message import MessageData, GroupedMessageItem, MessageResponse
 
 class MessageService:
     """
@@ -174,6 +174,79 @@ class MessageService:
             return create_error_response(
                 ERROR_MESSAGE_CREATION_FAILED,
                 error_id="MSG_GET_004"
+            )
+
+    def get_grouped_messages_for_conversation(self, conversation_uuid: str, user_id: int, page: int = 1, per_page: int = 20, order_by: str = "-created_at") -> Dict[str, Any]:
+        """
+        Get grouped messages for a specific conversation with pagination and ordering.
+        Messages are grouped by parent_message_id, treating each group as a single pagination item.
+        
+        Args:
+            conversation_uuid: UUID of the conversation (decoded)
+            user_id: ID of the user requesting messages
+            page: Page number for pagination
+            per_page: Number of items per page
+            order_by: Order by field with optional '-' prefix for descending
+            
+        Returns:
+            Dict containing grouped messages data or error response
+        """
+        try:
+            conversation = self.conversation_repository.get_conversation_by_uuid(conversation_uuid)
+            
+            if not conversation:
+                return create_error_response(
+                    ERROR_CONVERSATION_NOT_FOUND,
+                    error_id="MSG_GET_GROUPED_001"
+                )
+            
+            if not self.conversation_repository.check_user_access_to_conversation(conversation.id, user_id):
+                return create_error_response(
+                    ERROR_CONVERSATION_ACCESS_DENIED,
+                    error_id="MSG_GET_GROUPED_002"
+                )
+            
+            result = self.message_repository.get_grouped_messages_for_conversation(conversation.id, user_id, page, per_page, order_by)
+            
+            grouped_items = []
+            for group in result["grouped_items"]:
+                # Convert messages in the group to MessageResponse format
+                message_items = []
+                for msg in group["messages"]:
+                    message_dict = msg.to_dict()
+                    message_dict["model_name"] = self._get_model_name_from_message(msg)
+                    message_items.append(MessageResponse(**message_dict).model_dump())
+                
+                # Get parent message UUID if it exists
+                parent_message_uuid = None
+                if group["parent_message_id"]:
+                    parent_message = self.message_repository.get_message_by_id(group["parent_message_id"])
+                    if parent_message:
+                        parent_message_dict = parent_message.to_dict()
+                        parent_message_uuid = parent_message_dict["encoded_uuid"]
+                
+                grouped_item = GroupedMessageItem(
+                    type=group["type"],
+                    messages=message_items,
+                    parent_message_uuid=parent_message_uuid
+                )
+                grouped_items.append(grouped_item.model_dump())
+                
+            return {
+                "success": True,
+                "data": {
+                    "items": grouped_items,
+                    "total": result["total"],
+                    "page": result["page"],
+                    "per_page": result["per_page"],
+                    "total_pages": result["total_pages"]
+                }
+            }
+            
+        except Exception as e:
+            return create_error_response(
+                ERROR_MESSAGE_CREATION_FAILED,
+                error_id="MSG_GET_GROUPED_004"
             )
 
     def update_message(self, message_uuid: str, content: str, user_id: int) -> Dict[str, Any]:
@@ -342,7 +415,7 @@ class MessageService:
                 error_id="MSG_REGENERATE_005"
             )
 
-    def get_message_id_by_uuid(self, message_uuid: str) -> Dict[str, Any]:
+    def get_message_by_uuid(self, message_uuid: str) -> Dict[str, Any]:
         """
         Get message ID by UUID.
         
@@ -374,3 +447,4 @@ class MessageService:
                 ERROR_MESSAGE_NOT_FOUND,
                 error_id="MSG_GET_ID_002"
             ) 
+    

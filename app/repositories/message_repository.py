@@ -181,6 +181,105 @@ class MessageRepository:
             "total_pages": total_pages
         }
 
+    def get_grouped_messages_for_conversation(self, conversation_id: int, user_id: int, page: int = 1, per_page: int = 20, order_by: str = "-created_at") -> Dict[str, Any]:
+        """
+        Get grouped messages for a specific conversation with pagination and ordering.
+        Messages are grouped by parent_message_id, treating each group as a single pagination item.
+        
+        The messages are ordered in a conversation flow:
+        - Parent messages appear first, followed immediately by their child messages
+        - Within each group, messages are ordered chronologically (ascending)
+        - If order_by is descending (e.g., "-created_at"), the entire conversation flow is reversed
+        - Message type is "multi_message" only if there are multiple child messages with the same parent
+        - Single child messages are treated as "single_message" type
+        - This creates a natural conversation thread appearance
+        
+        Args:
+            conversation_id: ID of the conversation
+            user_id: ID of the user requesting messages (kept for compatibility but not used in filtering)
+            page: Page number for pagination
+            per_page: Number of items per page
+            order_by: Order by field with optional '-' prefix for descending
+            
+        Returns:
+            Dict containing grouped messages data with pagination info
+        """
+        # First, get all messages for the conversation to group them
+        all_messages_query = self.db.query(Message).outerjoin(
+            QueryUsage,
+            Message.id == QueryUsage.output_message_id
+        ).options(
+            joinedload(Message.sender),
+            joinedload(Message.output_query_usages)
+        ).filter(
+            Message.conversation_id == conversation_id
+        ).order_by(self._parse_order_by(order_by))
+        
+        all_messages = all_messages_query.all()
+        
+        # Create a dictionary to map message IDs to message objects for quick lookup
+        messages_by_id = {msg.id: msg for msg in all_messages}
+        
+        # Separate parent and child messages
+        parent_messages = []
+        child_messages_by_parent = {}
+        for message in all_messages:
+            if message.parent_message_id is None:
+                # This is a parent message (no parent)
+                parent_messages.append(message)
+            else:
+                # This is a child message
+                parent_id = message.parent_message_id
+                if parent_id not in child_messages_by_parent:
+                    child_messages_by_parent[parent_id] = []
+                child_messages_by_parent[parent_id].append(message)
+        
+        # Sort parent messages by created_at (ascending for conversation flow)
+        parent_messages.sort(key=lambda x: x.created_at)
+        # Create grouped items in conversation order
+        grouped_items = []
+        for parent_message in parent_messages:
+            # Add parent message as single_message group
+            grouped_items.append({
+                "type": "single_message",
+                "messages": [parent_message],
+                "parent_message_id": None
+            })
+            
+            # Add child messages if they exist
+            if parent_message.id in child_messages_by_parent:
+                child_messages = child_messages_by_parent[parent_message.id]
+                # Sort child messages by created_at (ascending for conversation flow)
+                child_messages.sort(key=lambda x: x.created_at)
+                
+                # Determine message type based on number of child messages
+                message_type = "multi_message" if len(child_messages) > 1 else "single_message"
+                
+                grouped_items.append({
+                    "type": message_type,
+                    "messages": child_messages,
+                    "parent_message_id": parent_message.id
+                })
+        # If order_by is descending (like "-created_at"), reverse the entire list
+        # to maintain conversation flow but show most recent conversations first
+        if order_by.startswith('-'):
+            grouped_items.reverse()
+        
+        # Apply pagination to grouped items
+        total_groups = len(grouped_items)
+        offset = (page - 1) * per_page
+        paginated_groups = grouped_items[offset:offset + per_page]
+        
+        total_pages = (total_groups + per_page - 1) // per_page
+        
+        return {
+            "grouped_items": paginated_groups,
+            "total": total_groups,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages
+        }
+
     def check_user_is_sender(self, message_id: int, user_id: int) -> bool:
         """
         Check if user is the sender of a message.

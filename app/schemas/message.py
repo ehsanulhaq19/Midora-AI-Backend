@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Union, Literal
 from datetime import datetime
 from app.schemas.base import BaseResponseSchema, PaginatedResponse
 from app.schemas.user import UserResponse
@@ -47,3 +47,17 @@ class MessageData(MessageBase):
     model_name: Optional[str] = None  # Model name from QueryUsage if available
     created_at: Optional[datetime]
     updated_at: Optional[datetime]
+
+class GroupedMessageItem(BaseModel):
+    """
+    Represents a single message group item.
+    """
+    type: Literal["single_message", "multi_message"]
+    messages: List[MessageResponse]
+    parent_message_uuid: Optional[str] = None  # Encoded UUID of parent message if applicable
+
+class GroupedMessageListResponse(PaginatedResponse):
+    """
+    Grouped message list response model with pagination.
+    """
+    items: List[GroupedMessageItem]

@@ -9,8 +9,8 @@ from app.schemas.message import (
     MessageCreate,
     MessageUpdate,
     MessageResponse,
-    MessageResponse,
-    MessageListResponse
+    MessageListResponse,
+    GroupedMessageItem
 )
 from app.schemas.response import SuccessResponse, PaginatedSuccessResponse
 from app.utils.response_handler import raise_http_exception, handle_service_response
@@ -23,7 +23,7 @@ from app.constants.error_types import (
 router = APIRouter()
 security = HTTPBearer()
 
-@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[MessageResponse])
+@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[GroupedMessageItem])
 async def get_messages(
     conversation_uuid: str,
     page: int = Query(1, ge=1, description="Page number"),
@@ -33,7 +33,11 @@ async def get_messages(
     db: Session = Depends(get_db)
 ):
     """
-    Get messages for a specific conversation with pagination and ordering.
+    Get grouped messages for a specific conversation with pagination and ordering.
+    
+    Messages are grouped by parent_message_id:
+    - Single messages (no parent) are returned as "single_message" type
+    - Multiple messages with same parent are returned as "multi_message" type
     
     Only users who are participants in the conversation can access its messages.
     
@@ -46,7 +50,7 @@ async def get_messages(
         db: Database session
         
     Returns:
-        MessageListResponse: List of messages with pagination info
+        GroupedMessageListResponse: List of grouped messages with pagination info
     """
     auth_service = AuthService(db)
     user_info = auth_service.get_current_user_with_roles(credentials.credentials)
@@ -67,7 +71,7 @@ async def get_messages(
         )
     
     message_service = MessageService(db)
-    result = message_service.get_messages_for_conversation(
+    result = message_service.get_grouped_messages_for_conversation(
         conversation_uuid=decoded_conversation_uuid,
         user_id=user_info["id"],
         page=page,
