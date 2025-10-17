@@ -70,6 +70,18 @@ class ConversationRepository:
         """
         return self.db.query(Conversation).filter(Conversation.uuid == conversation_uuid).first()
 
+    def get_conversation_by_id(self, conversation_id: int) -> Optional[Conversation]:
+        """
+        Get conversation by ID.
+        
+        Args:
+            conversation_id: ID of the conversation
+            
+        Returns:
+            Optional[Conversation]: Conversation object if found, None otherwise
+        """
+        return self.db.query(Conversation).filter(Conversation.id == conversation_id).first()
+
     def get_conversations_for_user(self, user_id: int, page: int = 1, per_page: int = 10, order_by: str = "created_at") -> Dict[str, Any]:
         """
         Get conversations for a specific user with pagination and ordering.

@@ -126,11 +126,9 @@ class QueryUsageService:
             # Calculate SM and UPM counts
             token_counts = self._calculate_sm_upm_counts(total_tokens)
             message_repo = MessageRepository(self.db)
-            print("input_message_uuid, output_message_uuid = =  = = = ", input_message_uuid, output_message_uuid)
             input_message = message_repo.get_message_by_uuid(input_message_uuid)
             output_message = message_repo.get_message_by_uuid(output_message_uuid)
             
-            print("input_message, output_message = =  = = = ", input_message, output_message)
             # Create usage data
             usage_data = QueryUsageCreate(
                 user_id=user_id,

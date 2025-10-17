@@ -296,7 +296,6 @@ class LLMService:
             return result
 
         except Exception as e:
-            print(f"Error generating content with {provider}/{model_name}: {e}")
             return {"error": ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}
 
     async def generate_content_stream(self,
@@ -318,14 +317,12 @@ class LLMService:
 
         api_model_name = self._get_api_model_name(model_name, provider)
         if not api_model_name:
-            print("-------error----------", provider, model_name)
             return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
 
         if max_tokens is None:
             max_tokens = self._calculate_optimal_max_tokens(model_name, provider, context_messages)
 
         messages = self._build_messages(prompt, context_messages)
-        print("-------", provider, api_model_name)
         try:
             async def stream_generator() -> AsyncGenerator[str, None]:
                 try:
@@ -406,7 +403,6 @@ class LLMService:
             }
 
         except Exception as e:
-            print(f"Error with streaming for {provider}/{model_name}: {e}")
             return {"error": f"Streaming error: {str(e)}"}
 
     def get_available_models(self, provider: str) -> List[Dict[str, Any]]:

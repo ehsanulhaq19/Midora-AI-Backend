@@ -76,7 +76,6 @@ class QueryCategorizationService:
             system_prompt = QUERY_CATEGORIZATION_SYSTEM_PROMPT.format(categories=categories_text)
             
             deepseek_model_result = self.ai_service_provider_service.get_default_model_for_provider("DeepSeek")
-            print("-------deepseek_model_result = ", deepseek_model_result)
             if not deepseek_model_result.get("success"):
                 logger.error(f"Failed to get DeepSeek default model: {deepseek_model_result.get('error_message')}")
                 return create_error_response(
@@ -95,7 +94,6 @@ class QueryCategorizationService:
             )
             
             logger.info(f"DeepSeek categorization result: {categorization_result}")
-            print("-------categorization_result = ", categorization_result)
             if categorization_result.get("error"):
                 logger.error(f"DeepSeek categorization failed: {categorization_result.get('error')}")
                 return create_error_response(

@@ -42,8 +42,10 @@ class MessageData(MessageBase):
     """
     Message data model.
     """
+    id: int
     sender: UserResponse
     uuid: str
+    encoded_uuid: str
     model_name: Optional[str] = None  # Model name from QueryUsage if available
     created_at: Optional[datetime]
     updated_at: Optional[datetime]

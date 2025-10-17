@@ -103,7 +103,6 @@ class MessageService:
             
             self.db.commit()
             
-            
             sender = message.sender
             message_dict = message.to_dict()
             message_dict["model_name"] = self._get_model_name_from_message(message)
@@ -446,5 +445,45 @@ class MessageService:
             return create_error_response(
                 ERROR_MESSAGE_NOT_FOUND,
                 error_id="MSG_GET_ID_002"
+            )
+
+    def get_messages_by_conversation_uuid(self, conversation_uuid: str, limit: int = 10) -> Dict[str, Any]:
+        """
+        Get recent messages for a conversation by UUID with limit.
+        
+        Args:
+            conversation_uuid: UUID of the conversation
+            limit: Maximum number of messages to return
+            
+        Returns:
+            Dict[str, Any]: Response containing success status and message data
+        """
+        try:
+            # Get messages from repository
+            messages = self.message_repository.get_messages_by_conversation_uuid(conversation_uuid, limit)
+            
+            # Convert messages to response format
+            message_data = []
+            for message in messages:
+                message_data.append({
+                    "id": message.id,
+                    "uuid": message.uuid,
+                    "content": message.content,
+                    "sender_id": message.sender_id,
+                    "conversation_id": message.conversation_id,
+                    "parent_message_id": message.parent_message_id,
+                    "created_at": message.created_at.isoformat() if message.created_at else None,
+                    "updated_at": message.updated_at.isoformat() if message.updated_at else None
+                })
+            
+            return {
+                "success": True,
+                "data": message_data
+            }
+            
+        except Exception as e:
+            return create_error_response(
+                ERROR_MESSAGE_NOT_FOUND,
+                error_id="MSG_GET_CONV_UUID_001"
             ) 
     

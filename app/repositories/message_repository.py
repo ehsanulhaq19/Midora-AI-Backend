@@ -68,7 +68,6 @@ class MessageRepository:
         Returns:
             Message: Created message object
         """
-        print(f"parent_message_id repo: {parent_message_id}")
         message = Message(
             content=content.strip(),
             sender_id=sender_id,
@@ -325,4 +324,33 @@ class MessageRepository:
         if message:
             self.db.delete(message)
             return True
-        return False 
+        return False
+
+    def get_messages_by_conversation_uuid(self, conversation_uuid: str, limit: int = 10) -> List[Message]:
+        """
+        Get recent messages for a conversation by UUID with limit.
+        
+        Args:
+            conversation_uuid: UUID of the conversation
+            limit: Maximum number of messages to return
+            
+        Returns:
+            List[Message]: List of recent messages ordered by created_at desc
+        """
+        from app.models.conversation import Conversation
+        
+        # First get the conversation by UUID
+        conversation = self.db.query(Conversation).filter(Conversation.uuid == conversation_uuid).first()
+        if not conversation:
+            return []
+        
+        # Get recent messages for the conversation
+        messages = (
+            self.db.query(Message)
+            .filter(Message.conversation_id == conversation.id)
+            .order_by(desc(Message.created_at))
+            .limit(limit)
+            .all()
+        )
+        
+        return messages 

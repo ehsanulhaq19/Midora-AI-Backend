@@ -120,8 +120,6 @@ async def create_message(
     
     try:
         decoded_conversation_uuid = uuid_service.decode_uuid(conversation_uuid)
-        
-        print("decoded_uuid = ", conversation_uuid, decoded_conversation_uuid)
     except ValueError:
         raise_http_exception(
             error_type=ERROR_INVALID_ENCODED_UUID,

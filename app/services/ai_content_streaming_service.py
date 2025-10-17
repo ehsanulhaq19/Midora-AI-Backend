@@ -7,7 +7,7 @@ import logging
 import json
 import asyncio
 from sqlalchemy.orm import Session
-from typing import Dict, Any, AsyncGenerator
+from typing import Dict, Any, AsyncGenerator, List
 from app.services.ai_routing_service import AIRoutingService
 from app.services.conversation_service import ConversationService
 from app.services.message_service import MessageService
@@ -16,6 +16,7 @@ from app.services.uuid_service import UUIDService
 from app.services.query_usage_service import QueryUsageService
 from app.services.ai_status_message_service import AIStatusMessageService
 from app.services.query_categorization_service import QueryCategorizationService
+from app.services.conversation_embedding_service import ConversationEmbeddingService
 from app.repositories.user_repository import UserRepository
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.utils.response_handler import make_json_serializable
@@ -47,7 +48,278 @@ class AIContentStreamingService:
         self.query_usage_service = QueryUsageService(db)
         self.status_message_service = AIStatusMessageService()
         self.query_categorization_service = QueryCategorizationService(db)
+        self.conversation_embedding_service = ConversationEmbeddingService(db)
         self.user_repo = UserRepository(db)
+
+    async def _save_ai_response_with_context(
+        self,
+        content: str,
+        user_id: int,
+        conversation_original_uuid: str,
+        user_message_uuid: str,
+        user_query: str,
+        selected_model: str,
+        selected_provider: str,
+        query_category: str,
+        model_selection_type: int,
+        categorization_input_tokens: int = 0,
+        categorization_output_tokens: int = 0,
+        parent_message_id: int = None
+    ) -> Dict[str, Any]:
+        """
+        Common function to save AI response, query usage, and create embeddings.
+        
+        Args:
+            content: AI response content
+            user_id: ID of the user
+            conversation_original_uuid: Original conversation UUID
+            user_message_uuid: User message UUID
+            user_query: Original user query
+            selected_model: Selected AI model
+            selected_provider: Selected AI provider
+            query_category: Query category
+            model_selection_type: Model selection type (1=manual, 2=auto)
+            categorization_input_tokens: Input tokens for categorization
+            categorization_output_tokens: Output tokens for categorization
+            parent_message_id: Parent message ID
+            
+        Returns:
+            Dict containing AI message data and success status
+        """
+        try:
+            # Get parent message information
+            parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
+            if parent_message_result.get("success"):
+                parent_message_id = parent_message_result.get("data", {}).get("id")
+                parent_message_uuid = parent_message_result.get("data", {}).get("uuid")
+            else:
+                logger.warning(f"Failed to get parent message by UUID {user_message_uuid}")
+                parent_message_uuid = None
+            
+            # Get conversation information
+            conversation_result = self.conversation_service.get_conversation_by_uuid(conversation_original_uuid, user_id)
+            if not conversation_result.get("success"):
+                logger.error(f"Failed to get conversation {conversation_original_uuid}")
+                return {"success": False, "error": "Conversation not found"}
+            
+            conversation_data = conversation_result.get("data", {})
+            conversation_id = conversation_data.get("id")
+            
+            # Get bot user
+            bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
+            if not bot_user_obj:
+                logger.error("Bot user not found")
+                return {"success": False, "error": "Bot user not found"}
+            
+            # Create AI message
+            ai_message_result = self.message_service.create_message(
+                content=content,
+                sender_id=bot_user_obj.id,
+                conversation_uuid=conversation_original_uuid,
+                parent_message_id=parent_message_id
+            )
+            
+            if not ai_message_result.get("success"):
+                logger.error(f"Failed to create AI message: {ai_message_result}")
+                return {"success": False, "error": "Failed to create AI message"}
+            
+            ai_message_data = ai_message_result.get("data", {})
+            ai_message_id = ai_message_data.get("id")
+            ai_message_uuid = ai_message_data.get("uuid")
+            
+            # Create query usage record
+            output_message_uuid = uuid_service.decode_uuid(ai_message_uuid) if ai_message_uuid else None
+            query_usage_result = self.query_usage_service.create_query_usage_record(
+                user_id=user_id,
+                input_content=user_query,
+                output_content=content,
+                selected_model=selected_model,
+                selected_provider=selected_provider,
+                query_category=query_category,
+                model_selection_type=model_selection_type,
+                input_message_uuid=parent_message_uuid,
+                output_message_uuid=output_message_uuid,
+                status=STATUS_SUCCESS,
+                additional_input_tokens=categorization_input_tokens,
+                additional_output_tokens=categorization_output_tokens
+            )
+            
+            if not query_usage_result.get("success"):
+                logger.warning(f"Failed to create query usage record: {query_usage_result}")
+            
+            # Create embeddings for both user message and AI response
+            try:
+                user_embedding = None
+                ai_embedding = None
+                
+                # Only create embeddings if we have valid IDs
+                if parent_message_id is not None and conversation_id is not None:
+                    # Create embedding for user message
+                    user_embedding = await self.conversation_embedding_service.create_message_embedding(
+                        message_id=parent_message_id,
+                        conversation_id=conversation_id,
+                        content=user_query,
+                        content_type="user_message",
+                        metadata={
+                            "model_selection_type": model_selection_type,
+                            "query_category": query_category
+                        }
+                    )
+                    
+                    if not user_embedding:
+                        logger.warning(f"Failed to create user message embedding for message {parent_message_id}")
+                else:
+                    logger.warning(f"Skipping user message embedding creation - parent_message_id: {parent_message_id}, conversation_id: {conversation_id}")
+                
+                if ai_message_id is not None and conversation_id is not None:
+                    # Create embedding for AI response
+                    ai_embedding = await self.conversation_embedding_service.create_message_embedding(
+                        message_id=ai_message_id,
+                        conversation_id=conversation_id,
+                        content=content,
+                        content_type="ai_response",
+                        metadata={
+                            "selected_model": selected_model,
+                            "selected_provider": selected_provider,
+                            "query_category": query_category,
+                            "model_selection_type": model_selection_type
+                        }
+                    )
+                    
+                    if not ai_embedding:
+                        logger.warning(f"Failed to create AI response embedding for message {ai_message_id}")
+                else:
+                    logger.warning(f"Skipping AI response embedding creation - ai_message_id: {ai_message_id}, conversation_id: {conversation_id}")
+                
+            except Exception as e:
+                logger.error(f"Failed to create embeddings: {str(e)}")
+                # Don't fail the entire operation if embeddings fail
+            
+            return {
+                "success": True,
+                "data": {
+                    "ai_message": ai_message_data,
+                    "query_usage": query_usage_result.get("data") if query_usage_result.get("success") else None,
+                    "user_embedding_created": user_embedding is not None,
+                    "ai_embedding_created": ai_embedding is not None
+                }
+            }
+            
+        except Exception as e:
+            logger.error(f"Failed to save AI response with context: {str(e)}")
+            return {"success": False, "error": str(e)}
+
+    async def _retrieve_conversation_context(
+        self,
+        conversation_original_uuid: str,
+        user_query: str,
+        user_id: int,
+        top_k: int = 5
+    ) -> List[Dict[str, Any]]:
+        """
+        Retrieve relevant context from conversation history using vector similarity.
+        
+        Args:
+            conversation_original_uuid: Original conversation UUID
+            user_query: User query to search for similar context
+            user_id: ID of the user requesting access
+            top_k: Number of relevant contexts to retrieve
+            
+        Returns:
+            List of relevant context dictionaries
+        """
+        try:
+            # Get conversation information
+            conversation_result = self.conversation_service.get_conversation_by_uuid(conversation_original_uuid, user_id)
+            if not conversation_result.get("success"):
+                logger.warning(f"Failed to get conversation {conversation_original_uuid} for context retrieval")
+                return []
+            
+            conversation_data = conversation_result.get("data", {})
+            conversation_id = conversation_data.get("id")
+            
+            # Search for relevant context using vector similarity
+            relevant_contexts = await self.conversation_embedding_service.search_conversation_context(
+                conversation_id=conversation_id,
+                query=user_query,
+                top_k=top_k
+            )
+            
+            logger.info(f"Retrieved {len(relevant_contexts)} relevant contexts for query")
+            return relevant_contexts
+            
+        except Exception as e:
+            logger.error(f"Failed to retrieve conversation context: {str(e)}")
+            return []
+
+    async def _build_context_prompt(
+        self,
+        user_query: str,
+        recent_messages: List[Dict[str, Any]],
+        relevant_contexts: List[Dict[str, Any]],
+        system_instructions: str = None
+    ) -> str:
+        """
+        Build a context-aware prompt combining recent messages, relevant contexts, and system instructions.
+        
+        Args:
+            user_query: Current user query
+            recent_messages: Recent conversation messages
+            relevant_contexts: Relevant contexts from vector search
+            system_instructions: System instructions (optional)
+            
+        Returns:
+            Formatted context prompt
+        """
+        try:
+            context_parts = []
+            
+            # Get bot user ID for proper sender type detection
+            bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
+            bot_user_id = bot_user_obj.id if bot_user_obj else None
+            
+            # Add system instructions if provided
+            if system_instructions:
+                context_parts.append(f"System Instructions:\n{system_instructions}\n")
+            
+            # Add relevant context from vector search
+            if relevant_contexts:
+                context_parts.append("Relevant Context from Previous Conversations:")
+                for i, context in enumerate(relevant_contexts, 1):
+                    content_type = context.get("content_type", "unknown")
+                    content = context.get("content", "")
+                    created_at = context.get("created_at", "")
+                    
+                    context_parts.append(f"{i}. [{content_type}] {content}")
+                    if created_at:
+                        context_parts.append(f"   (from {created_at})")
+                context_parts.append("")
+            
+            # Add recent conversation history
+            if recent_messages:
+                context_parts.append("Recent Conversation History:")
+                for message in recent_messages[-5:]:  # Limit to last 5 messages
+                    sender_id = message.get("sender_id")
+                    # Use bot user ID if available, otherwise fallback to checking if sender_id is 1
+                    if bot_user_id is not None:
+                        sender_type = "Assistant" if sender_id == bot_user_id else "User"
+                    else:
+                        # Fallback to hardcoded check if bot user not found (should not happen in normal operation)
+                        sender_type = "Assistant" if sender_id == 1 else "User"
+                        logger.warning("Bot user not found, using fallback sender type detection")
+                    
+                    content = message.get("content", "")
+                    context_parts.append(f"{sender_type}: {content}")
+                context_parts.append("")
+            
+            # Add current user query
+            context_parts.append(f"Current User Query: {user_query}")
+            
+            return "\n".join(context_parts)
+            
+        except Exception as e:
+            logger.error(f"Failed to build context prompt: {str(e)}")
+            return user_query  # Fallback to just the user query
 
     async def generate_stream(
         self,
@@ -155,6 +427,25 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(metadata_data)}\n\n"
         
+        # Retrieve relevant context from conversation history
+        relevant_contexts = await self._retrieve_conversation_context(
+            conversation_original_uuid=conversation_original_uuid,
+            user_query=user_query,
+            user_id=user_id,
+            top_k=5
+        )
+        
+        # Get recent messages for context
+        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=5)
+        recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
+        
+        # Build context-aware prompt
+        context_prompt = await self._build_context_prompt(
+            user_query=user_query,
+            recent_messages=recent_messages,
+            relevant_contexts=relevant_contexts
+        )
+        
         if categorization_result.get("type") == "error" or categorization_result.get("query_category") == "unethical":
             deepseek_info = self.query_categorization_service.get_default_deepseek_model()
             
@@ -183,7 +474,7 @@ class AIContentStreamingService:
             return
         
         result = await self.ai_routing_service.generate_content_stream(
-            user_query=user_query,
+            user_query=context_prompt,
             ai_model_uuid=ai_model_uuid
         )
         
@@ -227,17 +518,19 @@ class AIContentStreamingService:
                     yield f"data: {json.dumps(chunk_data)}\n\n"
                     await asyncio.sleep(0.01)
         
-        # Get parent message ID from UUID
-        parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
-        parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
-        parent_message_uuid = parent_message_result.get("data", {}).get("uuid") if parent_message_result.get("success") else None
-        
-        bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
-        ai_message_result = self.message_service.create_message(
+        # Save AI response with context and embeddings
+        save_result = await self._save_ai_response_with_context(
             content=full_content,
-            sender_id=bot_user_obj.id,
-            conversation_uuid=conversation_original_uuid,
-            parent_message_id=parent_message_id
+            user_id=user_id,
+            conversation_original_uuid=conversation_original_uuid,
+            user_message_uuid=user_message_uuid,
+            user_query=user_query,
+            selected_model=selected_model,
+            selected_provider=selected_provider,
+            query_category=query_category,
+            model_selection_type=1,
+            categorization_input_tokens=categorization_input_tokens,
+            categorization_output_tokens=categorization_output_tokens
         )
         
         completion_data = {
@@ -247,25 +540,9 @@ class AIContentStreamingService:
             "selected_provider": selected_provider,
             "selected_model": selected_model,
             "rank": rank,
-            "message": get_stream_message(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
+            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        output_message_uuid = uuid_service.decode_uuid(ai_message_result.get("data", {}).get("uuid")) if ai_message_result.get("success") else None
-        self.query_usage_service.create_query_usage_record(
-            user_id=user_id,
-            input_content=user_query,
-            output_content=full_content,
-            selected_model=selected_model,
-            selected_provider=selected_provider,
-            query_category=query_category,
-            model_selection_type=1,
-            input_message_uuid=parent_message_uuid,
-            output_message_uuid=output_message_uuid if output_message_uuid else None,
-            status=STATUS_SUCCESS,
-            additional_input_tokens=categorization_input_tokens,
-            additional_output_tokens=categorization_output_tokens
-        )
 
     async def _handle_auto_mode(
         self,
@@ -290,8 +567,27 @@ class AIContentStreamingService:
         Yields:
             SSE formatted stream messages
         """
-        result = await self.ai_routing_service.generate_content_stream(
+        # Retrieve relevant context from conversation history
+        relevant_contexts = await self._retrieve_conversation_context(
+            conversation_original_uuid=conversation_original_uuid,
             user_query=user_query,
+            user_id=user_id,
+            top_k=5
+        )
+        
+        # Get recent messages for context
+        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
+        recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
+        
+        # Build context-aware prompt
+        context_prompt = await self._build_context_prompt(
+            user_query=user_query,
+            recent_messages=recent_messages,
+            relevant_contexts=relevant_contexts
+        )
+        
+        result = await self.ai_routing_service.generate_content_stream(
+            user_query=context_prompt,
             ai_model_uuid=None
         )
         
@@ -470,17 +766,19 @@ class AIContentStreamingService:
             yield f"data: {json.dumps(chunk_data)}\n\n"
             await asyncio.sleep(0.01)
         
-        # Get parent message ID from UUID
-        parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
-        parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
-        parent_message_uuid = parent_message_result.get("data", {}).get("uuid") if parent_message_result.get("success") else None
-        
-        bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
-        ai_message_result = self.message_service.create_message(
+        # Save AI response with context and embeddings
+        save_result = await self._save_ai_response_with_context(
             content=direct_content,
-            sender_id=bot_user_obj.id,
-            conversation_uuid=conversation_original_uuid,
-            parent_message_id=parent_message_id
+            user_id=user_id,
+            conversation_original_uuid=conversation_original_uuid,
+            user_message_uuid=user_message_uuid,
+            user_query="[Query answered directly]",
+            selected_model=selected_model,
+            selected_provider=selected_provider,
+            query_category=query_category,
+            model_selection_type=0,
+            categorization_input_tokens=categorization_input_tokens,
+            categorization_output_tokens=categorization_output_tokens
         )
         
         completion_data = {
@@ -490,25 +788,9 @@ class AIContentStreamingService:
             "selected_provider": selected_provider,
             "selected_model": selected_model,
             "rank": rank,
-            "message": get_stream_message(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
+            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        output_message_uuid = uuid_service.decode_uuid(ai_message_result.get("data", {}).get("uuid")) if ai_message_result.get("success") else None
-        self.query_usage_service.create_query_usage_record(
-            user_id=user_id,
-            input_content="[Query answered directly]",
-            output_content=direct_content,
-            selected_model=selected_model,
-            selected_provider=selected_provider,
-            query_category=query_category,
-            model_selection_type=0,
-            input_message_uuid=user_message_uuid,
-            output_message_uuid=output_message_uuid if output_message_uuid else None,
-            status=STATUS_SUCCESS,
-            additional_input_tokens=categorization_input_tokens,
-            additional_output_tokens=categorization_output_tokens
-        )
 
     async def _handle_high_rank_query(
         self,
@@ -617,17 +899,19 @@ class AIContentStreamingService:
                 yield f"data: {json.dumps(chunk_data)}\n\n"
                 await asyncio.sleep(0.01)
         
-        # Get parent message ID from UUID
-        parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
-        parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
-        parent_message_uuid = parent_message_result.get("data", {}).get("uuid") if parent_message_result.get("success") else None
-        
-        bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
-        ai_message_result = self.message_service.create_message(
+        # Save AI response with context and embeddings
+        save_result = await self._save_ai_response_with_context(
             content=full_content,
-            sender_id=bot_user_obj.id,
-            conversation_uuid=conversation_original_uuid,
-            parent_message_id=parent_message_id
+            user_id=user_id,
+            conversation_original_uuid=conversation_original_uuid,
+            user_message_uuid=user_message_uuid,
+            user_query=user_query,
+            selected_model=selected_model,
+            selected_provider=selected_provider,
+            query_category=query_category,
+            model_selection_type=0,
+            categorization_input_tokens=categorization_input_tokens,
+            categorization_output_tokens=categorization_output_tokens
         )
         
         completion_data = {
@@ -637,25 +921,9 @@ class AIContentStreamingService:
             "selected_provider": selected_provider,
             "selected_model": selected_model,
             "rank": rank,
-            "message": get_stream_message(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
+            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        output_message_uuid = uuid_service.decode_uuid(ai_message_result.get("data", {}).get("uuid")) if ai_message_result.get("success") else None
-        self.query_usage_service.create_query_usage_record(
-            user_id=user_id,
-            input_content=user_query,
-            output_content=full_content,
-            selected_model=selected_model,
-            selected_provider=selected_provider,
-            query_category=query_category,
-            model_selection_type=0,
-            input_message_uuid=parent_message_uuid,
-            output_message_uuid=output_message_uuid if output_message_uuid else None,
-            status=STATUS_SUCCESS,
-            additional_input_tokens=categorization_input_tokens,
-            additional_output_tokens=categorization_output_tokens
-        )
 
     async def _handle_fallback_query(
         self,
@@ -711,17 +979,19 @@ class AIContentStreamingService:
             yield f"data: {json.dumps(chunk_data)}\n\n"
             await asyncio.sleep(0.01)
         
-        # Get parent message ID from UUID
-        parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
-        parent_message_id = parent_message_result.get("data", {}).get("id") if parent_message_result.get("success") else None
-        parent_message_uuid = parent_message_result.get("data", {}).get("uuid") if parent_message_result.get("success") else None
-        
-        bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
-        ai_message_result = self.message_service.create_message(
+        # Save AI response with context and embeddings
+        save_result = await self._save_ai_response_with_context(
             content=fallback_content,
-            sender_id=bot_user_obj.id,
-            conversation_uuid=conversation_original_uuid,
-            parent_message_id=parent_message_id
+            user_id=user_id,
+            conversation_original_uuid=conversation_original_uuid,
+            user_message_uuid=user_message_uuid,
+            user_query="[Query fallback]",
+            selected_model=selected_model,
+            selected_provider=selected_provider,
+            query_category=query_category,
+            model_selection_type=0,
+            categorization_input_tokens=categorization_input_tokens,
+            categorization_output_tokens=categorization_output_tokens
         )
         
         completion_data = {
@@ -731,26 +1001,20 @@ class AIContentStreamingService:
             "selected_provider": selected_provider,
             "selected_model": selected_model,
             "rank": rank,
-            "message": get_stream_message(ai_message_result.get("data", {})) if ai_message_result.get("success") else None
+            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        output_message_uuid = uuid_service.decode_uuid(ai_message_result.get("data", {}).get("uuid")) if ai_message_result.get("success") else None
-        self.query_usage_service.create_query_usage_record(
-            user_id=user_id,
-            input_content="[Query fallback]",
-            output_content=fallback_content,
-            selected_model=selected_model,
-            selected_provider=selected_provider,
-            query_category=query_category,
-            model_selection_type=0,
-            input_message_uuid=parent_message_uuid,
-            output_message_uuid=output_message_uuid if output_message_uuid else None,
-            status=STATUS_SUCCESS,
-            additional_input_tokens=categorization_input_tokens,
-            additional_output_tokens=categorization_output_tokens
-        )
 
 def get_stream_message(message_data: Dict[str, Any]) -> str:
-    message_data["uuid"] = uuid_service.encode_uuid(message_data["uuid"])
+    """
+    Convert message data to JSON string for streaming response.
+    
+    Args:
+        message_data: Message data dictionary (already contains encoded UUID)
+        
+    Returns:
+        JSON string representation of the message
+    """
+    # The message_data already contains encoded UUID from MessageData schema
+    # No need to encode again
     return make_json_serializable(MessageResponse(**message_data).model_dump())

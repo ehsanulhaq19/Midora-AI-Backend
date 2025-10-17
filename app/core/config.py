@@ -32,6 +32,16 @@ class Settings(BaseSettings):
     GITHUB_CLIENT_SECRET: str
     GITHUB_REDIRECT_URI: str
     
+    # Vector Database Configuration
+    VECTOR_DB_PATH: str = "data/vector_db"
+    VECTOR_DB_TYPE: str = "local"  # local, pinecone
+    PINECONE_API_KEY: Optional[str] = None
+    PINECONE_ENVIRONMENT: Optional[str] = None
+    PINECONE_INDEX_NAME: Optional[str] = None
+    EMBEDDING_MODEL: str = "text-embedding-3-small"
+    EMBEDDING_DIMENSION: int = 1536
+    VECTOR_SEARCH_TOP_K: int = 5
+    
     @classmethod
     def load_from_env(cls):
         return cls()
@@ -139,6 +149,38 @@ class Settings(BaseSettings):
     @property
     def github_redirect_uri(self):
         return self.GITHUB_REDIRECT_URI
+    
+    @property
+    def vector_db_path(self):
+        return self.VECTOR_DB_PATH
+    
+    @property
+    def vector_db_type(self):
+        return self.VECTOR_DB_TYPE
+    
+    @property
+    def pinecone_api_key(self):
+        return self.PINECONE_API_KEY
+    
+    @property
+    def pinecone_environment(self):
+        return self.PINECONE_ENVIRONMENT
+    
+    @property
+    def pinecone_index_name(self):
+        return self.PINECONE_INDEX_NAME
+    
+    @property
+    def embedding_model(self):
+        return self.EMBEDDING_MODEL
+    
+    @property
+    def embedding_dimension(self):
+        return self.EMBEDDING_DIMENSION
+    
+    @property
+    def vector_search_top_k(self):
+        return self.VECTOR_SEARCH_TOP_K
 
     class Config:
         env_file = ".env"
