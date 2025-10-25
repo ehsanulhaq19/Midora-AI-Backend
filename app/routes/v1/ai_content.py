@@ -218,6 +218,7 @@ async def generate_content_stream(
             user_message_id = user_message_result.get("data", {}).get("id")
             if user_message_id and file_ids:
                 message_file_repo.create_multiple_message_files(user_message_id, file_ids)
+                user_message_result = message_service.get_message_by_uuid(user_message_uuid)
             
         except Exception as e:
             logger.error(f"Failed to handle file attachments: {str(e)}")
