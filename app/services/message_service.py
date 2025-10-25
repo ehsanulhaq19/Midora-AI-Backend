@@ -435,10 +435,7 @@ class MessageService:
             
             return {
                 "success": True,
-                "data": {
-                    "id": message.id,
-                    "uuid": message.uuid
-                }
+                "data": MessageData(**message.to_dict()).model_dump()
             }
             
         except Exception as e:
