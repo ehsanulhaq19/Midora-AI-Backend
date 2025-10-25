@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, desc, asc
 from app.models.conversation import Conversation
+from app.models.message import Message
 from app.models.conversation_user import ConversationUser
 from typing import Optional, List, Dict, Any
 from datetime import datetime
@@ -68,6 +69,18 @@ class ConversationRepository:
             Optional[Conversation]: Conversation object if found, None otherwise
         """
         return self.db.query(Conversation).filter(Conversation.uuid == conversation_uuid).first()
+
+    def get_conversation_by_id(self, conversation_id: int) -> Optional[Conversation]:
+        """
+        Get conversation by ID.
+        
+        Args:
+            conversation_id: ID of the conversation
+            
+        Returns:
+            Optional[Conversation]: Conversation object if found, None otherwise
+        """
+        return self.db.query(Conversation).filter(Conversation.id == conversation_id).first()
 
     def get_conversations_for_user(self, user_id: int, page: int = 1, per_page: int = 10, order_by: str = "created_at") -> Dict[str, Any]:
         """
@@ -223,3 +236,15 @@ class ConversationRepository:
         
         # Apply ordering
         return query.order_by(direction(valid_fields[field_name])) 
+    
+    def get_conversation_by_message_uuid(self, message_uuid: str) -> Optional[Conversation]:
+        """
+        Get conversation by message UUID.
+        
+        Args:
+            message_uuid: UUID of the message
+            
+        Returns:
+            Optional[Conversation]: Conversation object if found, None otherwise
+        """
+        return self.db.query(Conversation).join(Message, Conversation.id == Message.conversation_id).filter(Message.uuid == message_uuid).first()

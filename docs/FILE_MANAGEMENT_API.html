@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Management API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 12px;
+            margin-right: 10px;
+        }
+        .get { background: #28a745; color: white; }
+        .post { background: #007bff; color: white; }
+        .put { background: #ffc107; color: black; }
+        .delete { background: #dc3545; color: white; }
+        .path {
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            color: #495057;
+        }
+        code {
+            background: #f8f9fa;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            color: #e83e8c;
+        }
+        pre {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 15px;
+            overflow-x: auto;
+        }
+        .response-example {
+            background: #e8f5e8;
+            border-left: 4px solid #28a745;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .error-example {
+            background: #f8e8e8;
+            border-left: 4px solid #dc3545;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .note {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+        }
+        ul, ol {
+            padding-left: 25px;
+        }
+        .toc {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        .toc ul {
+            list-style-type: none;
+            padding-left: 0;
+        }
+        .toc li {
+            margin: 5px 0;
+        }
+        .toc a {
+            text-decoration: none;
+            color: #007bff;
+        }
+        .toc a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>File Management API Documentation</h1>
+        
+        <div class="toc">
+            <h3>Table of Contents</h3>
+            <ul>
+                <li><a href="#overview">Overview</a></li>
+                <li><a href="#authentication">Authentication</a></li>
+                <li><a href="#file-validation">File Validation</a></li>
+                <li><a href="#storage-backends">Storage Backends</a></li>
+                <li><a href="#endpoints">API Endpoints</a></li>
+                <li><a href="#response-formats">Response Formats</a></li>
+                <li><a href="#error-handling">Error Handling</a></li>
+                <li><a href="#examples">Usage Examples</a></li>
+                <li><a href="#configuration">Configuration</a></li>
+            </ul>
+        </div>
+
+        <h2 id="overview">Overview</h2>
+        <p>The File Management API provides comprehensive file upload, storage, and management capabilities for the Midora application. This system supports multiple storage backends (S3 and offline) with configurable switching, file validation, and secure access control.</p>
+
+        <h3>Key Features</h3>
+        <ul>
+            <li>Secure file upload with validation</li>
+            <li>Multiple storage backends (S3, offline)</li>
+            <li>File size and type restrictions</li>
+            <li>User-based access control</li>
+            <li>File search and listing capabilities</li>
+            <li>Download URL generation</li>
+            <li>File deletion with cleanup</li>
+        </ul>
+
+        <h2 id="authentication">Authentication</h2>
+        <p>All file management endpoints require authentication. Include the JWT token in the Authorization header:</p>
+        <pre>Authorization: Bearer &lt;your-jwt-token&gt;</pre>
+
+        <h2 id="file-validation">File Validation</h2>
+        <p>The system enforces the following validation rules:</p>
+        
+        <h3>File Size Limits</h3>
+        <ul>
+            <li>Maximum file size: 10MB (configurable via environment variable)</li>
+            <li>Size validation occurs before upload</li>
+        </ul>
+
+        <h3>File Type Restrictions</h3>
+        <ul>
+            <li><strong>Allowed:</strong> All file types except video and audio</li>
+            <li><strong>Restricted:</strong> Video files (video/*) and audio files (audio/*)</li>
+            <li>Content type detection based on file extension and MIME type</li>
+        </ul>
+
+        <h3>Supported File Types</h3>
+        <table>
+            <tr>
+                <th>Category</th>
+                <th>Extensions</th>
+                <th>MIME Types</th>
+            </tr>
+            <tr>
+                <td>Documents</td>
+                <td>.pdf, .doc, .docx, .txt, .rtf</td>
+                <td>application/pdf, application/msword, text/plain</td>
+            </tr>
+            <tr>
+                <td>Spreadsheets</td>
+                <td>.xls, .xlsx, .csv</td>
+                <td>application/vnd.ms-excel, text/csv</td>
+            </tr>
+            <tr>
+                <td>Presentations</td>
+                <td>.ppt, .pptx</td>
+                <td>application/vnd.ms-powerpoint</td>
+            </tr>
+            <tr>
+                <td>Images</td>
+                <td>.jpg, .jpeg, .png, .gif, .bmp, .svg</td>
+                <td>image/jpeg, image/png, image/gif</td>
+            </tr>
+            <tr>
+                <td>Archives</td>
+                <td>.zip, .rar</td>
+                <td>application/zip, application/x-rar-compressed</td>
+            </tr>
+            <tr>
+                <td>Data</td>
+                <td>.json, .xml</td>
+                <td>application/json, application/xml</td>
+            </tr>
+        </table>
+
+        <h2 id="storage-backends">Storage Backends</h2>
+        
+        <h3>S3 Storage</h3>
+        <p>Amazon S3 storage backend with the following features:</p>
+        <ul>
+            <li>Secure file storage in S3 buckets</li>
+            <li>Configurable folder structure</li>
+            <li>Presigned URL generation for downloads</li>
+            <li>Automatic cleanup on deletion</li>
+        </ul>
+
+        <h3>Offline Storage</h3>
+        <p>Local file system storage with the following features:</p>
+        <ul>
+            <li>Files stored in local directory</li>
+            <li>Configurable upload folder</li>
+            <li>Static file serving capability</li>
+            <li>Automatic directory creation</li>
+        </ul>
+
+        <h2 id="endpoints">API Endpoints</h2>
+
+        <div class="endpoint">
+            <span class="method post">POST</span>
+            <span class="path">/api/v1/files/upload</span>
+            <h3>Upload File</h3>
+            <p>Upload a file to the system with validation and storage.</p>
+            
+            <h4>Parameters</h4>
+            <table>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>file</td>
+                    <td>multipart/form-data</td>
+                    <td>Yes</td>
+                    <td>The file to upload</td>
+                </tr>
+                <tr>
+                    <td>folder</td>
+                    <td>query string</td>
+                    <td>No</td>
+                    <td>Optional folder to organize files</td>
+                </tr>
+            </table>
+
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre>{
+  "success": true,
+  "data": {
+    "file": {
+      "id": 1,
+      "uuid": "encoded-uuid-here",
+      "filename": "document.pdf",
+      "file_extension": ".pdf",
+      "file_type": "application/pdf",
+      "file_size": 1024000,
+      "file_path": "files/documents/unique-filename.pdf",
+      "user_id": 123,
+      "created_at": "2025-01-27T12:00:00Z",
+      "updated_at": "2025-01-27T12:00:00Z"
+    },
+    "storage_info": {
+      "stored_filename": "unique-filename.pdf",
+      "bucket": "my-bucket",
+      "size": 1024000
+    }
+  }
+}</pre>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/api/v1/files/{file_uuid}</span>
+            <h3>Get File Information</h3>
+            <p>Retrieve information about a specific file by its UUID.</p>
+            
+            <h4>Parameters</h4>
+            <table>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>file_uuid</td>
+                    <td>path</td>
+                    <td>Yes</td>
+                    <td>Encoded UUID of the file</td>
+                </tr>
+            </table>
+
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre>{
+  "success": true,
+  "data": {
+    "id": 1,
+    "uuid": "encoded-uuid-here",
+    "filename": "document.pdf",
+    "file_extension": ".pdf",
+    "file_type": "application/pdf",
+    "file_size": 1024000,
+    "file_path": "files/documents/unique-filename.pdf",
+    "user_id": 123,
+    "created_at": "2025-01-27T12:00:00Z",
+    "updated_at": "2025-01-27T12:00:00Z"
+  }
+}</pre>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/api/v1/files/</span>
+            <h3>List User Files</h3>
+            <p>Get a paginated list of files belonging to the current user.</p>
+            
+            <h4>Query Parameters</h4>
+            <table>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Type</th>
+                    <th>Default</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>page</td>
+                    <td>integer</td>
+                    <td>1</td>
+                    <td>Page number for pagination</td>
+                </tr>
+                <tr>
+                    <td>per_page</td>
+                    <td>integer</td>
+                    <td>10</td>
+                    <td>Number of items per page (max 100)</td>
+                </tr>
+            </table>
+
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre>{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "id": 1,
+        "uuid": "encoded-uuid-here",
+        "filename": "document.pdf",
+        "file_extension": ".pdf",
+        "file_type": "application/pdf",
+        "file_size": 1024000,
+        "file_path": "files/documents/unique-filename.pdf",
+        "user_id": 123,
+        "created_at": "2025-01-27T12:00:00Z",
+        "updated_at": "2025-01-27T12:00:00Z"
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "per_page": 10,
+    "total_pages": 1
+  }
+}</pre>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/api/v1/files/search</span>
+            <h3>Search Files</h3>
+            <p>Search files by filename for the current user.</p>
+            
+            <h4>Query Parameters</h4>
+            <table>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>q</td>
+                    <td>string</td>
+                    <td>Yes</td>
+                    <td>Search term to look for in filenames</td>
+                </tr>
+                <tr>
+                    <td>page</td>
+                    <td>integer</td>
+                    <td>No</td>
+                    <td>Page number for pagination</td>
+                </tr>
+                <tr>
+                    <td>per_page</td>
+                    <td>integer</td>
+                    <td>No</td>
+                    <td>Number of items per page</td>
+                </tr>
+            </table>
+
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre>{
+  "success": true,
+  "data": {
+    "items": [...],
+    "total": 5,
+    "page": 1,
+    "per_page": 10,
+    "total_pages": 1,
+    "search_term": "document"
+  }
+}</pre>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <span class="method delete">DELETE</span>
+            <span class="path">/api/v1/files/{file_uuid}</span>
+            <h3>Delete File</h3>
+            <p>Delete a file from both storage and database.</p>
+            
+            <h4>Parameters</h4>
+            <table>
+                <tr>
+                    <th>Parameter</th>
+                    <th页>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>file_uuid</td>
+                    <td>path</td>
+                    <td>Yes</td>
+                    <td>Encoded UUID of the file to delete</td>
+                </tr>
+            </table>
+
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre>{
+  "success": true,
+  "data": {
+    "message": "File deleted successfully",
+    "storage_deleted": true
+  }
+}</pre>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/api/v1/files/{file_uuid}/download</span>
+            <h3>Get Download URL</h3>
+            <p>Get a download URL for a file.</p>
+            
+            <h4>Parameters</h4>
+            <table>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>file_uuid</td>
+                    <td>path</td>
+                    <td>Yes</td>
+                    <td>Encoded UUID of the file</td>
+                </tr>
+            </table>
+
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre>{
+  "success": true,
+  "data": {
+    "download_url": "https://s3.amazonaws.com/bucket/path/to/file.pdf?presigned-params",
+    "file_info": {
+      "filename": "document.pdf",
+      "file_size": 1024000,
+      "file_type": "application/pdf"
+    }
+  }
+}</pre>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/api/v1/files/info/storage</span>
+            <h3>Get Storage Information</h3>
+            <p>Get information about the current storage configuration.</p>
+            
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre>{
+  "success": true,
+  "data": {
+    "storage_type": "s3",
+    "max_file_size_mb": 10,
+    "upload_folder": "uploads",
+    "s3_configured": true
+  }
+}</pre>
+            </div>
+        </div>
+
+        <h2 id="response-formats">Response Formats</h2>
+        
+        <h3>Success Response</h3>
+        <p>All successful responses follow this format:</p>
+        <pre>{
+  "success": true,
+  "data": {
+    // Response data here
+  }
+}</pre>
+
+        <h3>Error Response</h3>
+        <p>All error responses follow this format:</p>
+        <pre>{
+  "success": false,
+  "error_type": "ERROR_TYPE",
+  "error_message": "Human readable error message",
+  "error_id": "unique-error-id"
+}</pre>
+
+        <h2 id="error-handling">Error Handling</h2>
+        
+        <h3>Common Error Types</h3>
+        <table>
+            <tr>
+                <th>Error Type</th>
+                <th>HTTP Status</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>FILE_TOO_LARGE</td>
+                <td>413</td>
+                <td>File size exceeds maximum allowed limit</td>
+            </tr>
+            <tr>
+                <td>INVALID_FILE_TYPE</td>
+                <td>400</td>
+                <td>File type is not allowed (video/audio)</td>
+            </tr>
+            <tr>
+                <td>FILE_NOT_FOUND</td>
+                <td>404</td>
+                <td>File with specified UUID not found</td>
+            </tr>
+            <tr>
+                <td>FILE_ACCESS_DENIED</td>
+                <td>403</td>
+                <td>User does not have access to the file</td>
+            </tr>
+            <tr>
+                <td>FILE_UPLOAD_FAILED</td>
+                <td>500</td>
+                <td>File upload operation failed</td>
+            </tr>
+            <tr>
+                <td>FILE_STORAGE_ERROR</td>
+                <td>500</td>
+                <td>Storage operation failed</td>
+            </tr>
+        </table>
+
+        <h2 id="examples">Usage Examples</h2>
+        
+        <h3>Upload a File</h3>
+        <pre>curl -X POST "http://localhost:8000/api/v1/files/upload" \
+  -H "Authorization: Bearer &lt;your-jwt-token&gt;" \
+  -F "file=@document.pdf" \
+  -F "folder=documents"</pre>
+
+        <h3>Get File Information</h3>
+        <pre>curl -X GET "http://localhost:8000/api/v1/files/encoded-uuid-here" \
+  -H "Authorization: Bearer &lt;your-jwt-token&gt;"</pre>
+
+        <h3>List User Files</h3>
+        <pre>curl -X GET "http://localhost:8000/api/v1/files/?page=1&per_page=20" \
+  -H "Authorization: Bearer &lt;your-jwt-token&gt;"</pre>
+
+        <h3>Search Files</h3>
+        <pre>curl -X GET "http://localhost:8000/api/v1/files/search?q=document&page=1" \
+  -H "Authorization: Bearer &lt;your-jwt-token&gt;"</pre>
+
+        <h3>Delete File</h3>
+        <pre>curl -X DELETE "http://localhost:8000/api/v1/files/encoded-uuid-here" \
+  -H "Authorization: Bearer &lt;your-jwt-token&gt;"</pre>
+
+        <h3>Get Download URL</h3>
+        <pre>curl -X GET "http://localhost:8000/api/v1/files/encoded-uuid-here/download" \
+  -H "Authorization: Bearer &lt;your-jwt-token&gt;"</pre>
+
+        <h2 id="configuration">Configuration</h2>
+        
+        <h3>Environment Variables</h3>
+        <table>
+            <tr>
+                <th>Variable</th>
+                <th>Default</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td>FILE_STORAGE_TYPE</td>
+                <td>s3</td>
+                <td>Storage backend type (s3 or offline)</td>
+            </tr>
+            <tr>
+                <td>FILE_MAX_SIZE_MB</td>
+                <td>10</td>
+                <td>Maximum file size in megabytes</td>
+            </tr>
+            <tr>
+                <td>FILE_UPLOAD_FOLDER</td>
+                <td>uploads</td>
+                <td>Local upload folder for offline storage</td>
+            </tr>
+            <tr>
+                <td>AWS_ACCESS_KEY_ID</td>
+                <td>-</td>
+                <td>AWS access key for S3 storage</td>
+            </tr>
+            <tr>
+                <td>AWS_SECRET_ACCESS_KEY</td>
+                <td>-</td>
+                <td>AWS secret key for S3 storage</td>
+            </tr>
+            <tr>
+                <td>AWS_REGION</td>
+                <td>-</td>
+                <td>AWS region for S3 storage</td>
+            </tr>
+            <tr>
+                <td>S3_BUCKET_NAME</td>
+                <td>-</td>
+                <td>S3 bucket name for file storage</td>
+            </tr>
+            <tr>
+                <td>S3_FOLDER_PREFIX</td>
+                <td>files</td>
+                <td>Folder prefix for S3 storage</td>
+            </tr>
+        </table>
+
+        <div class="note">
+            <h4>Note</h4>
+            <p>When using S3 storage, ensure all AWS credentials are properly configured. The system will automatically create the necessary folder structure in the S3 bucket.</p>
+        </div>
+
+        <div class="warning">
+            <h4>Security Considerations</h4>
+            <ul>
+                <li>All file uploads are validated for size and type</li>
+                <li>Users can only access their own files</li>
+                <li>Download URLs are presigned and expire after 1 hour</li>
+                <li>File paths are obfuscated using UUIDs</li>
+                <li>Video and audio files are explicitly blocked</li>
+            </ul>
+        </div>
+
+        <h2>Implementation Summary</h2>
+        <p>The File Management API has been successfully implemented with the following components:</p>
+        
+        <h3>Models</h3>
+        <ul>
+            <li><code>File</code> model with fields: filename, file_extension, file_type, file_size, file_path, user_id</li>
+            <li>Integration with User model through foreign key relationship</li>
+            <li>UUID-based identification system</li>
+        </ul>
+
+        <h3>Storage Services</h3>
+        <ul>
+            <li>Abstract base storage service interface</li>
+            <li>S3 storage service with AWS SDK integration</li>
+            <li>Offline storage service for local file system</li>
+            <li>Storage factory for backend selection</li>
+        </ul>
+
+        <h3>Business Logic</h3>
+        <ul>
+            <li>File validation (size, type, format)</li>
+            <li>Repository pattern for database operations</li>
+            <li>Service layer with business logic separation</li>
+            <li>User-based access control</li>
+        </ul>
+
+        <h3>API Endpoints</h3>
+        <ul>
+            <li>File upload with validation</li>
+            <li>File information retrieval</li>
+            <li>User file listing with pagination</li>
+            <li>File search functionality</li>
+            <li>File deletion with cleanup</li>
+            <li>Download URL generation</li>
+            <li>Storage configuration information</li>
+        </ul>
+
+        <h3>Configuration</h3>
+        <ul>
+            <li>Environment-based configuration</li>
+            <li>Configurable storage backends</li>
+            <li>File size and type restrictions</li>
+            <li>S3 and offline storage support</li>
+        </ul>
+
+        <p>This implementation provides a robust, scalable file management system that can handle various file types while maintaining security and performance standards.</p>
+    </div>
+</body>
+</html>

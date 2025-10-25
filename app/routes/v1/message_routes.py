@@ -8,9 +8,9 @@ from app.services.uuid_service import uuid_service
 from app.schemas.message import (
     MessageCreate,
     MessageUpdate,
-    MessageData,
     MessageResponse,
-    MessageListResponse
+    MessageListResponse,
+    GroupedMessageItem
 )
 from app.schemas.response import SuccessResponse, PaginatedSuccessResponse
 from app.utils.response_handler import raise_http_exception, handle_service_response
@@ -23,7 +23,7 @@ from app.constants.error_types import (
 router = APIRouter()
 security = HTTPBearer()
 
-@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[MessageData])
+@router.get("/conversations/{conversation_uuid}", response_model=PaginatedSuccessResponse[GroupedMessageItem])
 async def get_messages(
     conversation_uuid: str,
     page: int = Query(1, ge=1, description="Page number"),
@@ -33,7 +33,11 @@ async def get_messages(
     db: Session = Depends(get_db)
 ):
     """
-    Get messages for a specific conversation with pagination and ordering.
+    Get grouped messages for a specific conversation with pagination and ordering.
+    
+    Messages are grouped by parent_message_id:
+    - Single messages (no parent) are returned as "single_message" type
+    - Multiple messages with same parent are returned as "multi_message" type
     
     Only users who are participants in the conversation can access its messages.
     
@@ -46,7 +50,7 @@ async def get_messages(
         db: Database session
         
     Returns:
-        MessageListResponse: List of messages with pagination info
+        GroupedMessageListResponse: List of grouped messages with pagination info
     """
     auth_service = AuthService(db)
     user_info = auth_service.get_current_user_with_roles(credentials.credentials)
@@ -67,7 +71,7 @@ async def get_messages(
         )
     
     message_service = MessageService(db)
-    result = message_service.get_messages_for_conversation(
+    result = message_service.get_grouped_messages_for_conversation(
         conversation_uuid=decoded_conversation_uuid,
         user_id=user_info["id"],
         page=page,
@@ -116,8 +120,6 @@ async def create_message(
     
     try:
         decoded_conversation_uuid = uuid_service.decode_uuid(conversation_uuid)
-        
-        print("decoded_uuid = ", conversation_uuid, decoded_conversation_uuid)
     except ValueError:
         raise_http_exception(
             error_type=ERROR_INVALID_ENCODED_UUID,

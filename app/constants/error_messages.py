@@ -111,6 +111,11 @@ ERROR_MESSAGES = {
     ERROR_FILE_UPLOAD_FAILED: "File upload failed. Please try again.",
     ERROR_FILE_NOT_FOUND: "File not found.",
     ERROR_FILE_TOO_LARGE: "File size exceeds the maximum allowed limit.",
+    ERROR_INVALID_FILE_TYPE: "Invalid file type. Video and audio files are not allowed.",
+    ERROR_FILE_STORAGE_ERROR: "File storage operation failed. Please try again.",
+    ERROR_FILE_DELETION_FAILED: "Failed to delete file. Please try again.",
+    ERROR_FILE_CREATION_FAILED: "Failed to create file record. Please try again.",
+    ERROR_FILE_ACCESS_DENIED: "Access denied to this file.",
     
     ERROR_INTERNAL_SERVER_ERROR: "An internal server error occurred. Please try again later.",
     ERROR_SERVICE_UNAVAILABLE: "Service is temporarily unavailable. Please try again later.",

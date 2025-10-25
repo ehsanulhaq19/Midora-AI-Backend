@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>File Attachment API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 20px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            color: white;
+            margin-right: 10px;
+        }
+        .post { background-color: #28a745; }
+        .get { background-color: #007bff; }
+        .put { background-color: #ffc107; color: #000; }
+        .delete { background-color: #dc3545; }
+        .url {
+            font-family: 'Courier New', monospace;
+            background: #e9ecef;
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        .code-block {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            margin: 10px 0;
+        }
+        .json-key { color: #68d391; }
+        .json-string { color: #fbb6ce; }
+        .json-number { color: #90cdf4; }
+        .json-boolean { color: #f6ad55; }
+        .json-null { color: #a0aec0; }
+        .parameter {
+            background: #f1f3f4;
+            border-left: 3px solid #4285f4;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        .parameter-name {
+            font-weight: bold;
+            color: #1a73e8;
+        }
+        .parameter-type {
+            color: #5f6368;
+            font-style: italic;
+        }
+        .parameter-required {
+            color: #ea4335;
+            font-weight: bold;
+        }
+        .parameter-optional {
+            color: #34a853;
+            font-weight: bold;
+        }
+        .response-example {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .error-example {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .note {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+        }
+        .file-type {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            font-weight: bold;
+            margin: 2px;
+        }
+        .text-file { background: #e3f2fd; color: #1976d2; }
+        .pdf-file { background: #ffebee; color: #d32f2f; }
+        .image-file { background: #f3e5f5; color: #7b1fa2; }
+        .audio-file { background: #e8f5e8; color: #388e3c; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>File Attachment API Documentation</h1>
+        
+        <p>This documentation covers the file attachment functionality in the AI content generation system. Users can now attach files to their messages and the AI will process the file content to provide context-aware responses.</p>
+
+        <h2>Overview</h2>
+        <p>The file attachment system allows users to:</p>
+        <ul>
+            <li>Attach files to AI content generation requests</li>
+            <li>Have the AI process and understand file content</li>
+            <li>Get context-aware responses based on attached files</li>
+            <li>Regenerate responses with the same file attachments</li>
+        </ul>
+
+        <h2>Supported File Types</h2>
+        <p>The system supports reading content from various file types:</p>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>File Type</th>
+                    <th>Extensions</th>
+                    <th>MIME Types</th>
+                    <th>Processing Method</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="file-type text-file">Text Files</span></td>
+                    <td>.txt, .md, .csv, .json, .xml, .html, .css, .js, .py, .java, .cpp, .c, .h, .sql, .yaml, .yml, .ini, .cfg, .conf, .log</td>
+                    <td>text/plain, text/markdown, text/csv, application/json, application/xml, text/html, text/css, application/javascript, text/x-python</td>
+                    <td>Direct text extraction with encoding detection</td>
+                </tr>
+                <tr>
+                    <td><span class="file-type pdf-file">PDF Files</span></td>
+                    <td>.pdf</td>
+                    <td>application/pdf</td>
+                    <td>Text extraction using PyPDF2</td>
+                </tr>
+                <tr>
+                    <td><span class="file-type image-file">Image Files</span></td>
+                    <td>.jpg, .jpeg, .png, .gif, .bmp, .tiff, .tif, .webp</td>
+                    <td>image/jpeg, image/png, image/gif, image/bmp, image/tiff, image/webp</td>
+                    <td>OCR text extraction using Tesseract</td>
+                </tr>
+                <tr>
+                    <td><span class="file-type audio-file">Audio Files</span></td>
+                    <td>.mp3, .wav, .flac, .aac, .ogg, .m4a, .wma</td>
+                    <td>audio/mpeg, audio/wav, audio/flac, audio/aac, audio/ogg, audio/mp4, audio/x-ms-wma</td>
+                    <td>Speech-to-text using Google Speech Recognition or Sphinx</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="warning">
+            <strong>Note:</strong> Video files are not supported for content extraction. The system will reject video file attachments.
+        </div>
+
+        <h2>API Endpoints</h2>
+
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> <span class="url">/api/v1/ai-content/generate-stream</span></h3>
+            <p>Generate AI content with streaming response, now supporting file attachments.</p>
+
+            <h4>Request Parameters</h4>
+            <div class="parameter">
+                <div class="parameter-name">query</div>
+                <div class="parameter-type">string</div>
+                <div class="parameter-required">Required</div>
+                <p>The user's query or question for the AI.</p>
+            </div>
+
+            <div class="parameter">
+                <div class="parameter-name">conversation_uuid</div>
+                <div class="parameter-type">string</div>
+                <div class="parameter-optional">Optional</div>
+                <p>Encoded UUID of an existing conversation. If not provided, a new conversation will be created.</p>
+            </div>
+
+            <div class="parameter">
+                <div class="parameter-name">stream</div>
+                <div class="parameter-type">boolean</div>
+                <div class="parameter-optional">Optional</div>
+                <p>Whether to stream the response. Defaults to false.</p>
+            </div>
+
+            <div class="parameter">
+                <div class="parameter-name">ai_model_uuid</div>
+                <div class="parameter-type">string</div>
+                <div class="parameter-optional">Optional</div>
+                <p>Encoded UUID of a specific AI model to use. If not provided, the system will automatically select the best model.</p>
+            </div>
+
+            <div class="parameter">
+                <div class="parameter-name">file_uuids</div>
+                <div class="parameter-type">array of strings</div>
+                <div class="parameter-optional">Optional</div>
+                <p>Array of encoded file UUIDs to attach to the message. Files must be uploaded first using the file upload API.</p>
+            </div>
+
+            <h4>Request Example</h4>
+            <div class="code-block">
+{
+  <span class="json-key">"query"</span>: <span class="json-string">"What is the main topic discussed in the attached document?"</span>,
+  <span class="json-key">"file_uuids"</span>: [
+    <span class="json-string">"encoded-file-uuid-1"</span>,
+    <span class="json-string">"encoded-file-uuid-2"</span>
+  ],
+  <span class="json-key">"ai_model_uuid"</span>: <span class="json-string">"encoded-model-uuid"</span>
+}
+            </div>
+
+            <h4>Response</h4>
+            <p>The response is a Server-Sent Events (SSE) stream containing:</p>
+            <ul>
+                <li><strong>initial_metadata</strong>: Initial message metadata</li>
+                <li><strong>analyzing</strong>: Status message indicating the system is analyzing the request</li>
+                <li><strong>metadata</strong>: Query categorization and ranking information</li>
+                <li><strong>model_selection</strong>: Information about the selected AI model</li>
+                <li><strong>generating</strong>: Status message indicating content generation has started</li>
+                <li><strong>content</strong>: Streaming content chunks</li>
+                <li><strong>completion</strong>: Final completion message with metadata</li>
+            </ul>
+
+            <div class="response-example">
+                <h5>Stream Response Example</h5>
+                <div class="code-block">
+data: {"type": "initial_metadata", "conversation_uuid": "encoded-conv-uuid", "message": {...}}
+
+data: {"type": "analyzing", "message": "Analyzing your request..."}
+
+data: {"type": "metadata", "query_category": "document_analysis", "rank": 75}
+
+data: {"type": "model_selection", "selected_model": "gpt-4", "selected_provider": "OpenAI"}
+
+data: {"type": "generating", "message": "Generating response..."}
+
+data: {"type": "content", "chunk": "Based on the attached document"}
+
+data: {"type": "content", "chunk": ", the main topic discussed is..."}
+
+data: {"type": "completion", "model_used": "gpt-4", "query_category": "document_analysis"}
+                </div>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> <span class="url">/api/v1/ai-content/regenerate-stream</span></h3>
+            <p>Regenerate AI content for a previous message, including any file attachments from the original message.</p>
+
+            <h4>Request Parameters</h4>
+            <div class="parameter">
+                <div class="parameter-name">message_uuid</div>
+                <div class="parameter-type">string</div>
+                <div class="parameter-required">Required</div>
+                <p>Encoded UUID of the message to regenerate.</p>
+            </div>
+
+            <div class="parameter">
+                <div class="parameter-name">ai_model_uuid</div>
+                <div class="parameter-type">string</div>
+                <div class="parameter-optional">Optional</div>
+                <p>Encoded UUID of a specific AI model to use for regeneration. If not provided, the system will automatically select the best model.</p>
+            </div>
+
+            <h4>Request Example</h4>
+            <div class="code-block">
+{
+  <span class="json-key">"message_uuid"</span>: <span class="json-string">"encoded-message-uuid"</span>,
+  <span class="json-key">"ai_model_uuid"</span>: <span class="json-string">"encoded-model-uuid"</span>
+}
+            </div>
+
+            <h4>Response</h4>
+            <p>The response is a Server-Sent Events (SSE) stream similar to the generate-stream endpoint. The system will automatically:</p>
+            <ul>
+                <li>Retrieve the original message and its file attachments</li>
+                <li>Read the content from all attached files</li>
+                <li>Use the same file content for regeneration</li>
+                <li>Skip creating new file embeddings (since they already exist)</li>
+            </ul>
+        </div>
+
+        <h2>File Processing Flow</h2>
+        <p>When files are attached to a message, the following process occurs:</p>
+        <ol>
+            <li><strong>File Validation</strong>: The system validates that the files exist and are accessible</li>
+            <li><strong>Content Extraction</strong>: Each file is processed using the appropriate reader based on its type</li>
+            <li><strong>Content Integration</strong>: The extracted content is added to the AI prompt context</li>
+            <li><strong>Embedding Creation</strong>: File content is embedded in the vector database for future reference</li>
+            <li><strong>Response Generation</strong>: The AI generates a response considering both the query and file content</li>
+        </ol>
+
+        <h2>Error Handling</h2>
+        <p>The system handles various error scenarios gracefully:</p>
+
+        <h3>File Not Found</h3>
+        <div class="error-example">
+            <div class="code-block">
+{
+  <span class="json-key">"success"</span>: <span class="json-boolean">false</span>,
+  <span class="json-key">"error_type"</span>: <span class="json-string">"FILE_NOT_FOUND"</span>,
+  <span class="json-key">"error_message"</span>: <span class="json-string">"File not found in database"</span>,
+  <span class="json-key">"error_id"</span>: <span class="json-string">"FILE_READ_002"</span>
+}
+            </div>
+        </div>
+
+        <h3>Unsupported File Type</h3>
+        <div class="error-example">
+            <div class="code-block">
+{
+  <span class="json-key">"success"</span>: <span class="json-boolean">false</span>,
+  <span class="json-key">"error_type"</span>: <span class="json-string">"UNSUPPORTED_FILE_TYPE"</span>,
+  <span class="json-key">"error_message"</span>: <span class="json-string">"Unsupported file type: .xyz"</span>,
+  <span class="json-key">"error_id"</span>: <span class="json-string">"FILE_READ_006"</span>
+}
+            </div>
+        </div>
+
+        <h3>File Read Failure</h3>
+        <div class="error-example">
+            <div class="code-block">
+{
+  <span class="json-key">"success"</span>: <span class="json-boolean">false</span>,
+  <span class="json-key">"error_type"</span>: <span class="json-string">"FILE_READ_FAILED"</span>,
+  <span class="json-key">"error_message"</span>: <span class="json-string">"Failed to read file content: OCR processing failed"</span>,
+  <span class="json-key">"error_id"</span>: <span class="json-string">"FILE_READ_007"</span>
+}
+            </div>
+        </div>
+
+        <h2>Best Practices</h2>
+        <div class="note">
+            <h4>File Size Considerations</h4>
+            <ul>
+                <li>Keep file sizes reasonable for faster processing</li>
+                <li>Large files may take longer to process and embed</li>
+                <li>Consider splitting very large documents into smaller sections</li>
+            </ul>
+        </div>
+
+        <div class="note">
+            <h4>File Quality</h4>
+            <ul>
+                <li>Ensure images are clear and readable for OCR processing</li>
+                <li>Use high-quality audio files for better speech recognition</li>
+                <li>Verify PDF files are not password-protected or corrupted</li>
+            </ul>
+        </div>
+
+        <div class="note">
+            <h4>Content Organization</h4>
+            <ul>
+                <li>Attach relevant files that directly relate to your query</li>
+                <li>Avoid attaching too many files at once (recommended: 5 or fewer)</li>
+                <li>Provide clear context in your query about what you want to know from the files</li>
+            </ul>
+        </div>
+
+        <h2>Limitations</h2>
+        <ul>
+            <li><strong>Video Files</strong>: Not supported for content extraction</li>
+            <li><strong>Password-Protected Files</strong>: Cannot be processed</li>
+            <li><strong>Corrupted Files</strong>: May fail to process</li>
+            <li><strong>OCR Accuracy</strong>: Depends on image quality and text clarity</li>
+            <li><strong>Speech Recognition</strong>: Accuracy depends on audio quality and language</li>
+            <li><strong>File Size</strong>: Very large files may timeout or fail to process</li>
+        </ul>
+
+        <h2>Dependencies</h2>
+        <p>The file processing system requires the following optional dependencies:</p>
+        <ul>
+            <li><strong>PyPDF2</strong>: For PDF text extraction</li>
+            <li><strong>pytesseract</strong>: For OCR text extraction from images</li>
+            <li><strong>PIL (Pillow)</strong>: For image processing</li>
+            <li><strong>speech_recognition</strong>: For speech-to-text conversion</li>
+            <li><strong>pydub</strong>: For audio file processing</li>
+        </ul>
+
+        <div class="warning">
+            <strong>Note:</strong> If these dependencies are not installed, the system will gracefully handle the error and inform the user that the specific file type cannot be processed.
+        </div>
+
+        <h2>Examples</h2>
+
+        <h3>Example 1: Document Analysis</h3>
+        <div class="code-block">
+// Request
+{
+  <span class="json-key">"query"</span>: <span class="json-string">"Summarize the key points from the attached research paper"</span>,
+  <span class="json-key">"file_uuids"</span>: [<span class="json-string">"encoded-pdf-uuid"</span>]
+}
+
+// The AI will:
+// 1. Extract text from the PDF
+// 2. Analyze the content
+// 3. Provide a comprehensive summary
+        </div>
+
+        <h3>Example 2: Image Text Extraction</h3>
+        <div class="code-block">
+// Request
+{
+  <span class="json-key">"query"</span>: <span class="json-string">"What text is written in this image?"</span>,
+  <span class="json-key">"file_uuids"</span>: [<span class="json-string">"encoded-image-uuid"</span>]
+}
+
+// The AI will:
+// 1. Use OCR to extract text from the image
+// 2. Present the extracted text
+// 3. Answer any follow-up questions about the content
+        </div>
+
+        <h3>Example 3: Audio Transcription</h3>
+        <div class="code-block">
+// Request
+{
+  <span class="json-key">"query"</span>: <span class="json-string">"What is being discussed in this audio file?"</span>,
+  <span class="json-key">"file_uuids"</span>: [<span class="json-string">"encoded-audio-uuid"</span>]
+}
+
+// The AI will:
+// 1. Convert speech to text
+// 2. Analyze the transcribed content
+// 3. Provide insights about the discussion
+        </div>
+
+        <h3>Example 4: Multiple File Analysis</h3>
+        <div class="code-block">
+// Request
+{
+  <span class="json-key">"query"</span>: <span class="json-string">"Compare the information in these two documents"</span>,
+  <span class="json-key">"file_uuids"</span>: [
+    <span class="json-string">"encoded-doc1-uuid"</span>,
+    <span class="json-string">"encoded-doc2-uuid"</span>
+  ]
+}
+
+// The AI will:
+// 1. Extract content from both files
+// 2. Analyze and compare the information
+// 3. Provide a detailed comparison
+        </div>
+
+        <h2>Security Considerations</h2>
+        <ul>
+            <li>All file uploads are validated for type and size</li>
+            <li>Files are stored securely and access is controlled by user permissions</li>
+            <li>File content is processed in a secure environment</li>
+            <li>Sensitive information in files should be handled according to your organization's data policies</li>
+        </ul>
+
+        <h2>Rate Limits</h2>
+        <p>The file processing system respects the same rate limits as the main AI content generation API. Processing multiple large files may consume more resources and could be subject to additional rate limiting.</p>
+
+        <div class="success">
+            <strong>Success!</strong> The file attachment system is now fully integrated into the AI content generation pipeline, providing users with powerful document analysis and content understanding capabilities.
+        </div>
+    </div>
+</body>
+</html>

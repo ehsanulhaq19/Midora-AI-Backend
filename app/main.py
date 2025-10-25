@@ -8,6 +8,11 @@ from app.core.database import init_database
 from app.core.migrations import run_database_migrations, check_migration_status
 from app.commands.startup.run_startup_commands import run_startup_commands
 from app.middleware.logging_middleware import LoggingMiddleware
+from app.middleware.token_refresh_middleware import TokenRefreshMiddleware
+
+# Disable ChromaDB telemetry early in startup
+from app.commands.startup.disable_chromadb_telemetry import disable_chromadb_telemetry
+disable_chromadb_telemetry()
 
 init_database()
 
@@ -33,6 +38,7 @@ app = FastAPI(
 )
 
 app.add_middleware(LoggingMiddleware)
+app.add_middleware(TokenRefreshMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
