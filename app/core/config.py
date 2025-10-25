@@ -42,6 +42,18 @@ class Settings(BaseSettings):
     EMBEDDING_DIMENSION: int = 1536
     VECTOR_SEARCH_TOP_K: int = 5
     
+    # File Storage Configuration
+    FILE_STORAGE_TYPE: str = "s3"  # s3, offline
+    FILE_MAX_SIZE_MB: int = 10
+    FILE_UPLOAD_FOLDER: str = "uploads"
+    
+    # S3 Configuration
+    AWS_ACCESS_KEY_ID: Optional[str] = None
+    AWS_SECRET_ACCESS_KEY: Optional[str] = None
+    AWS_REGION: Optional[str] = None
+    S3_BUCKET_NAME: Optional[str] = None
+    S3_FOLDER_PREFIX: str = "files"
+    
     @classmethod
     def load_from_env(cls):
         return cls()
@@ -181,6 +193,48 @@ class Settings(BaseSettings):
     @property
     def vector_search_top_k(self):
         return self.VECTOR_SEARCH_TOP_K
+    
+    @property
+    def file_storage_type(self):
+        return self.FILE_STORAGE_TYPE
+    
+    @property
+    def file_max_size_mb(self):
+        return self.FILE_MAX_SIZE_MB
+    
+    @property
+    def file_upload_folder(self):
+        return self.FILE_UPLOAD_FOLDER
+    
+    @property
+    def aws_access_key_id(self):
+        return self.AWS_ACCESS_KEY_ID
+    
+    @property
+    def aws_secret_access_key(self):
+        return self.AWS_SECRET_ACCESS_KEY
+    
+    @property
+    def aws_region(self):
+        return self.AWS_REGION
+    
+    @property
+    def s3_bucket_name(self):
+        return self.S3_BUCKET_NAME
+    
+    @property
+    def s3_folder_prefix(self):
+        return self.S3_FOLDER_PREFIX
+    
+    @property
+    def storage_type(self) -> str:
+        """
+        Get the storage type for file operations.
+        
+        Returns:
+            str: Storage type ("s3" or "offline")
+        """
+        return self.FILE_STORAGE_TYPE.lower()
 
     class Config:
         env_file = ".env"

@@ -6,7 +6,7 @@ FastAPI routes for AI content generation with simplified routing
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from typing import Optional, Dict, Any, AsyncGenerator
+from typing import Optional, Dict, Any, AsyncGenerator, List
 import json
 import asyncio
 import logging
@@ -20,6 +20,8 @@ from app.services.query_usage_service import QueryUsageService
 from app.services.ai_status_message_service import AIStatusMessageService
 from app.services.ai_content_streaming_service import AIContentStreamingService
 from app.services.conversation_embedding_service import ConversationEmbeddingService
+from app.services.file_read.file_read_service import FileReadService
+from app.repositories.message_file_repository import MessageFileRepository
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.core.database import get_db
 from sqlalchemy.orm import Session
@@ -53,6 +55,7 @@ class ContentGenerationRequest(BaseModel):
     conversation_uuid: Optional[str] = None
     stream: Optional[bool] = False
     ai_model_uuid: Optional[str] = None
+    file_uuids: Optional[List[str]] = None
 
 class RegenerateRequest(BaseModel):
     """Request model for message regeneration"""
@@ -165,13 +168,13 @@ async def generate_content_stream(
     try:
         conversation_embedding_service = ConversationEmbeddingService(db)
         user_message_data = user_message_result.get("data", {})
-        user_message_id = user_message_data.get("id")
-        # Only create embedding if we have a valid message ID
-        if user_message_id is not None:
+        user_message_uuid = user_message_data.get("uuid")
+        # Only create embedding if we have a valid message UUID
+        if user_message_uuid is not None:
             # Create user message embedding
             user_embedding = await conversation_embedding_service.create_message_embedding(
-                message_id=user_message_id,
-                conversation_id=conversation.id,
+                message_uuid=user_message_uuid,
+                conversation_uuid=conversation_original_uuid,
                 content=request.query,
                 content_type="user_message",
                 metadata={
@@ -180,16 +183,45 @@ async def generate_content_stream(
                 }
             )
         else:
-            logger.warning(f"Failed to create user message embedding - user_message_id is None")
+            logger.warning(f"Failed to create user message embedding - user_message_uuid is None")
             user_embedding = None
         
         if not user_embedding:
             # Log warning but don't fail the request
-            logger.warning(f"Failed to create user message embedding for message {user_message_id}")
+            logger.warning(f"Failed to create user message embedding for message {user_message_uuid}")
             
     except Exception as e:
         # Log error but don't fail the request
         logger.error(f"Failed to create user message embedding: {str(e)}")
+    
+    # Handle file attachments if provided
+    if request.file_uuids:
+        try:
+            message_file_repo = MessageFileRepository(db)
+            from app.repositories.file_repository import FileRepository
+            file_repo = FileRepository(db)
+            
+            # Decode file UUIDs and fetch related files
+            file_ids = []
+            for file_uuid in request.file_uuids:
+                try:
+                    decoded_file_uuid = uuid_service.decode_uuid(file_uuid)
+                    file_result = file_repo.get_file_by_uuid(decoded_file_uuid)
+                    if file_result.get("success"):
+                        file_ids.append(file_result.get("data", {}).get("id"))
+                    else:
+                        logger.warning(f"File not found for UUID: {file_uuid}")
+                except ValueError:
+                    logger.warning(f"Invalid file UUID format: {file_uuid}")
+            
+            # Link files with message
+            user_message_id = user_message_result.get("data", {}).get("id")
+            if user_message_id and file_ids:
+                message_file_repo.create_multiple_message_files(user_message_id, file_ids)
+            
+        except Exception as e:
+            logger.error(f"Failed to handle file attachments: {str(e)}")
+            # Don't fail the request if file handling fails
     
     streaming_service = AIContentStreamingService(db)
     async def generate_stream() -> AsyncGenerator[str, None]:
@@ -205,7 +237,8 @@ async def generate_content_stream(
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_result.get("data", {}).get("uuid"),
             user_message_data=user_message_result.get("data", {}),
-            ai_model_uuid=request.ai_model_uuid
+            ai_model_uuid=request.ai_model_uuid,
+            file_uuids=request.file_uuids
         ):
             yield chunk
     
@@ -307,6 +340,23 @@ async def regenerate_content_stream(
         )
     conversation_original_uuid = conversation_result.uuid
     conversation_uuid = uuid_service.encode_uuid(conversation_original_uuid)
+    
+    # Get file attachments from the parent message
+    file_uuids = []
+    try:
+        message_file_repo = MessageFileRepository(db)
+        parent_message_id = parent_message_data.get("id")
+        if parent_message_id:
+            files_result = message_file_repo.get_files_for_message(parent_message_id)
+            if files_result.get("success"):
+                files = files_result.get("data", [])
+                if files:
+                    # Extract file UUIDs from the files
+                    file_uuids = [file_data.get("encoded_uuid") for file_data in files if file_data.get("encoded_uuid")]
+    except Exception as e:
+        logger.error(f"Failed to get file attachments for regeneration: {str(e)}")
+        # Don't fail the request if file handling fails
+    
     streaming_service = AIContentStreamingService(db)
     
     async def generate_regenerate_stream() -> AsyncGenerator[str, None]:
@@ -321,7 +371,9 @@ async def regenerate_content_stream(
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=parent_message_data["uuid"],
             user_message_data=parent_message_data,
-            ai_model_uuid=request.ai_model_uuid
+            ai_model_uuid=request.ai_model_uuid,
+            file_uuids=file_uuids,
+            skip_file_embedding=True  # Skip file embedding for regeneration
         ):
             yield chunk
     

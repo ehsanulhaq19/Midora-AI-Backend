@@ -12,7 +12,38 @@ import numpy as np
 from openai import OpenAI
 from app.core.config import settings
 
+# Disable ChromaDB telemetry before any imports
+os.environ["ANONYMIZED_TELEMETRY"] = "False"
+os.environ["CHROMA_TELEMETRY"] = "False"
+
 logger = logging.getLogger(__name__)
+
+# Suppress ChromaDB telemetry warnings
+import warnings
+warnings.filterwarnings("ignore", message=".*telemetry.*")
+warnings.filterwarnings("ignore", message=".*posthog.*")
+
+# Suppress ChromaDB telemetry logging
+import logging
+
+class ChromaDBTelemetryFilter(logging.Filter):
+    """Filter to suppress ChromaDB telemetry errors"""
+    def filter(self, record):
+        return not (
+            "telemetry" in record.getMessage().lower() or
+            "posthog" in record.getMessage().lower() or
+            "CollectionAddEvent" in record.getMessage()
+        )
+
+# Apply filter to ChromaDB loggers
+chromadb_logger = logging.getLogger("chromadb.telemetry.product.posthog")
+chromadb_logger.setLevel(logging.CRITICAL)
+chromadb_logger.disabled = True
+chromadb_logger.addFilter(ChromaDBTelemetryFilter())
+
+# Also apply to root logger to catch any missed telemetry messages
+root_logger = logging.getLogger()
+root_logger.addFilter(ChromaDBTelemetryFilter())
 
 
 class VectorDatabaseInterface(ABC):
@@ -89,26 +120,46 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
     
     def __init__(self):
         """
-        Initialize ChromaDB vector database.
+        Initialize ChromaDB vector database with lazy initialization.
         """
-        try:
-            import chromadb
-            from chromadb.config import Settings
-            
-            # Ensure data directory exists
-            os.makedirs(settings.vector_db_path, exist_ok=True)
-            
-            self.client = chromadb.PersistentClient(
-                path=settings.vector_db_path,
-                settings=Settings(anonymized_telemetry=False)
-            )
-            logger.info(f"ChromaDB initialized at {settings.vector_db_path}")
-        except ImportError:
-            logger.error("ChromaDB not installed. Please install with: pip install chromadb")
-            raise
-        except Exception as e:
-            logger.error(f"Failed to initialize ChromaDB: {str(e)}")
-            raise
+        self._client = None
+        self._initialized = False
+        
+    def _ensure_client(self):
+        """
+        Ensure ChromaDB client is initialized (lazy initialization).
+        """
+        if self._client is None and not self._initialized:
+            try:
+                from chromadb import PersistentClient
+                
+                # Disable ChromaDB telemetry completely
+                os.environ["ANONYMIZED_TELEMETRY"] = "False"
+                os.environ["CHROMA_TELEMETRY"] = "False"
+                
+                # Ensure data directory exists
+                os.makedirs(settings.vector_db_path, exist_ok=True)
+                
+                # Create ChromaDB client with new configuration (ChromaDB 0.4.0+)
+                # Use PersistentClient for local persistence
+                self._client = PersistentClient(path=settings.vector_db_path)
+                self._initialized = True
+                
+                logger.info(f"ChromaDB initialized at {settings.vector_db_path}")
+            except ImportError:
+                logger.error("ChromaDB not installed. Please install with: pip install chromadb")
+                raise
+            except Exception as e:
+                logger.error(f"Failed to initialize ChromaDB: {str(e)}")
+                self._initialized = True  # Mark as initialized to avoid retry loops
+                raise
+        
+        return self._client
+    
+    @property
+    def client(self):
+        """Get ChromaDB client with lazy initialization."""
+        return self._ensure_client()
     
     async def create_collection(self, collection_name: str, dimension: int) -> bool:
         """
@@ -122,20 +173,13 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
             bool: True if successful, False otherwise
         """
         try:
-            # Check if collection already exists
-            try:
-                self.client.get_collection(collection_name)
-                logger.info(f"Collection {collection_name} already exists")
-                return True
-            except:
-                # Collection doesn't exist, create it
-                pass
-            
-            self.client.create_collection(
+            client = self.client
+            # Use get_or_create_collection for the new API
+            collection = client.get_or_create_collection(
                 name=collection_name,
                 metadata={"dimension": dimension}
             )
-            logger.info(f"Created collection {collection_name} with dimension {dimension}")
+            logger.info(f"Collection {collection_name} ready with dimension {dimension}")
             return True
         except Exception as e:
             logger.error(f"Failed to create collection {collection_name}: {str(e)}")
@@ -153,7 +197,8 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
             bool: True if successful, False otherwise
         """
         try:
-            collection = self.client.get_collection(collection_name)
+            client = self.client
+            collection = client.get_or_create_collection(collection_name)
             
             # Prepare data for ChromaDB
             ids = [emb["id"] for emb in embeddings]
@@ -189,7 +234,8 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
             List of similar vectors with metadata
         """
         try:
-            collection = self.client.get_collection(collection_name)
+            client = self.client
+            collection = client.get_or_create_collection(collection_name)
             
             # Prepare where clause for metadata filtering
             where_clause = None
@@ -231,7 +277,8 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
             bool: True if successful, False otherwise
         """
         try:
-            collection = self.client.get_collection(collection_name)
+            client = self.client
+            collection = client.get_or_create_collection(collection_name)
             collection.delete(ids=ids)
             logger.info(f"Deleted {len(ids)} embeddings from collection {collection_name}")
             return True
@@ -393,7 +440,7 @@ class VectorDatabaseService:
     
     def __init__(self):
         """
-        Initialize vector database service with appropriate implementation.
+        Initialize vector database service with lazy initialization.
         """
         self.embedding_model = settings.embedding_model
         self.embedding_dimension = settings.embedding_dimension
@@ -402,13 +449,35 @@ class VectorDatabaseService:
         # Initialize OpenAI client for embeddings
         self.openai_client = OpenAI(api_key=settings.openai_api_key)
         
-        # Initialize vector database based on configuration
-        if settings.vector_db_type == "pinecone":
-            self.vector_db = PineconeVectorDatabase()
-        else:
-            self.vector_db = ChromaDBVectorDatabase()
+        # Lazy initialization of vector database
+        self._vector_db = None
+        self._vector_db_initialized = False
         
-        logger.info(f"Vector database service initialized with {settings.vector_db_type}")
+    def _ensure_vector_db(self):
+        """
+        Ensure vector database is initialized (lazy initialization).
+        """
+        if self._vector_db is None and not self._vector_db_initialized:
+            try:
+                # Initialize vector database based on configuration
+                if settings.vector_db_type == "pinecone":
+                    self._vector_db = PineconeVectorDatabase()
+                else:
+                    self._vector_db = ChromaDBVectorDatabase()
+                
+                self._vector_db_initialized = True
+                logger.info(f"Vector database service initialized with {settings.vector_db_type}")
+            except Exception as e:
+                logger.error(f"Failed to initialize vector database: {str(e)}")
+                self._vector_db_initialized = True  # Mark as initialized to avoid retry loops
+                raise
+        
+        return self._vector_db
+    
+    @property
+    def vector_db(self):
+        """Get vector database with lazy initialization."""
+        return self._ensure_vector_db()
     
     async def generate_embedding(self, text: str) -> List[float]:
         """

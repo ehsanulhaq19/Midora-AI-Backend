@@ -11,6 +11,7 @@ RUN apt-get update \
         build-essential \
         libpq-dev \
         curl \
+        tesseract-ocr \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

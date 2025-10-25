@@ -36,12 +36,11 @@ class TestChromaDBVectorDatabase:
     @pytest.fixture
     def mock_chromadb(self):
         """Mock ChromaDB client"""
-        with patch('app.services.vector_database_service.chromadb') as mock_chromadb:
+        with patch('app.services.vector_database_service.PersistentClient') as mock_client_class:
             mock_client = Mock()
             mock_collection = Mock()
-            mock_client.get_collection.return_value = mock_collection
-            mock_client.create_collection.return_value = None
-            mock_chromadb.PersistentClient.return_value = mock_client
+            mock_client.get_or_create_collection.return_value = mock_collection
+            mock_client_class.return_value = mock_client
             yield mock_client, mock_collection
     
     @pytest.fixture
@@ -61,7 +60,7 @@ class TestChromaDBVectorDatabase:
         
         # Assert
         assert result is True
-        mock_client.create_collection.assert_called_once_with(
+        mock_client.get_or_create_collection.assert_called_once_with(
             name="test_collection",
             metadata={"dimension": 1536}
         )
@@ -70,15 +69,17 @@ class TestChromaDBVectorDatabase:
     async def test_create_collection_already_exists(self, chromadb_instance, mock_chromadb):
         """Test collection creation when collection already exists"""
         mock_client, mock_collection = mock_chromadb
-        mock_client.get_collection.return_value = mock_collection  # Collection exists
+        mock_client.get_or_create_collection.return_value = mock_collection  # Collection exists
         
         # Act
         result = await chromadb_instance.create_collection("existing_collection", 1536)
         
         # Assert
         assert result is True
-        mock_client.get_collection.assert_called_once_with("existing_collection")
-        mock_client.create_collection.assert_not_called()
+        mock_client.get_or_create_collection.assert_called_once_with(
+            name="existing_collection",
+            metadata={"dimension": 1536}
+        )
     
     @pytest.mark.asyncio
     async def test_add_embeddings_success(self, chromadb_instance, mock_chromadb):
@@ -128,7 +129,7 @@ class TestChromaDBVectorDatabase:
         assert len(result) == 1
         assert result[0]["id"] == "embedding-1"
         assert result[0]["distance"] == 0.8
-        assert result[0]["content"] == "Test document"
+        assert result[0]["document"] == "Test document"
         mock_collection.query.assert_called_once()
     
     @pytest.mark.asyncio
@@ -368,7 +369,7 @@ class TestVectorDatabaseService:
         
         # Assert
         assert len(result) == 1
-        assert result[0]["content"] == "Relevant content"
+        assert result[0]["document"] == "Relevant content"
         vector_db_service.vector_db.search_similar.assert_called_once()
     
     @pytest.mark.asyncio

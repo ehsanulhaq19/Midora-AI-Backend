@@ -1,6 +1,7 @@
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, desc, asc
 from app.models.message import Message
+from app.models.message_file import MessageFile
 from app.models.message_user import MessageUser
 from app.models.query_usage import QueryUsage
 from typing import Optional, List, Dict, Any
@@ -105,7 +106,9 @@ class MessageRepository:
         """
         return self.db.query(Message).options(
             joinedload(Message.sender),
-            joinedload(Message.output_query_usages)
+            joinedload(Message.output_query_usages),
+            joinedload(Message.message_files).joinedload(MessageFile.file),
+            joinedload(Message.message_files).joinedload(MessageFile.file)
         ).filter(Message.uuid == message_uuid).first()
 
     def get_message_by_id(self, message_id: int) -> Optional[Message]:
@@ -120,7 +123,9 @@ class MessageRepository:
         """
         return self.db.query(Message).options(
             joinedload(Message.sender),
-            joinedload(Message.output_query_usages)
+            joinedload(Message.output_query_usages),
+            joinedload(Message.message_files).joinedload(MessageFile.file),
+            joinedload(Message.message_files).joinedload(MessageFile.file)
         ).filter(Message.id == message_id).first()
 
     def get_messages_by_parent_id(self, parent_message_id: int) -> List[Message]:
@@ -159,7 +164,8 @@ class MessageRepository:
             Message.id == QueryUsage.output_message_id
         ).options(
             joinedload(Message.sender),
-            joinedload(Message.output_query_usages)
+            joinedload(Message.output_query_usages),
+            joinedload(Message.message_files).joinedload(MessageFile.file)
         ).filter(
             and_(
                 Message.conversation_id == conversation_id,
@@ -209,7 +215,8 @@ class MessageRepository:
             Message.id == QueryUsage.output_message_id
         ).options(
             joinedload(Message.sender),
-            joinedload(Message.output_query_usages)
+            joinedload(Message.output_query_usages),
+            joinedload(Message.message_files).joinedload(MessageFile.file)
         ).filter(
             Message.conversation_id == conversation_id
         ).order_by(self._parse_order_by(order_by))

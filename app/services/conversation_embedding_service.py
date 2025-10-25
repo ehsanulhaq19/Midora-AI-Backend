@@ -32,15 +32,15 @@ class ConversationEmbeddingService:
         self.repository = ConversationEmbeddingRepository(db)
         self.uuid_service = UUIDService()
     
-    async def create_message_embedding(self, message_id: int, conversation_id: int, 
+    async def create_message_embedding(self, message_uuid: str, conversation_uuid: str, 
                                      content: str, content_type: str, 
                                      metadata: Optional[Dict[str, Any]] = None) -> Optional[ConversationEmbedding]:
         """
         Create embedding for a message and store it in both database and vector database.
         
         Args:
-            message_id: ID of the message
-            conversation_id: ID of the conversation
+            message_uuid: UUID of the message
+            conversation_uuid: UUID of the conversation
             content: Content text to embed
             content_type: Type of content ('user_message' or 'ai_response')
             metadata: Optional metadata dictionary
@@ -49,6 +49,20 @@ class ConversationEmbeddingService:
             ConversationEmbedding instance if successful, None otherwise
         """
         try:
+            # Get conversation and message information by UUID
+            from app.repositories.conversation_repository import ConversationRepository
+            from app.repositories.message_repository import MessageRepository
+            
+            conversation_repo = ConversationRepository(self.db)
+            message_repo = MessageRepository(self.db)
+            
+            conversation = conversation_repo.get_conversation_by_uuid(conversation_uuid)
+            message = message_repo.get_message_by_uuid(message_uuid)
+            
+            if not conversation or not message:
+                logger.error(f"Failed to get conversation or message for embedding - conversation_uuid: {conversation_uuid}, message_uuid: {message_uuid}")
+                return None
+            
             # Generate embedding vector
             embedding_vector = await vector_db_service.generate_embedding(content)
             
@@ -59,30 +73,16 @@ class ConversationEmbeddingService:
             embedding = self.repository.create_embedding(
                 content=content,
                 content_type=content_type,
-                message_id=message_id,
-                conversation_id=conversation_id,
+                message_id=message.id,
+                conversation_id=conversation.id,
                 embedding_vector=embedding_vector,
                 embedding_model=settings.embedding_model,
                 embedding_metadata=metadata_json
             )
             
             if not embedding:
-                logger.error(f"Failed to create database record for message {message_id}")
+                logger.error(f"Failed to create database record for message {message_uuid}")
                 return None
-            
-            # Get conversation and message UUIDs for vector database
-            from app.repositories.conversation_repository import ConversationRepository
-            from app.repositories.message_repository import MessageRepository
-            
-            conversation_repo = ConversationRepository(self.db)
-            message_repo = MessageRepository(self.db)
-            
-            conversation = conversation_repo.get_conversation_by_id(conversation_id)
-            message = message_repo.get_message_by_id(message_id)
-            
-            if not conversation or not message:
-                logger.error(f"Failed to get conversation or message for embedding")
-                return embedding
             
             # Ensure conversation collection exists in vector database
             await vector_db_service.ensure_conversation_collection(conversation.uuid)
@@ -90,8 +90,8 @@ class ConversationEmbeddingService:
             # Store in vector database
             vector_metadata = {
                 "embedding_id": embedding.id,
-                "message_id": message_id,
-                "conversation_id": conversation_id,
+                "message_id": message.id,
+                "conversation_id": conversation.id,
                 "created_at": embedding.created_at.isoformat() if embedding.created_at else None
             }
             if metadata:
@@ -106,22 +106,22 @@ class ConversationEmbeddingService:
             )
             
             if not vector_success:
-                logger.warning(f"Failed to store embedding in vector database for message {message_id}")
+                logger.warning(f"Failed to store embedding in vector database for message {message_uuid}")
             
-            logger.info(f"Created embedding for message {message_id} in conversation {conversation_id}")
+            logger.info(f"Created embedding for message {message_uuid} in conversation {conversation_uuid}")
             return embedding
             
         except Exception as e:
             logger.error(f"Failed to create message embedding: {str(e)}")
             return None
     
-    async def search_conversation_context(self, conversation_id: int, query: str, 
+    async def search_conversation_context(self, conversation_uuid: str, query: str, 
                                         top_k: Optional[int] = None) -> List[Dict[str, Any]]:
         """
-        Search for relevant context in a conversation using vector similarity.
+        Search for relevant context in a conversation using vector similarity and keyword matching.
         
         Args:
-            conversation_id: ID of the conversation to search
+            conversation_uuid: UUID of the conversation to search
             query: Query text to search for
             top_k: Number of results to return (defaults to configured value)
             
@@ -129,13 +129,13 @@ class ConversationEmbeddingService:
             List of relevant context with metadata
         """
         try:
-            # Get conversation UUID
+            # Get conversation information by UUID
             from app.repositories.conversation_repository import ConversationRepository
             conversation_repo = ConversationRepository(self.db)
-            conversation = conversation_repo.get_conversation_by_id(conversation_id)
+            conversation = conversation_repo.get_conversation_by_uuid(conversation_uuid)
             
             if not conversation:
-                logger.error(f"Conversation {conversation_id} not found")
+                logger.error(f"Conversation {conversation_uuid} not found")
                 return []
             
             # Search vector database
@@ -145,9 +145,16 @@ class ConversationEmbeddingService:
                 top_k=top_k
             )
             
+            # Also perform keyword-based search for better coverage
+            keyword_results = await self._keyword_search_context(conversation.id, query, top_k)
+            
+            # Combine and deduplicate results
+            all_results = similar_vectors + keyword_results
+            unique_results = self._deduplicate_results(all_results)
+            
             # Enhance results with database information
             enhanced_results = []
-            for vector_result in similar_vectors:
+            for vector_result in unique_results:
                 try:
                     # Get embedding from database for additional metadata
                     embedding_id = vector_result.get("metadata", {}).get("embedding_id")
@@ -156,13 +163,14 @@ class ConversationEmbeddingService:
                         if embedding:
                             enhanced_result = {
                                 "id": vector_result["id"],
-                                "distance": vector_result.get("distance"),
+                                "distance": vector_result.get("distance", 0.0),
                                 "content": vector_result.get("document", ""),
                                 "content_type": embedding.content_type,
                                 "message_id": embedding.message_id,
                                 "conversation_id": embedding.conversation_id,
                                 "created_at": embedding.created_at.isoformat() if embedding.created_at else None,
-                                "metadata": vector_result.get("metadata", {})
+                                "metadata": vector_result.get("metadata", {}),
+                                "search_type": vector_result.get("search_type", "vector")
                             }
                             enhanced_results.append(enhanced_result)
                 except Exception as e:
@@ -170,17 +178,100 @@ class ConversationEmbeddingService:
                     # Add basic result if enhancement fails
                     enhanced_results.append({
                         "id": vector_result["id"],
-                        "distance": vector_result.get("distance"),
+                        "distance": vector_result.get("distance", 0.0),
                         "content": vector_result.get("document", ""),
-                        "metadata": vector_result.get("metadata", {})
+                        "metadata": vector_result.get("metadata", {}),
+                        "search_type": vector_result.get("search_type", "vector")
                     })
             
-            logger.info(f"Found {len(enhanced_results)} relevant contexts for query in conversation {conversation_id}")
+            # Sort by relevance (lower distance = more relevant)
+            enhanced_results.sort(key=lambda x: x.get("distance", 1.0))
+            
+            logger.info(f"Found {len(enhanced_results)} relevant contexts for query in conversation {conversation_uuid}")
             return enhanced_results
             
         except Exception as e:
             logger.error(f"Failed to search conversation context: {str(e)}")
             return []
+    
+    async def _keyword_search_context(self, conversation_id: int, query: str, top_k: Optional[int] = None) -> List[Dict[str, Any]]:
+        """
+        Perform keyword-based search for additional context coverage.
+        
+        Args:
+            conversation_id: ID of the conversation to search
+            query: Query text to search for
+            top_k: Number of results to return
+            
+        Returns:
+            List of keyword-based search results
+        """
+        try:
+            # Extract keywords from query
+            import re
+            keywords = re.findall(r'\b\w+\b', query.lower())
+            
+            if not keywords:
+                return []
+            
+            # Search embeddings by content keywords
+            embeddings = self.repository.get_embeddings_by_conversation_id(conversation_id)
+            keyword_results = []
+            
+            for embedding in embeddings:
+                content_lower = embedding.content.lower()
+                # Check if any keyword appears in the content
+                keyword_matches = sum(1 for keyword in keywords if keyword in content_lower)
+                
+                if keyword_matches > 0:
+                    # Calculate relevance score based on keyword matches
+                    relevance_score = keyword_matches / len(keywords)
+                    
+                    keyword_results.append({
+                        "id": f"keyword_{embedding.id}",
+                        "distance": 1.0 - relevance_score,  # Lower distance = more relevant
+                        "document": embedding.content,
+                        "metadata": {
+                            "embedding_id": embedding.id,
+                            "message_id": embedding.message_id,
+                            "conversation_id": embedding.conversation_id,
+                            "keyword_matches": keyword_matches,
+                            "relevance_score": relevance_score
+                        },
+                        "search_type": "keyword"
+                    })
+            
+            # Sort by relevance and limit results
+            keyword_results.sort(key=lambda x: x.get("distance", 1.0))
+            return keyword_results[:top_k or 5]
+            
+        except Exception as e:
+            logger.error(f"Failed to perform keyword search: {str(e)}")
+            return []
+    
+    def _deduplicate_results(self, results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Remove duplicate results based on embedding_id.
+        
+        Args:
+            results: List of search results
+            
+        Returns:
+            Deduplicated list of results
+        """
+        seen_ids = set()
+        unique_results = []
+        
+        for result in results:
+            embedding_id = result.get("metadata", {}).get("embedding_id")
+            if embedding_id and embedding_id not in seen_ids:
+                seen_ids.add(embedding_id)
+                unique_results.append(result)
+            elif not embedding_id:
+                # Include results without embedding_id (shouldn't happen but be safe)
+                unique_results.append(result)
+        
+        return unique_results
     
     def get_conversation_embeddings(self, conversation_id: int, 
                                   content_type: Optional[str] = None) -> List[ConversationEmbedding]:
@@ -394,19 +485,28 @@ class ConversationEmbeddingService:
             # Delete existing embeddings
             await self.delete_conversation_embeddings(conversation_id)
             
+            # Get conversation UUID for embedding creation
+            from app.repositories.conversation_repository import ConversationRepository
+            conversation_repo = ConversationRepository(self.db)
+            conversation = conversation_repo.get_conversation_by_id(conversation_id)
+            
+            if not conversation:
+                logger.error(f"Conversation {conversation_id} not found for rebuild")
+                return False
+            
             # Recreate embeddings for all messages
             success_count = 0
             for message in messages:
                 # Determine content type based on sender
                 content_type = "ai_response" if message.sender_id == 1 else "user_message"  # Assuming bot user ID is 1
-                
+                print("-----33-----")
                 embedding = await self.create_message_embedding(
-                    message_id=message.id,
-                    conversation_id=conversation_id,
+                    message_uuid=message.uuid,
+                    conversation_uuid=conversation.uuid,
                     content=message.content,
                     content_type=content_type
                 )
-                
+                print("-----33-----")
                 if embedding:
                     success_count += 1
             

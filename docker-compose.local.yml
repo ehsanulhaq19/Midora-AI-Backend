@@ -10,6 +10,9 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - DEBUG=true
       - ENVIRONMENT=development
+      - ANONYMIZED_TELEMETRY=False
+      - CHROMA_TELEMETRY=False
+      - CHROMA_DB_IMPL=duckdb+parquet
     env_file:
       - .env
     depends_on:

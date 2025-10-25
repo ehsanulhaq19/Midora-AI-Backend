@@ -83,16 +83,6 @@ class TestConversationEmbeddingService:
         """Test successful message embedding creation"""
         # Arrange
         embedding_service.repository.create_embedding.return_value = sample_embedding
-        embedding_service.conversation_service = Mock()
-        embedding_service.conversation_service.get_conversation_by_uuid.return_value = {
-            "success": True,
-            "data": {"id": 1}
-        }
-        embedding_service.message_service = Mock()
-        embedding_service.message_service.get_message_by_uuid.return_value = {
-            "success": True,
-            "data": {"id": 1, "uuid": "message-uuid-123"}
-        }
         
         with patch('app.services.conversation_embedding_service.ConversationRepository') as mock_conv_repo_class:
             with patch('app.services.conversation_embedding_service.MessageRepository') as mock_msg_repo_class:
@@ -102,20 +92,22 @@ class TestConversationEmbeddingService:
                 mock_msg_repo_class.return_value = mock_msg_repo
                 
                 mock_conversation = Mock()
+                mock_conversation.id = 1
                 mock_conversation.uuid = "conversation-uuid-123"
-                mock_conv_repo.get_conversation_by_id.return_value = mock_conversation
+                mock_conv_repo.get_conversation_by_uuid.return_value = mock_conversation
                 
                 mock_message = Mock()
+                mock_message.id = 1
                 mock_message.uuid = "message-uuid-123"
-                mock_msg_repo.get_message_by_id.return_value = mock_message
+                mock_msg_repo.get_message_by_uuid.return_value = mock_message
                 
                 embedding_service.vector_db_service.ensure_conversation_collection = AsyncMock(return_value=True)
                 embedding_service.vector_db_service.store_conversation_embedding = AsyncMock(return_value=True)
                 
                 # Act
                 result = await embedding_service.create_message_embedding(
-                    message_id=1,
-                    conversation_id=1,
+                    message_uuid="message-uuid-123",
+                    conversation_uuid="conversation-uuid-123",
                     content="Test content",
                     content_type="user_message",
                     metadata={"test": "metadata"}
@@ -126,6 +118,8 @@ class TestConversationEmbeddingService:
                 assert result.id == 1
                 embedding_service.repository.create_embedding.assert_called_once()
                 embedding_service.vector_db_service.store_conversation_embedding.assert_called_once()
+                mock_conv_repo.get_conversation_by_uuid.assert_called_once_with("conversation-uuid-123")
+                mock_msg_repo.get_message_by_uuid.assert_called_once_with("message-uuid-123")
 
     @pytest.mark.asyncio
     async def test_create_message_embedding_database_failure(self, embedding_service):
@@ -133,10 +127,87 @@ class TestConversationEmbeddingService:
         # Arrange
         embedding_service.repository.create_embedding.return_value = None
         
+        with patch('app.services.conversation_embedding_service.ConversationRepository') as mock_conv_repo_class:
+            with patch('app.services.conversation_embedding_service.MessageRepository') as mock_msg_repo_class:
+                mock_conv_repo = Mock()
+                mock_msg_repo = Mock()
+                mock_conv_repo_class.return_value = mock_conv_repo
+                mock_msg_repo_class.return_value = mock_msg_repo
+                
+                mock_conversation = Mock()
+                mock_conversation.id = 1
+                mock_conversation.uuid = "conversation-uuid-123"
+                mock_conv_repo.get_conversation_by_uuid.return_value = mock_conversation
+                
+                mock_message = Mock()
+                mock_message.id = 1
+                mock_message.uuid = "message-uuid-123"
+                mock_msg_repo.get_message_by_uuid.return_value = mock_message
+        
         # Act
         result = await embedding_service.create_message_embedding(
-            message_id=1,
-            conversation_id=1,
+            message_uuid="message-uuid-123",
+            conversation_uuid="conversation-uuid-123",
+            content="Test content",
+            content_type="user_message"
+        )
+        
+        # Assert
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_create_message_embedding_conversation_not_found(self, embedding_service):
+        """Test message embedding creation with conversation not found"""
+        # Arrange
+        with patch('app.services.conversation_embedding_service.ConversationRepository') as mock_conv_repo_class:
+            with patch('app.services.conversation_embedding_service.MessageRepository') as mock_msg_repo_class:
+                mock_conv_repo = Mock()
+                mock_msg_repo = Mock()
+                mock_conv_repo_class.return_value = mock_conv_repo
+                mock_msg_repo_class.return_value = mock_msg_repo
+                
+                # Conversation not found
+                mock_conv_repo.get_conversation_by_uuid.return_value = None
+                
+                mock_message = Mock()
+                mock_message.id = 1
+                mock_message.uuid = "message-uuid-123"
+                mock_msg_repo.get_message_by_uuid.return_value = mock_message
+        
+        # Act
+        result = await embedding_service.create_message_embedding(
+            message_uuid="message-uuid-123",
+            conversation_uuid="conversation-uuid-123",
+            content="Test content",
+            content_type="user_message"
+        )
+        
+        # Assert
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_create_message_embedding_message_not_found(self, embedding_service):
+        """Test message embedding creation with message not found"""
+        # Arrange
+        with patch('app.services.conversation_embedding_service.ConversationRepository') as mock_conv_repo_class:
+            with patch('app.services.conversation_embedding_service.MessageRepository') as mock_msg_repo_class:
+                mock_conv_repo = Mock()
+                mock_msg_repo = Mock()
+                mock_conv_repo_class.return_value = mock_conv_repo
+                mock_msg_repo_class.return_value = mock_msg_repo
+                
+                mock_conversation = Mock()
+                mock_conversation.id = 1
+                mock_conversation.uuid = "conversation-uuid-123"
+                mock_conv_repo.get_conversation_by_uuid.return_value = mock_conversation
+                
+                # Message not found
+                mock_msg_repo.get_message_by_uuid.return_value = None
+        
+        # Act
+        result = await embedding_service.create_message_embedding(
+            message_uuid="message-uuid-123",
+            conversation_uuid="conversation-uuid-123",
             content="Test content",
             content_type="user_message"
         )
@@ -148,11 +219,14 @@ class TestConversationEmbeddingService:
     async def test_search_conversation_context_success(self, embedding_service):
         """Test successful conversation context search"""
         # Arrange
-        embedding_service.conversation_service = Mock()
-        embedding_service.conversation_service.get_conversation_by_uuid.return_value = {
-            "success": True,
-            "data": {"id": 1}
-        }
+        with patch('app.services.conversation_embedding_service.ConversationRepository') as mock_conv_repo_class:
+            mock_conv_repo = Mock()
+            mock_conv_repo_class.return_value = mock_conv_repo
+            
+            mock_conversation = Mock()
+            mock_conversation.id = 1
+            mock_conversation.uuid = "conversation-uuid-123"
+            mock_conv_repo.get_conversation_by_uuid.return_value = mock_conversation
         
         mock_contexts = [
             {
@@ -169,10 +243,11 @@ class TestConversationEmbeddingService:
         
         embedding_service.vector_db_service.search_conversation_context = AsyncMock(return_value=mock_contexts)
         embedding_service.repository.get_embedding_by_id.return_value = Mock()
+        embedding_service._keyword_search_context = AsyncMock(return_value=[])
         
         # Act
         result = await embedding_service.search_conversation_context(
-            conversation_id=1,
+            conversation_uuid="conversation-uuid-123",
             query="test query",
             top_k=5
         )
@@ -180,20 +255,26 @@ class TestConversationEmbeddingService:
         # Assert
         assert len(result) == 1
         assert result[0]["content"] == "Relevant context 1"
-        embedding_service.vector_db_service.search_conversation_context.assert_called_once()
+        embedding_service.vector_db_service.search_conversation_context.assert_called_once_with(
+            conversation_uuid="conversation-uuid-123",
+            query="test query",
+            top_k=5
+        )
 
     @pytest.mark.asyncio
     async def test_search_conversation_context_conversation_not_found(self, embedding_service):
         """Test conversation context search with conversation not found"""
         # Arrange
-        embedding_service.conversation_service = Mock()
-        embedding_service.conversation_service.get_conversation_by_uuid.return_value = {
-            "success": False
-        }
+        with patch('app.services.conversation_embedding_service.ConversationRepository') as mock_conv_repo_class:
+            mock_conv_repo = Mock()
+            mock_conv_repo_class.return_value = mock_conv_repo
+            
+            # Conversation not found
+            mock_conv_repo.get_conversation_by_uuid.return_value = None
         
         # Act
         result = await embedding_service.search_conversation_context(
-            conversation_id=999,
+            conversation_uuid="non-existent-uuid",
             query="test query"
         )
         
@@ -329,18 +410,27 @@ class TestConversationEmbeddingService:
         """Test successful conversation embeddings rebuild"""
         # Arrange
         mock_messages = [
-            Mock(id=1, content="Message 1", sender_id=1),
-            Mock(id=2, content="Message 2", sender_id=2)  # Bot user
+            Mock(id=1, uuid="message-uuid-1", content="Message 1", sender_id=1),
+            Mock(id=2, uuid="message-uuid-2", content="Message 2", sender_id=2)  # Bot user
         ]
         
         with patch('app.services.conversation_embedding_service.MessageRepository') as mock_msg_repo_class:
-            mock_msg_repo = Mock()
-            mock_msg_repo_class.return_value = mock_msg_repo
-            mock_msg_repo.get_messages_by_conversation_id.return_value = mock_messages
-            
-            # Mock the delete and create methods
-            embedding_service.delete_conversation_embeddings = AsyncMock(return_value=True)
-            embedding_service.create_message_embedding = AsyncMock(return_value=Mock())
+            with patch('app.services.conversation_embedding_service.ConversationRepository') as mock_conv_repo_class:
+                mock_msg_repo = Mock()
+                mock_conv_repo = Mock()
+                mock_msg_repo_class.return_value = mock_msg_repo
+                mock_conv_repo_class.return_value = mock_conv_repo
+                
+                mock_msg_repo.get_messages_by_conversation_id.return_value = mock_messages
+                
+                mock_conversation = Mock()
+                mock_conversation.id = 1
+                mock_conversation.uuid = "conversation-uuid-123"
+                mock_conv_repo.get_conversation_by_id.return_value = mock_conversation
+                
+                # Mock the delete and create methods
+                embedding_service.delete_conversation_embeddings = AsyncMock(return_value=True)
+                embedding_service.create_message_embedding = AsyncMock(return_value=Mock())
         
         # Act
         result = await embedding_service.rebuild_conversation_embeddings(conversation_id=1)
@@ -349,6 +439,19 @@ class TestConversationEmbeddingService:
         assert result is True
         embedding_service.delete_conversation_embeddings.assert_called_once_with(1)
         assert embedding_service.create_message_embedding.call_count == 2
+        # Verify the calls were made with UUIDs
+        embedding_service.create_message_embedding.assert_any_call(
+            message_uuid="message-uuid-1",
+            conversation_uuid="conversation-uuid-123",
+            content="Message 1",
+            content_type="user_message"
+        )
+        embedding_service.create_message_embedding.assert_any_call(
+            message_uuid="message-uuid-2",
+            conversation_uuid="conversation-uuid-123",
+            content="Message 2",
+            content_type="ai_response"
+        )
 
     @pytest.mark.asyncio
     async def test_rebuild_conversation_embeddings_no_messages(self, embedding_service):
