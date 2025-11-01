@@ -5,6 +5,7 @@ Uses DeepSeek to categorize queries and select appropriate AI models based on ra
 
 import logging
 import json
+import re
 from sqlalchemy.orm import Session
 from typing import Dict, Any, List
 from app.services.deepseek_service import DeepSeekService
@@ -40,6 +41,161 @@ class QueryCategorizationService:
         self.ai_model_query_category_repo = AiModelQueryCategoryRepository(db)
         self.ai_model_repo = AiModelRepository(db)
         self.ai_service_provider_repo = AiServiceProviderRepository(db)
+
+    def _parse_json_response(self, content: str) -> Dict[str, Any]:
+        """
+        Parse JSON response from AI with robust error handling.
+        Handles malformed JSON that may contain unescaped quotes, backticks, or code blocks.
+        
+        Args:
+            content: Raw content string from AI response
+            
+        Returns:
+            Parsed JSON dictionary
+            
+        Raises:
+            json.JSONDecodeError: If JSON cannot be parsed after all attempts
+        """
+        content_clean = content.strip()
+        
+        if content_clean.startswith("```json"):
+            content_clean = content_clean[7:]
+        elif content_clean.startswith("```"):
+            content_clean = content_clean[3:]
+        
+        if content_clean.endswith("```"):
+            content_clean = content_clean[:-3]
+        
+        content_clean = content_clean.strip()
+        
+        try:
+            return json.loads(content_clean)
+        except json.JSONDecodeError as e:
+            logger.warning(f"Standard JSON parsing failed, attempting robust parsing: {str(e)}")
+            
+            try:
+                parsed_data = self._extract_json_fields(content_clean)
+                if parsed_data:
+                    return parsed_data
+            except Exception as extract_error:
+                logger.warning(f"Field extraction failed: {str(extract_error)}")
+            
+            try:
+                json_match = re.search(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', content_clean, re.DOTALL)
+                if json_match:
+                    json_str = json_match.group(0)
+                    return json.loads(json_str)
+            except (json.JSONDecodeError, AttributeError):
+                pass
+            
+            raise e
+
+    def _extract_json_fields(self, content: str) -> Dict[str, Any]:
+        """
+        Extract JSON fields from malformed JSON by parsing each field individually.
+        This handles cases where ai_message contains complex content with quotes and backticks.
+        
+        Args:
+            content: Potentially malformed JSON string
+            
+        Returns:
+            Dictionary with extracted fields or None if extraction fails
+        """
+        try:
+            result = {}
+            
+            category_match = re.search(r'"category"\s*:\s*"([^"]+)"', content)
+            if category_match:
+                result["category"] = category_match.group(1)
+            
+            rank_match = re.search(r'"rank"\s*:\s*(\d+)', content)
+            if rank_match:
+                result["rank"] = int(rank_match.group(1))
+            
+            ai_message_start = content.find('"ai_message"')
+            if ai_message_start != -1:
+                colon_pos = content.find(':', ai_message_start)
+                if colon_pos != -1:
+                    quote_start = content.find('"', colon_pos)
+                    if quote_start != -1:
+                        quote_start += 1
+                        
+                        closing_brace_pos = content.rfind('}')
+                        if closing_brace_pos == -1:
+                            closing_brace_pos = len(content)
+                        
+                        quote_end = self._find_closing_quote(content, quote_start, closing_brace_pos)
+                        if quote_end == -1:
+                            quote_end = closing_brace_pos - 1
+                        
+                        if quote_end > quote_start:
+                            ai_message_content = content[quote_start:quote_end]
+                            
+                            if ai_message_content:
+                                ai_message_content = self._unescape_json_string(ai_message_content)
+                                result["ai_message"] = ai_message_content
+            
+            if len(result) >= 2:
+                return result
+            
+            return None
+        except Exception as e:
+            logger.warning(f"Failed to extract JSON fields: {str(e)}")
+            return None
+
+    def _find_closing_quote(self, content: str, start_pos: int, end_pos: int) -> int:
+        """
+        Find the closing quote for a JSON string, handling escaped quotes.
+        A quote is considered the closing quote if it's not escaped (preceded by even number of backslashes).
+        
+        Args:
+            content: Content string
+            start_pos: Start position after opening quote
+            end_pos: Maximum position to search (before closing brace)
+            
+        Returns:
+            Position of closing quote, or -1 if not found
+        """
+        try:
+            pos = start_pos
+            while pos < end_pos and pos < len(content):
+                if content[pos] == '"':
+                    backslash_count = 0
+                    check_pos = pos - 1
+                    while check_pos >= start_pos and content[check_pos] == '\\':
+                        backslash_count += 1
+                        check_pos -= 1
+                    
+                    if backslash_count % 2 == 0:
+                        return pos
+                pos += 1
+            
+            return -1
+        except Exception as e:
+            logger.warning(f"Failed to find closing quote: {str(e)}")
+            return -1
+
+    def _unescape_json_string(self, escaped_str: str) -> str:
+        """
+        Unescape JSON string, handling common escape sequences.
+        
+        Args:
+            escaped_str: Escaped JSON string
+            
+        Returns:
+            Unescaped string
+        """
+        try:
+            unescaped = escaped_str
+            unescaped = unescaped.replace('\\n', '\n')
+            unescaped = unescaped.replace('\\r', '\r')
+            unescaped = unescaped.replace('\\t', '\t')
+            unescaped = unescaped.replace('\\"', '"')
+            unescaped = unescaped.replace('\\\\', '\\')
+            return unescaped
+        except Exception as e:
+            logger.warning(f"Failed to unescape string: {str(e)}")
+            return escaped_str
 
     async def categorize_and_rank_query(self, query: str) -> Dict[str, Any]:
         """
@@ -106,30 +262,33 @@ class QueryCategorizationService:
             output_tokens = categorization_result.get("output_tokens", 0)
             
             try:
-                content_clean = content.strip()
-                if content_clean.startswith("```json"):
-                    content_clean = content_clean[7:]
-                if content_clean.startswith("```"):
-                    content_clean = content_clean[3:]
-                if content_clean.endswith("```"):
-                    content_clean = content_clean[:-3]
-                content_clean = content_clean.strip()
-                
-                logger.info(f"Attempting to parse categorization JSON: {content_clean[:200]}...")
-                categorization_data = json.loads(content_clean)
+                logger.info(f"Attempting to parse categorization JSON: {content[:200]}...")
+                categorization_data = self._parse_json_response(content)
                 logger.info(f"Parsed categorization data: {categorization_data}")
             except json.JSONDecodeError as e:
-                logger.error(f"Failed to parse DeepSeek response: {content}, Error: {str(e)}")
-                deepseek_info = self.get_default_deepseek_model()
-                return {
-                    "type": "fallback",
-                    "query_category": "general",
-                    "rank": 25,
-                    "ai_message": "I apologize, but I had trouble understanding the categorization response. Please try rephrasing your question.",
-                    "models": [],
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens
-                }
+                logger.error(f"Failed to parse DeepSeek response: {content[:500]}, Error: {str(e)}")
+                
+                try:
+                    extracted_data = self._extract_json_fields(content)
+                    if extracted_data and "category" in extracted_data and "rank" in extracted_data:
+                        categorization_data = extracted_data
+                        if "ai_message" not in categorization_data or not categorization_data["ai_message"]:
+                            categorization_data["ai_message"] = "I'm processing your request. Please wait while I generate a detailed response."
+                        logger.info(f"Extracted categorization data using field extraction: {categorization_data}")
+                    else:
+                        raise json.JSONDecodeError("Could not extract required fields", content, 0)
+                except (json.JSONDecodeError, AttributeError, ValueError) as extract_error:
+                    logger.error(f"Failed to extract data using field extraction: {str(extract_error)}")
+                    deepseek_info = self.get_default_deepseek_model()
+                    return {
+                        "type": "fallback",
+                        "query_category": "general",
+                        "rank": 25,
+                        "ai_message": "I apologize, but I had trouble understanding the categorization response. Please try rephrasing your question.",
+                        "models": [],
+                        "input_tokens": input_tokens,
+                        "output_tokens": output_tokens
+                    }
             
             category = categorization_data.get("category", "").lower()
             rank = categorization_data.get("rank", 0)

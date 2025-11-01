@@ -16,7 +16,10 @@ from app.constants.error_types import (
 )
 from app.constants.error_messages import ERROR_MESSAGES
 from app.services.llm_service import LLMService
+from app.services.ollama_service import OllamaService
 from app.constants.prompts import MARKDOWN_RESPONSE_FORMAT_PROMPT
+
+LOCAL_DEEPSEEK_MODEL_NAME = "deepseek-coder:1.3b-base-q4_k_m"
 
 
 class DeepSeekService:
@@ -31,6 +34,7 @@ class DeepSeekService:
         Args:
             db_session: SQLAlchemy database session for model/provider data
         """
+        self.db_session = db_session
         self.llm_service = LLMService(db_session)
         self.provider = "DeepSeek"
         
@@ -269,12 +273,12 @@ class DeepSeekService:
                 "role": "system",
                 "content": system_prompt
             })
-        else:
-            # Use markdown formatting as default system prompt
-            messages.append({
-                "role": "system",
-                "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
-            })
+            
+        # Use markdown formatting as default system prompt
+        messages.append({
+            "role": "system",
+            "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
+        })
         
         # Add context messages if provided
         if context_messages:
@@ -346,4 +350,5 @@ class DeepSeekService:
             key=lambda x: (x.get("input_cost_per_million", 0) + x.get("output_cost_per_million", 0))
         )
         
-        return sorted_models[0] if sorted_models else None 
+        return sorted_models[0] if sorted_models else None
+    

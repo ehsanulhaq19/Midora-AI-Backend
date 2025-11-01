@@ -54,6 +54,15 @@ class Settings(BaseSettings):
     S3_BUCKET_NAME: Optional[str] = None
     S3_FOLDER_PREFIX: str = "files"
     
+    # Ollama Configuration
+    OLLAMA_BASE_URL: str = "http://ollama:11434"
+    OLLAMA_TIMEOUT: int = 300
+    OLLAMA_KEEP_ALIVE: str = "24h"
+    OLLAMA_NUM_THREAD: Optional[int] = 8
+    OLLAMA_NUM_CTX: int = 4096
+    OLLAMA_NUM_BATCH: Optional[int] = 512
+    OLLAMA_NUM_PREDICT_CAP: Optional[int] = 2048
+    
     @classmethod
     def load_from_env(cls):
         return cls()
@@ -235,6 +244,34 @@ class Settings(BaseSettings):
             str: Storage type ("s3" or "offline")
         """
         return self.FILE_STORAGE_TYPE.lower()
+    
+    @property
+    def ollama_base_url(self):
+        return self.OLLAMA_BASE_URL
+    
+    @property
+    def ollama_timeout(self):
+        return self.OLLAMA_TIMEOUT
+
+    @property
+    def ollama_keep_alive(self):
+        return self.OLLAMA_KEEP_ALIVE
+
+    @property
+    def ollama_num_thread(self) -> Optional[int]:
+        return self.OLLAMA_NUM_THREAD
+
+    @property
+    def ollama_num_ctx(self) -> int:
+        return self.OLLAMA_NUM_CTX
+
+    @property
+    def ollama_num_batch(self) -> Optional[int]:
+        return self.OLLAMA_NUM_BATCH
+
+    @property
+    def ollama_num_predict_cap(self) -> Optional[int]:
+        return self.OLLAMA_NUM_PREDICT_CAP
 
     class Config:
         env_file = ".env"

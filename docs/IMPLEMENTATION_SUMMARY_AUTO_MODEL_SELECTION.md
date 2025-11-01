@@ -32,6 +32,8 @@ Successfully implemented a comprehensive auto model selection flow for the `/gen
 **Features**:
 - Dynamic category loading from database
 - Complexity rank assignment (0-100)
+- **Enhanced**: Bias toward higher ranks (50-90) to ensure best models are selected
+- **Enhanced**: Creative, explanatory AI messages with emojis and formatting
 - Ethical content filtering
 - JSON response format
 - Fallback answer provision based on rank
@@ -40,13 +42,19 @@ Successfully implemented a comprehensive auto model selection flow for the `/gen
 ```
 - Available categories (from database)
 - Categorization rules
-- Rank assignment guidelines:
-  * 0-30: Simple tasks (detailed answer)
-  * 31-70: Moderate complexity (short fallback)
-  * 71-100: Complex tasks (short fallback)
+- Rank assignment guidelines with preference for higher ranks:
+  * 0-30: Simple tasks (detailed answer with emojis)
+  * 31-70: Moderate complexity (short fallback with emojis)
+  * 71-100: Complex tasks (short fallback with emojis)
+- AI message guidelines (creative, explanatory, with emojis)
 - Unethical content handling
 - JSON output format
 ```
+
+**Enhancements**:
+- Ranking strategy defaults to 50-90 range for better model access
+- AI messages must be creative, engaging, and include appropriate emojis
+- Responses are brief but comprehensive, context-aware, and user-friendly
 
 ### 3. Query Categorization Service ✅
 **File**: `app/services/query_categorization_service.py`
@@ -395,11 +403,23 @@ AI_STATUS_MESSAGE_TYPES = {
 }
 ```
 
-### System Prompt
+### System Prompts
 `app/constants/prompts.py`:
+
+**QUERY_CATEGORIZATION_SYSTEM_PROMPT**:
 ```python
 QUERY_CATEGORIZATION_SYSTEM_PROMPT = """..."""
 ```
+- Enhanced with ranking bias toward higher ranks (50-90)
+- Requires creative, explanatory AI messages with emojis
+
+**MARKDOWN_RESPONSE_FORMAT_PROMPT**:
+```python
+MARKDOWN_RESPONSE_FORMAT_PROMPT = """..."""
+```
+- Enhanced with emoji guidelines and user preference detection
+- Provides clear markdown formatting instructions
+- Adapts to user requests (e.g., "no emojis")
 
 ### Ranking Data
 `ai_model_query_categories` table:

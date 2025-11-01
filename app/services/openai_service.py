@@ -17,6 +17,7 @@ from app.constants.error_types import (
 from app.constants.error_messages import ERROR_MESSAGES
 from app.services.llm_service import LLMService
 from app.constants.prompts import MARKDOWN_RESPONSE_FORMAT_PROMPT
+from app.constants.model_constants import DEFAULT_MODELS, FALLBACK_MODELS, OPENAI_MODELS
 
 
 class OpenAIService:
@@ -31,6 +32,7 @@ class OpenAIService:
         Args:
             db_session: SQLAlchemy database session for model/provider data
         """
+        self.db_session = db_session
         self.llm_service = LLMService(db_session)
         self.provider = "OpenAI"
         
@@ -269,12 +271,12 @@ class OpenAIService:
                 "role": "system",
                 "content": system_prompt
             })
-        else:
-            # Use markdown formatting as default system prompt
-            messages.append({
-                "role": "system",
-                "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
-            })
+        
+        # Use markdown formatting as default system prompt
+        messages.append({
+            "role": "system",
+            "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
+        })
         
         # Add context messages if provided
         if context_messages:
@@ -332,4 +334,4 @@ class OpenAIService:
         for model in OPENAI_MODELS:
             if model["model_name"] == model_name:
                 return model
-        return None 
+        return None
