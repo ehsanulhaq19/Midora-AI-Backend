@@ -18,6 +18,8 @@ from app.constants.error_types import (
 from app.constants.error_messages import ERROR_MESSAGES
 from app.services.llm_service import LLMService
 from app.constants.prompts import MARKDOWN_RESPONSE_FORMAT_PROMPT
+from app.constants.model_constants import DEFAULT_MODELS, FALLBACK_MODELS, GEMINI_MODELS
+from app.services.ollama_service import OllamaService
 
 
 class GeminiService:
@@ -34,6 +36,7 @@ class GeminiService:
         """
         self.llm_service = LLMService(db_session)
         self.provider = "Gemini"
+        self.db_session = db_session
         
     def _validate_model(self, model_name: str) -> bool:
         """
@@ -270,13 +273,13 @@ class GeminiService:
                 "role": "system",
                 "content": system_prompt
             })
-        else:
-            # Use markdown formatting as default system prompt
-            messages.append({
-                "role": "system",
-                "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
-            })
         
+        # Use markdown formatting as default system prompt
+        messages.append({
+            "role": "system",
+            "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
+        })
+    
         # Add context messages if provided
         if context_messages:
             messages.extend(context_messages)
@@ -333,4 +336,88 @@ class GeminiService:
         for model in GEMINI_MODELS:
             if model["model_name"] == model_name:
                 return model
-        return None 
+        return None
+
+    async def generate_local_gemini_model(
+        self,
+        user_query: str,
+        max_tokens: int = None,
+        temperature: float = DEFAULT_TEMPERATURE,
+        system_prompt: Optional[str] = None,
+        context_messages: List[Dict[str, str]] = None
+    ) -> Dict[str, Any]:
+        """
+        Generate content using local Gemma-3 model via Ollama.
+
+        Uses the local GGUF model file gemma-3-survival-270m-f32.gguf (served by Ollama).
+
+        Args:
+            user_query: User's input query
+            max_tokens: Maximum tokens for response
+            temperature: Response creativity (0-1)
+            system_prompt: Optional system prompt
+            context_messages: List of context messages for conversation
+
+        Returns:
+            Generated content response
+        """
+        LOCAL_GEMINI_MODEL_NAME = "gemma-3-survival-270m-f32"
+
+        if not user_query or not user_query.strip():
+            return {
+                "error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED],
+                "content": None,
+                "model_used": LOCAL_GEMINI_MODEL_NAME
+            }
+
+        ollama_service = OllamaService(self.db_session)
+        return await ollama_service.generate_content(
+            user_query=user_query,
+            model_name=LOCAL_GEMINI_MODEL_NAME,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            system_prompt=system_prompt,
+            context_messages=context_messages
+        )
+
+    async def generate_local_gemini_model_stream(
+        self,
+        user_query: str,
+        max_tokens: int = None,
+        temperature: float = DEFAULT_TEMPERATURE,
+        system_prompt: Optional[str] = None,
+        context_messages: List[Dict[str, str]] = None
+    ) -> Dict[str, Any]:
+        """
+        Generate streaming content using local Gemma-3 model via Ollama.
+
+        Uses the local GGUF model file gemma-3-survival-270m-f32.gguf (served by Ollama).
+
+        Args:
+            user_query: User's input query
+            max_tokens: Maximum tokens for response
+            temperature: Response creativity (0-1)
+            system_prompt: Optional system prompt
+            context_messages: List of context messages for conversation
+
+        Returns:
+            Streaming content response
+        """
+        LOCAL_GEMINI_MODEL_NAME = "gemma-3-survival-270m-f32"
+
+        if not user_query or not user_query.strip():
+            return {
+                "error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED],
+                "content": None,
+                "model_used": LOCAL_GEMINI_MODEL_NAME
+            }
+
+        ollama_service = OllamaService(self.db_session)
+        return await ollama_service.generate_content_stream(
+            user_query=user_query,
+            model_name=LOCAL_GEMINI_MODEL_NAME,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            system_prompt=system_prompt,
+            context_messages=context_messages
+        )

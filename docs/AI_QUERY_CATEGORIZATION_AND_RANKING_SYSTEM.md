@@ -127,16 +127,22 @@ QUERY_CATEGORIZATION_SYSTEM_PROMPT = """You are a query classifier that categori
 **Prompt includes**:
 - Available categories (dynamically loaded from database)
 - Categorization rules
-- Complexity rank guidelines
+- Complexity rank guidelines with bias toward higher ranks (50-90 range) to ensure best models are selected
+- Enhanced AI message guidelines requiring creative, explanatory responses with emojis
 - Response format rules
 - JSON output format specification
+
+**Key Features**:
+- **Ranking Strategy**: Defaults to higher ranks (50-90) to enable access to best AI models
+- **AI Message Enhancement**: Requires creative, engaging responses with appropriate emojis, explanatory content, and attractive formatting
+- **Adaptive Responses**: Balances conciseness with comprehensiveness, tailored to query type
 
 **Example Output**:
 ```json
 {
   "category": "code_generation",
   "rank": 75,
-  "ai_message": "I can help you with that..."
+  "ai_message": "🎯 I can help you create that! Let me break down the approach for you..."
 }
 ```
 

@@ -6,6 +6,7 @@ Handles streaming content generation with ranking-based model selection
 import logging
 import json
 import asyncio
+from asyncio import Queue
 from sqlalchemy.orm import Session
 from typing import Dict, Any, AsyncGenerator, List
 from app.services.ai_routing_service import AIRoutingService
@@ -22,6 +23,7 @@ from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLIN
 from app.utils.response_handler import make_json_serializable
 from app.schemas.message import MessageResponse
 from app.services.uuid_service import uuid_service
+from app.services.gemini_service import GeminiService
 
 logger = logging.getLogger(__name__)
 
@@ -503,6 +505,416 @@ class AIContentStreamingService:
             logger.exception(f"Streaming error: {str(e)}")
             error_data = {"type": "error", "error": f"Streaming error: {str(e)}"}
             yield f"data: {json.dumps(error_data)}\n\n"
+
+    async def _build_simple_prompt(
+        self,
+        user_query: str,
+        recent_messages: List[Dict[str, Any]],
+        file_contents: List[Dict[str, Any]] = None
+    ) -> str:
+        """
+        Build a simple prompt for local model using only recent messages.
+        Faster than full context prompt as it skips vector search.
+        
+        Args:
+            user_query: Current user query
+            recent_messages: Recent conversation messages (excluding current query)
+            file_contents: List of file contents with metadata (optional)
+            
+        Returns:
+            Formatted prompt string
+        """
+        try:
+            context_parts = []
+            
+            # Get bot user ID for proper sender type detection
+            bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
+            bot_user_id = bot_user_obj.id if bot_user_obj else None
+            
+            # Add recent conversation history
+            if recent_messages:
+                context_parts.append("Recent Conversation History:")
+                
+                # Process messages in chronological order (newest first - data comes from origin in desc order)
+                for message in reversed(recent_messages):
+                    sender_id = message.get("sender_id")
+                    if bot_user_id is not None:
+                        sender_type = "Assistant" if sender_id == bot_user_id else "User"
+                    else:
+                        sender_type = "Assistant" if sender_id == 1 else "User"
+                    
+                    content = message.get("content", "")
+                    context_parts.append(f"{sender_type}: {content}")
+                context_parts.append("")
+            
+            # Add file contents if provided
+            if file_contents:
+                context_parts.append("Attached Files:")
+                for i, file_content in enumerate(file_contents, 1):
+                    if file_content.get("success") or "content" in file_content:
+                        filename = file_content.get("filename", f"File {i}")
+                        content_type = file_content.get("content_type", "unknown")
+                        content = file_content.get("content", "")
+                        
+                        if content and content.strip():
+                            context_parts.append(f"{i}. {filename} ({content_type}):")
+                            context_parts.append(f"   {content.strip()}")
+                        else:
+                            context_parts.append(f"{i}. {filename} ({content_type}): [No readable content]")
+                    else:
+                        filename = file_content.get("filename", f"File {i}")
+                        error = file_content.get("error", "Unknown error")
+                        context_parts.append(f"{i}. {filename}: [Error reading file: {error}]")
+                context_parts.append("")
+            
+            # Add current user query
+            context_parts.append(f"Current User Query: {user_query}")
+            
+            return "\n".join(context_parts)
+            
+        except Exception as e:
+            logger.error(f"Failed to build simple prompt: {str(e)}")
+            return user_query  # Fallback to just the user query
+
+    async def _generate_local_model_stream(
+        self,
+        user_query: str,
+        conversation_uuid: str,
+        conversation_original_uuid: str,
+        user_id: int,
+        recent_messages: List[Dict[str, Any]] = None,
+        file_contents: List[Dict[str, Any]] = None
+    ) -> AsyncGenerator[str, None]:
+        """
+        Generate local model stream as initial content placeholder.
+        
+        Local model responses are NOT saved to database, vector DB, or query usage.
+        They are only used as temporary placeholder content until actual AI starts.
+        Uses only recent messages for fastest response (skips vector search).
+        
+        Args:
+            user_query: User's query
+            conversation_uuid: Encoded conversation UUID
+            conversation_original_uuid: Original conversation UUID
+            user_id: ID of the user
+            recent_messages: Recent conversation messages (excluding current query)
+            file_contents: List of file contents with metadata
+            
+        Yields:
+            SSE formatted stream messages with type="initial_content"
+        """
+        try:
+            simple_prompt = await self._build_simple_prompt(
+                user_query=user_query,
+                recent_messages=recent_messages or [],
+                file_contents=file_contents
+            )
+            
+            gemini_service = GeminiService(self.db)
+            result = await gemini_service.generate_local_gemini_model_stream(
+                user_query=simple_prompt,
+                max_tokens=500,
+                temperature=0.7
+            )
+            
+            if result.get("error"):
+                logger.warning(f"Local model stream error: {result.get('error')}")
+                return
+            
+            stream = result.get("stream")
+            if stream:
+                async for chunk in stream:
+                    if chunk:
+                        chunk_str = str(chunk) if not isinstance(chunk, str) else chunk
+                        initial_content_data = {
+                            "type": "initial_content",
+                            "chunk": chunk_str
+                        }
+                        yield f"data: {json.dumps(initial_content_data)}\n\n"
+                        
+        except Exception as e:
+            logger.warning(f"Local model streaming error: {str(e)}")
+            return
+
+    async def _handle_manual_mode_with_local_model(
+        self,
+        user_query: str,
+        user_id: int,
+        conversation_uuid: str,
+        conversation_original_uuid: str,
+        user_message_uuid: str,
+        user_message_data: Dict[str, Any],
+        ai_model_uuid: str,
+        file_contents: List[Dict[str, Any]] = None,
+        skip_file_embedding: bool = False
+    ) -> AsyncGenerator[str, None]:
+        """
+        Handle manual mode with local model streaming in parallel.
+        
+        Args:
+            user_query: User's query
+            user_id: ID of the user
+            conversation_uuid: Encoded conversation UUID
+            conversation_original_uuid: Original conversation UUID
+            user_message_uuid: User message UUID
+            user_message_data: User message data
+            ai_model_uuid: Encoded AI model UUID
+            file_contents: List of file contents
+            skip_file_embedding: Whether to skip file embeddings
+            
+        Yields:
+            SSE formatted stream messages
+        """
+        local_queue = Queue()
+        ai_queue = Queue()
+        actual_ai_started = False
+        local_model_done = False
+        ai_done = False
+        
+        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
+        all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
+        
+        current_user_message_uuid = user_message_data.get("uuid")
+        recent_messages = [
+            msg for msg in all_recent_messages 
+            if msg.get("uuid") != current_user_message_uuid
+        ][:8]
+        
+        async def local_model_producer():
+            nonlocal local_model_done
+            try:
+                async for chunk in self._generate_local_model_stream(
+                    user_query=user_query,
+                    conversation_uuid=conversation_uuid,
+                    conversation_original_uuid=conversation_original_uuid,
+                    user_id=user_id,
+                    recent_messages=recent_messages,
+                    file_contents=file_contents
+                ):
+                    if not actual_ai_started:
+                        await local_queue.put(("local", chunk))
+                local_model_done = True
+                await local_queue.put(("local", None))
+            except Exception as e:
+                logger.warning(f"Local model producer error: {str(e)}")
+                local_model_done = True
+                await local_queue.put(("local", None))
+        
+        async def ai_producer():
+            nonlocal actual_ai_started, ai_done
+            try:
+                async for chunk in self._handle_manual_mode(
+                    user_query, user_id, conversation_uuid, conversation_original_uuid,
+                    user_message_uuid, user_message_data, ai_model_uuid, file_contents, skip_file_embedding
+                ):
+                    chunk_str = chunk.strip()
+                    if chunk_str.startswith("data: "):
+                        chunk_data_str = chunk_str[6:]
+                        try:
+                            chunk_data = json.loads(chunk_data_str)
+                            if chunk_data.get("type") == "content" and not actual_ai_started:
+                                actual_ai_started = True
+                        except json.JSONDecodeError:
+                            pass
+                    await ai_queue.put(("ai", chunk))
+                ai_done = True
+                await ai_queue.put(("ai", None))
+            except Exception as e:
+                logger.error(f"AI producer error: {str(e)}")
+                ai_done = True
+                await ai_queue.put(("ai", None))
+        
+        asyncio.create_task(local_model_producer())
+        asyncio.create_task(ai_producer())
+        
+        try:
+            while not (local_model_done and ai_done):
+                if actual_ai_started:
+                    try:
+                        source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.1)
+                        if chunk is None:
+                            ai_done = True
+                            continue
+                        yield chunk
+                    except asyncio.TimeoutError:
+                        if ai_done:
+                            break
+                        continue
+                else:
+                    local_chunk_available = not local_queue.empty()
+                    ai_chunk_available = not ai_queue.empty()
+                    
+                    if local_chunk_available:
+                        source, chunk = await local_queue.get()
+                        if chunk is None:
+                            local_model_done = True
+                            if not actual_ai_started:
+                                meta_msg = self.status_message_service.create_stream_message(
+                                    self.status_message_service.get_analyzing_message(),
+                                    conversation_uuid
+                                )
+                                yield f"data: {json.dumps(meta_msg)}\n\n"
+                            continue
+                        yield chunk
+                    elif ai_chunk_available:
+                        source, chunk = await ai_queue.get()
+                        if chunk is None:
+                            ai_done = True
+                            continue
+                        yield chunk
+                    else:
+                        await asyncio.sleep(0.01)
+            
+            while not ai_queue.empty():
+                source, chunk = await ai_queue.get()
+                if chunk is not None:
+                    yield chunk
+                    
+        except Exception as e:
+            logger.error(f"Error in manual mode with local model: {str(e)}")
+            while not ai_queue.empty():
+                source, chunk = await ai_queue.get()
+                if chunk is not None:
+                    yield chunk
+
+    async def _handle_auto_mode_with_local_model(
+        self,
+        user_query: str,
+        user_id: int,
+        conversation_uuid: str,
+        conversation_original_uuid: str,
+        user_message_uuid: str,
+        user_message_data: Dict[str, Any],
+        file_contents: List[Dict[str, Any]] = None,
+        skip_file_embedding: bool = False
+    ) -> AsyncGenerator[str, None]:
+        """
+        Handle auto mode with local model streaming in parallel.
+        
+        Args:
+            user_query: User's query
+            user_id: ID of the user
+            conversation_uuid: Encoded conversation UUID
+            conversation_original_uuid: Original conversation UUID
+            user_message_uuid: User message UUID
+            user_message_data: User message data
+            file_contents: List of file contents
+            skip_file_embedding: Whether to skip file embeddings
+            
+        Yields:
+            SSE formatted stream messages
+        """
+        local_queue = Queue()
+        ai_queue = Queue()
+        actual_ai_started = False
+        local_model_done = False
+        ai_done = False
+        
+        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=15)
+        all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
+        
+        current_user_message_uuid = user_message_data.get("uuid")
+        recent_messages = [
+            msg for msg in all_recent_messages 
+            if msg.get("uuid") != current_user_message_uuid
+        ][:12]
+        
+        async def local_model_producer():
+            nonlocal local_model_done
+            try:
+                async for chunk in self._generate_local_model_stream(
+                    user_query=user_query,
+                    conversation_uuid=conversation_uuid,
+                    conversation_original_uuid=conversation_original_uuid,
+                    user_id=user_id,
+                    recent_messages=recent_messages,
+                    file_contents=file_contents
+                ):
+                    if not actual_ai_started:
+                        await local_queue.put(("local", chunk))
+                local_model_done = True
+                await local_queue.put(("local", None))
+            except Exception as e:
+                logger.warning(f"Local model producer error: {str(e)}")
+                local_model_done = True
+                await local_queue.put(("local", None))
+        
+        async def ai_producer():
+            nonlocal actual_ai_started, ai_done
+            try:
+                async for chunk in self._handle_auto_mode(
+                    user_query, user_id, conversation_uuid, conversation_original_uuid,
+                    user_message_uuid, user_message_data, file_contents, skip_file_embedding
+                ):
+                    chunk_str = chunk.strip()
+                    if chunk_str.startswith("data: "):
+                        chunk_data_str = chunk_str[6:]
+                        try:
+                            chunk_data = json.loads(chunk_data_str)
+                            if chunk_data.get("type") == "content" and not actual_ai_started:
+                                actual_ai_started = True
+                        except json.JSONDecodeError:
+                            pass
+                    await ai_queue.put(("ai", chunk))
+                ai_done = True
+                await ai_queue.put(("ai", None))
+            except Exception as e:
+                logger.error(f"AI producer error: {str(e)}")
+                ai_done = True
+                await ai_queue.put(("ai", None))
+        
+        asyncio.create_task(local_model_producer())
+        asyncio.create_task(ai_producer())
+        
+        try:
+            while not (local_model_done and ai_done):
+                if actual_ai_started:
+                    try:
+                        source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.1)
+                        if chunk is None:
+                            ai_done = True
+                            continue
+                        yield chunk
+                    except asyncio.TimeoutError:
+                        if ai_done:
+                            break
+                        continue
+                else:
+                    local_chunk_available = not local_queue.empty()
+                    ai_chunk_available = not ai_queue.empty()
+                    
+                    if local_chunk_available:
+                        source, chunk = await local_queue.get()
+                        if chunk is None:
+                            local_model_done = True
+                            if not actual_ai_started:
+                                meta_msg = self.status_message_service.create_stream_message(
+                                    self.status_message_service.get_analyzing_message(),
+                                    conversation_uuid
+                                )
+                                yield f"data: {json.dumps(meta_msg)}\n\n"
+                            continue
+                        yield chunk
+                    elif ai_chunk_available:
+                        source, chunk = await ai_queue.get()
+                        if chunk is None:
+                            ai_done = True
+                            continue
+                        yield chunk
+                    else:
+                        await asyncio.sleep(0.01)
+            
+            while not ai_queue.empty():
+                source, chunk = await ai_queue.get()
+                if chunk is not None:
+                    yield chunk
+                    
+        except Exception as e:
+            logger.error(f"Error in auto mode with local model: {str(e)}")
+            while not ai_queue.empty():
+                source, chunk = await ai_queue.get()
+                if chunk is not None:
+                    yield chunk
 
     async def _handle_manual_mode(
         self,

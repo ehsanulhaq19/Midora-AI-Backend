@@ -148,18 +148,22 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
                 logger.info(f"ChromaDB initialized at {settings.vector_db_path}")
             except ImportError:
                 logger.error("ChromaDB not installed. Please install with: pip install chromadb")
-                raise
+                self._initialized = True  # Mark as initialized to avoid retry loops
+                self._client = None
             except Exception as e:
                 logger.error(f"Failed to initialize ChromaDB: {str(e)}")
                 self._initialized = True  # Mark as initialized to avoid retry loops
-                raise
+                self._client = None
         
         return self._client
     
     @property
     def client(self):
         """Get ChromaDB client with lazy initialization."""
-        return self._ensure_client()
+        client = self._ensure_client()
+        if client is None:
+            logger.error("ChromaDB client is not available. Vector database operations will fail.")
+        return client
     
     async def create_collection(self, collection_name: str, dimension: int) -> bool:
         """
@@ -174,6 +178,9 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
         """
         try:
             client = self.client
+            if client is None:
+                logger.error(f"Cannot create collection {collection_name}: ChromaDB client is not available")
+                return False
             # Use get_or_create_collection for the new API
             collection = client.get_or_create_collection(
                 name=collection_name,
@@ -198,6 +205,9 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
         """
         try:
             client = self.client
+            if client is None:
+                logger.error(f"Cannot add embeddings to collection {collection_name}: ChromaDB client is not available")
+                return False
             collection = client.get_or_create_collection(collection_name)
             
             # Prepare data for ChromaDB
@@ -235,6 +245,9 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
         """
         try:
             client = self.client
+            if client is None:
+                logger.error(f"Cannot search in collection {collection_name}: ChromaDB client is not available")
+                return []
             collection = client.get_or_create_collection(collection_name)
             
             # Prepare where clause for metadata filtering
@@ -278,6 +291,9 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
         """
         try:
             client = self.client
+            if client is None:
+                logger.error(f"Cannot delete embeddings from collection {collection_name}: ChromaDB client is not available")
+                return False
             collection = client.get_or_create_collection(collection_name)
             collection.delete(ids=ids)
             logger.info(f"Deleted {len(ids)} embeddings from collection {collection_name}")

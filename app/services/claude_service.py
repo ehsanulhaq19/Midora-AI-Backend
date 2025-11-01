@@ -269,12 +269,11 @@ class ClaudeService:
                 "role": "system",
                 "content": system_prompt
             })
-        else:
-            # Use markdown formatting as default system prompt
-            messages.append({
-                "role": "system",
-                "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
-            })
+        # Use markdown formatting as default system prompt
+        messages.append({
+            "role": "system",
+            "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
+        })
         
         # Add context messages if provided
         if context_messages:

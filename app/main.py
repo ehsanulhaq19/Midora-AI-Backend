@@ -60,6 +60,8 @@ async def health_check():
 async def health():
     return {"status": "healthy", "message": "Midora.ai API is running"}
 
+
+
 # Add custom route for /api/docs to serve the same Swagger UI
 @app.get("/api/docs", include_in_schema=False)
 async def custom_swagger_ui_html():

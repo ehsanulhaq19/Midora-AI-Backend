@@ -6,6 +6,7 @@ from app.services.openai_service import OpenAIService
 from app.services.gemini_service import GeminiService
 from app.services.claude_service import ClaudeService
 from app.services.deepseek_service import DeepSeekService
+from app.services.ollama_service import OllamaService
 from app.services.uuid_service import UUIDService
 from app.services.query_categorization_service import QueryCategorizationService
 from app.constants.error_types import (
@@ -76,7 +77,7 @@ class AIRoutingService:
         default_model = self.ai_models_service.get_default_model_for_provider(provider)
         return default_model.model_name if default_model else None
 
-    def _generate_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None) -> Dict[str, Any]:
+    async def _generate_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None) -> Dict[str, Any]:
         """
         Generate content with the specified provider
         
@@ -117,6 +118,9 @@ class AIRoutingService:
             elif provider == "DeepSeek":
                 service = DeepSeekService(self.db_session)
                 return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
+            elif provider == "Ollama" or provider == "Local":
+                service = OllamaService(self.db_session)
+                return await service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
             else:
                 logger.error(f"Unknown provider: {provider}")
                 return create_error_response(
@@ -279,7 +283,7 @@ class AIRoutingService:
                 provider = model_result["provider"]
                 
                 # Generate content with specific model
-                result = self._generate_with_provider(
+                result = await self._generate_with_provider(
                     provider=provider.name,
                     query=user_query,
                     max_tokens=max_output_tokens,
@@ -318,7 +322,7 @@ class AIRoutingService:
                 )
             
             # Generate content with auto-selected model
-            result = self._generate_with_provider(
+            result = await self._generate_with_provider(
                 provider=provider,
                 query=user_query,
                 max_tokens=max_output_tokens,
@@ -538,6 +542,17 @@ class AIRoutingService:
                             yield chunk
             elif provider == "DeepSeek":
                 service = DeepSeekService(self.db_session)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                if result.get("error"):
+                    error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
+                    yield error_msg
+                else:
+                    stream = result.get("stream")
+                    if stream:
+                        async for chunk in stream:
+                            yield chunk
+            elif provider == "Ollama" or provider == "Local":
+                service = OllamaService(self.db_session)
                 result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
