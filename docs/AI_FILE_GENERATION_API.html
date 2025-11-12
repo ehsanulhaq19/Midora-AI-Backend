@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI File Generation API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 20px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            color: white;
+            margin-right: 10px;
+        }
+        .post { background-color: #28a745; }
+        .get { background-color: #007bff; }
+        .url {
+            font-family: 'Courier New', monospace;
+            background: #e9ecef;
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        code {
+            background: #f8f9fa;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            color: #e83e8c;
+        }
+        pre {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            margin: 10px 0;
+        }
+        .response-example {
+            background: #e8f5e8;
+            border-left: 4px solid #28a745;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .error-example {
+            background: #f8e8e8;
+            border-left: 4px solid #dc3545;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .note {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .parameter {
+            background: #f1f3f4;
+            border-left: 3px solid #4285f4;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        .parameter-name {
+            font-weight: bold;
+            color: #1a73e8;
+        }
+        .parameter-type {
+            color: #5f6368;
+            font-style: italic;
+        }
+        .parameter-required {
+            color: #ea4335;
+            font-weight: bold;
+        }
+        .parameter-optional {
+            color: #34a853;
+            font-weight: bold;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #e9ecef;
+            font-weight: bold;
+        }
+        ul, ol {
+            margin: 10px 0;
+            padding-left: 30px;
+        }
+        li {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI File Generation API Documentation</h1>
+        
+        <h2>Overview</h2>
+        <p>The AI File Generation feature allows users to request AI-generated content to be automatically saved in various file formats. When a user explicitly requests file generation (e.g., "save as PDF", "export to Excel", "create a Word document"), the system:</p>
+        <ol>
+            <li>Detects the file format request during query categorization</li>
+            <li>Generates the AI content as usual</li>
+            <li>Converts the markdown content to the requested file format</li>
+            <li>Uploads the file to storage (S3 or offline)</li>
+            <li>Creates a file record in the database</li>
+            <li>Links the file to the AI response message</li>
+            <li>Includes a download link in the message content</li>
+        </ol>
+        
+        <div class="note">
+            <strong>Note:</strong> File generation is automatically detected from user queries. Users can request file generation by using phrases like "save as", "export to", "generate file", "create a PDF", etc.
+        </div>
+        
+        <h2>Supported File Formats</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Format</th>
+                    <th>Extension</th>
+                    <th>MIME Type</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>PDF</td>
+                    <td>.pdf</td>
+                    <td>application/pdf</td>
+                    <td>Portable Document Format</td>
+                </tr>
+                <tr>
+                    <td>Word Document</td>
+                    <td>.docx</td>
+                    <td>application/vnd.openxmlformats-officedocument.wordprocessingml.document</td>
+                    <td>Microsoft Word document</td>
+                </tr>
+                <tr>
+                    <td>Excel Spreadsheet</td>
+                    <td>.xlsx, .xls</td>
+                    <td>application/vnd.openxmlformats-officedocument.spreadsheetml.sheet</td>
+                    <td>Microsoft Excel spreadsheet</td>
+                </tr>
+                <tr>
+                    <td>CSV</td>
+                    <td>.csv</td>
+                    <td>text/csv</td>
+                    <td>Comma-separated values</td>
+                </tr>
+                <tr>
+                    <td>Text File</td>
+                    <td>.txt, .md</td>
+                    <td>text/plain, text/markdown</td>
+                    <td>Plain text or markdown</td>
+                </tr>
+                <tr>
+                    <td>PowerPoint</td>
+                    <td>.ppt, .pptx</td>
+                    <td>application/vnd.openxmlformats-officedocument.presentationml.presentation</td>
+                    <td>Microsoft PowerPoint presentation</td>
+                </tr>
+            </tbody>
+        </table>
+        
+        <h2>Integration with AI Streaming</h2>
+        <p>The file generation feature is seamlessly integrated into the AI content streaming endpoints:</p>
+        
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> <span class="url">/api/v1/ai/generate-stream</span></h3>
+            <p>Generate AI content with optional automatic file generation.</p>
+            
+            <h4>Request Body</h4>
+            <pre><code>{
+  "query": "Create a report about climate change and save it as PDF",
+  "conversation_uuid": "encoded-uuid (optional)",
+  "stream": true,
+  "ai_model_uuid": "encoded-uuid (optional)",
+  "file_uuids": ["encoded-uuid1", "encoded-uuid2"] (optional)
+}</code></pre>
+            
+            <h4>File Generation Detection</h4>
+            <p>The system automatically detects file generation requests from keywords in the query:</p>
+            <ul>
+                <li>"save as PDF" / "save as pdf"</li>
+                <li>"export to Excel" / "export to excel"</li>
+                <li>"generate file"</li>
+                <li>"create a Word document"</li>
+                <li>"download as CSV"</li>
+                <li>"make a PowerPoint" / "create a PPT"</li>
+            </ul>
+            
+            <h4>Response Flow</h4>
+            <p>When file generation is requested, the streaming response includes:</p>
+            <ol>
+                <li><strong>Initial Metadata</strong>: Conversation and message information</li>
+                <li><strong>Initial Content</strong>: Engaging starting message (word-by-word)</li>
+                <li><strong>Content Chunks</strong>: AI-generated content stream</li>
+                <li><strong>Completion Event</strong>: Includes file information if generation was successful</li>
+            </ol>
+            
+            <h4>Message Content with File Link</h4>
+            <p>When file generation succeeds, the AI response message includes:</p>
+            <pre><code>📎 **File Generated**: Your file has been created successfully!
+
+**[Download filename.pdf](http://app-url/api/v1/files/download/encoded-file-uuid)**
+
+Click the filename above to download your file.</code></pre>
+            
+            <h4>Example: Successful File Generation</h4>
+            <div class="response-example">
+                <strong>User Query:</strong> "Write a summary of artificial intelligence and save it as PDF"<br><br>
+                <strong>Stream Response:</strong><br>
+                <pre>data: {"type": "initial_metadata", "conversation_uuid": "...", "message": {...}}
+data: {"type": "initial_content", "chunk": "Analyzing "}
+data: {"type": "initial_content", "chunk": "your "}
+data: {"type": "initial_content", "chunk": "request "}
+data: {"type": "content", "chunk": "Artificial "}
+data: {"type": "content", "chunk": "Intelligence "}
+...
+data: {"type": "completion", "model_used": "GPT-4o", "message": {...}}</pre>
+                <strong>Message Content:</strong> Includes full AI response + file download link
+            </div>
+        </div>
+        
+        <div class="endpoint">
+            <h3><span class="method get">GET</span> <span class="url">/api/v1/files/download/{file_encoded_uuid}</span></h3>
+            <p>Download a generated file by its encoded UUID.</p>
+            
+            <h4>Authentication</h4>
+            <p>Requires Bearer token authentication.</p>
+            
+            <h4>Authorization</h4>
+            <p>The system verifies user access through the following checks:</p>
+            <ol>
+                <li>Decodes the file UUID</li>
+                <li>Retrieves the file record from database</li>
+                <li>Checks if file is linked to a message</li>
+                <li>Gets the conversation associated with the message</li>
+                <li>Verifies the requesting user is part of the conversation</li>
+                <li>If file is not linked to a message, checks if user owns the file</li>
+            </ol>
+            
+            <h4>Path Parameters</h4>
+            <div class="parameter">
+                <span class="parameter-name">file_encoded_uuid</span>
+                <span class="parameter-type">(string, required)</span><br>
+                The encoded UUID of the file to download.
+            </div>
+            
+            <h4>Headers</h4>
+            <pre><code>Authorization: Bearer {token}</code></pre>
+            
+            <h4>Response</h4>
+            <p>Returns the file as a streaming response with appropriate content type and download headers.</p>
+            
+            <h4>Success Response (200 OK)</h4>
+            <div class="response-example">
+                <strong>Headers:</strong><br>
+                <code>Content-Type: application/pdf</code><br>
+                <code>Content-Disposition: attachment; filename="generated_abc123.pdf"</code><br><br>
+                <strong>Body:</strong> Binary file content
+            </div>
+            
+            <h4>Error Responses</h4>
+            
+            <div class="error-example">
+                <strong>401 Unauthorized</strong><br>
+                <pre>{
+  "success": false,
+  "error_type": "INVALID_TOKEN",
+  "error_message": "Invalid or expired token",
+  "error_id": "FILE_DOWNLOAD_001"
+}</pre>
+            </div>
+            
+            <div class="error-example">
+                <strong>403 Forbidden</strong><br>
+                <pre>{
+  "success": false,
+  "error_type": "FILE_ACCESS_DENIED",
+  "error_message": "You are not authorized to access this file",
+  "error_id": "FILE_DOWNLOAD_007"
+}</pre>
+            </div>
+            
+            <div class="error-example">
+                <strong>404 Not Found</strong><br>
+                <pre>{
+  "success": false,
+  "error_type": "FILE_NOT_FOUND",
+  "error_message": "File not found",
+  "error_id": "FILE_DOWNLOAD_003"
+}</pre>
+            </div>
+        </div>
+        
+        <h2>File Generation Flow</h2>
+        <h3>1. Query Categorization</h3>
+        <p>The system uses AI-powered query categorization to detect file generation requests:</p>
+        <pre><code>Query: "Create a report and save it as PDF"
+↓
+Categorization Result:
+{
+  "category": "documentation",
+  "rank": 75,
+  "output_file_format": "pdf",
+  "ai_message": "..."
+}</code></pre>
+        
+        <h3>2. Content Generation</h3>
+        <p>AI generates content in markdown format as usual through the streaming endpoint.</p>
+        
+        <h3>3. File Creation</h3>
+        <p>The system uses specialized file writers to convert markdown to the requested format:</p>
+        <ul>
+            <li><strong>PDF Writer</strong>: Converts markdown to PDF using reportlab</li>
+            <li><strong>DOCX Writer</strong>: Converts markdown to Word document using python-docx</li>
+            <li><strong>XLSX Writer</strong>: Converts markdown to Excel using openpyxl</li>
+            <li><strong>CSV Writer</strong>: Converts markdown tables to CSV</li>
+            <li><strong>PPT Writer</strong>: Converts markdown to PowerPoint using python-pptx</li>
+            <li><strong>Text Writer</strong>: Saves markdown as plain text</li>
+        </ul>
+        
+        <h3>4. Storage Upload</h3>
+        <p>Generated files are uploaded to configured storage:</p>
+        <ul>
+            <li><strong>S3 Storage</strong>: Files uploaded to AWS S3 bucket</li>
+            <li><strong>Offline Storage</strong>: Files saved to local file system</li>
+        </ul>
+        
+        <h3>5. Database Record Creation</h3>
+        <p>A file record is created in the database with metadata:</p>
+        <pre><code>{
+  "filename": "generated_abc123.pdf",
+  "file_extension": ".pdf",
+  "file_type": "application/pdf",
+  "file_size": 12345,
+  "file_path": "generated/generated_abc123.pdf",
+  "storage_type": "s3",
+  "user_id": 1
+}</code></pre>
+        
+        <h3>6. Message Linking</h3>
+        <p>The file is linked to the AI response message through the MessageFile relationship.</p>
+        
+        <h3>7. Download URL Generation</h3>
+        <p>A download URL is generated and appended to the message content:</p>
+        <pre><code>http://app-url/api/v1/files/download/encoded-file-uuid</code></pre>
+        
+        <h2>Error Handling</h2>
+        
+        <h3>Invalid File Format</h3>
+        <div class="warning">
+            <strong>Scenario:</strong> User requests an unsupported file format<br>
+            <strong>Response:</strong> Message includes error note:<br>
+            <code>⚠️ Note: The requested file format 'xyz' is not supported. Supported formats: pdf, docx, xlsx, xls, txt, csv, ppt, pptx, md.</code>
+        </div>
+        
+        <h3>File Generation Failure</h3>
+        <div class="warning">
+            <strong>Scenario:</strong> File generation fails due to technical issues<br>
+            <strong>Response:</strong> Message includes error note:<br>
+            <code>⚠️ Note: File generation failed. The requested format 'pdf' is not supported or there was an error generating the file.</code><br>
+            <strong>Note:</strong> The AI response content is still saved and returned to the user.
+        </div>
+        
+        <h3>Storage Upload Failure</h3>
+        <div class="warning">
+            <strong>Scenario:</strong> File generation succeeds but storage upload fails<br>
+            <strong>Response:</strong> Temporary file is cleaned up, error is logged, and AI response is returned without file link.
+        </div>
+        
+        <h2>Configuration</h2>
+        
+        <h3>Environment Variables</h3>
+        <table>
+            <thead>
+                <tr>
+                    <th>Variable</th>
+                    <th>Description</th>
+                    <th>Default</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>FILE_WRITE_PATH</code></td>
+                    <td>Directory path for temporary file creation before upload</td>
+                    <td>temp_files</td>
+                </tr>
+                <tr>
+                    <td><code>FILE_STORAGE_TYPE</code></td>
+                    <td>Storage backend: "s3" or "offline"</td>
+                    <td>s3</td>
+                </tr>
+                <tr>
+                    <td><code>APP_URL</code></td>
+                    <td>Base URL for generating download links</td>
+                    <td>http://localhost:8000</td>
+                </tr>
+            </tbody>
+        </table>
+        
+        <h2>File Write Services</h2>
+        <p>The file generation feature uses a modular service architecture:</p>
+        
+        <h3>BaseFileWriter</h3>
+        <p>Abstract base class defining the interface for all file writers:</p>
+        <ul>
+            <li><code>write_content(content, filename, output_path)</code>: Write content to file</li>
+            <li><code>can_write(file_extension, mime_type)</code>: Check if format is supported</li>
+        </ul>
+        
+        <h3>FileWriteService</h3>
+        <p>Main service that coordinates file generation:</p>
+        <ul>
+            <li>Selects appropriate writer based on file format</li>
+            <li>Creates temporary file</li>
+            <li>Uploads to storage</li>
+            <li>Cleans up temporary files</li>
+        </ul>
+        
+        <h2>Security Considerations</h2>
+        <div class="note">
+            <h3>Access Control</h3>
+            <ul>
+                <li>File downloads require authentication</li>
+                <li>Users can only download files from conversations they are part of</li>
+                <li>File owners can always download their own files</li>
+            </ul>
+            
+            <h3>File Validation</h3>
+            <ul>
+                <li>File formats are validated against whitelist</li>
+                <li>File size limits are enforced</li>
+                <li>Generated filenames use UUIDs to prevent conflicts</li>
+            </ul>
+        </div>
+        
+        <h2>Examples</h2>
+        
+        <h3>Example 1: Generate PDF Report</h3>
+        <div class="endpoint">
+            <strong>Request:</strong><br>
+            <pre>POST /api/v1/ai/generate-stream
+Authorization: Bearer {token}
+
+{
+  "query": "Write a comprehensive report about renewable energy trends in 2024 and save it as PDF",
+  "conversation_uuid": "abc123",
+  "stream": true
+}</pre>
+            
+            <strong>Response:</strong> Streaming content with file download link in message
+        </div>
+        
+        <h3>Example 2: Export Data to Excel</h3>
+        <div class="endpoint">
+            <strong>Request:</strong><br>
+            <pre>POST /api/v1/ai/generate-stream
+Authorization: Bearer {token}
+
+{
+  "query": "Create a list of top 10 programming languages with their features and export to Excel",
+  "stream": true
+}</pre>
+            
+            <strong>Response:</strong> Streaming content with Excel file download link
+        </div>
+        
+        <h3>Example 3: Download Generated File</h3>
+        <div class="endpoint">
+            <strong>Request:</strong><br>
+            <pre>GET /api/v1/files/download/encoded-file-uuid
+Authorization: Bearer {token}</pre>
+            
+            <strong>Response:</strong> Binary file content with appropriate headers
+        </div>
+        
+        <h2>Best Practices</h2>
+        <ul>
+            <li><strong>Explicit Format Requests</strong>: Users should clearly specify the desired file format (e.g., "save as PDF", "export to Excel")</li>
+            <li><strong>Content Length</strong>: Very large content may take longer to generate files</li>
+            <li><strong>File Storage</strong>: Ensure sufficient storage space is available for generated files</li>
+            <li><strong>Cleanup</strong>: Temporary files are automatically cleaned up after successful upload</li>
+        </ul>
+        
+        <h2>Limitations</h2>
+        <div class="warning">
+            <ul>
+                <li>PDF generation requires reportlab library (falls back to text if not available)</li>
+                <li>Complex markdown formatting may not be perfectly preserved in all formats</li>
+                <li>File generation adds processing time to the response</li>
+                <li>Large files may take longer to generate and upload</li>
+            </ul>
+        </div>
+        
+        <h2>Related Documentation</h2>
+        <ul>
+            <li><a href="AI_STREAMING_API_DOCUMENTATION.html">AI Streaming API Documentation</a></li>
+            <li><a href="FILE_MANAGEMENT_API.html">File Management API</a></li>
+            <li><a href="FILE_ATTACHMENT_API.html">File Attachment API</a></li>
+        </ul>
+    </div>
+</body>
+</html>
+
+
+
+
+

@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     FILE_STORAGE_TYPE: str = "s3"  # s3, offline
     FILE_MAX_SIZE_MB: int = 10
     FILE_UPLOAD_FOLDER: str = "uploads"
+    FILE_WRITE_PATH: str = "ai_generated_files"
     
     # S3 Configuration
     AWS_ACCESS_KEY_ID: Optional[str] = None
@@ -214,6 +215,10 @@ class Settings(BaseSettings):
     @property
     def file_upload_folder(self):
         return self.FILE_UPLOAD_FOLDER
+    
+    @property
+    def file_write_path(self):
+        return self.FILE_WRITE_PATH
     
     @property
     def aws_access_key_id(self):

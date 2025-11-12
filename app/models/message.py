@@ -11,7 +11,7 @@ class Message(BaseModel):
     """
     __tablename__ = "messages"
 
-    content = Column(Text, nullable=False)
+    content = Column(Text(length=20000), nullable=False)
     sender_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     conversation_id = Column(Integer, ForeignKey("conversations.id"), nullable=False)
     parent_message_id = Column(Integer, ForeignKey("messages.id"), nullable=True)

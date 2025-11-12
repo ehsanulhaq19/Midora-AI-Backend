@@ -127,9 +127,16 @@ class LLMService:
         available = max_context_tokens - used_tokens - CONTEXT_WINDOW_BUFFER
         return max(int(available * CONTEXT_WINDOW_RATIO), 1000)
 
-    def _build_messages(self, prompt: str, context_messages: List[Dict[str, str]] = None) -> List[Dict[str, str]]:
+    def _build_messages(
+        self,
+        prompt: str,
+        context_messages: List[Dict[str, str]] = None,
+        system_prompt: Optional[str] = None
+    ) -> List[Dict[str, str]]:
         """Build messages array for API calls"""
         messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
         if context_messages:
             messages.extend(context_messages)
         messages.append({"role": "user", "content": prompt})
@@ -253,7 +260,8 @@ class LLMService:
                                provider: str,
                                context_messages: List[Dict[str, str]] = None,
                                max_tokens: Optional[int] = None,
-                               temperature: float = DEFAULT_TEMPERATURE) -> Dict[str, Any]:
+                               temperature: float = DEFAULT_TEMPERATURE,
+                               system_prompt: Optional[str] = None) -> Dict[str, Any]:
         """Generate content using the appropriate provider"""
         if not prompt.strip():
             return {"error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED]}
@@ -271,7 +279,7 @@ class LLMService:
         if max_tokens is None:
             max_tokens = self._calculate_optimal_max_tokens(model_name, provider, context_messages)
 
-        messages = self._build_messages(prompt, context_messages)
+        messages = self._build_messages(prompt, context_messages, system_prompt)
 
         # Route to appropriate provider
         try:
@@ -304,7 +312,8 @@ class LLMService:
                                     provider: str,
                                     context_messages: List[Dict[str, str]] = None,
                                     max_tokens: Optional[int] = None,
-                                    temperature: float = DEFAULT_TEMPERATURE) -> Dict[str, Any]:
+                                    temperature: float = DEFAULT_TEMPERATURE,
+                                    system_prompt: Optional[str] = None) -> Dict[str, Any]:
         """Generate streaming content using the appropriate provider"""
         if not prompt.strip():
             return {"error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED]}
@@ -322,7 +331,7 @@ class LLMService:
         if max_tokens is None:
             max_tokens = self._calculate_optimal_max_tokens(model_name, provider, context_messages)
 
-        messages = self._build_messages(prompt, context_messages)
+        messages = self._build_messages(prompt, context_messages, system_prompt)
         try:
             async def stream_generator() -> AsyncGenerator[str, None]:
                 try:

@@ -6,7 +6,6 @@ Handles streaming content generation with ranking-based model selection
 import logging
 import json
 import asyncio
-from asyncio import Queue
 from sqlalchemy.orm import Session
 from typing import Dict, Any, AsyncGenerator, List
 from app.services.ai_routing_service import AIRoutingService
@@ -23,7 +22,11 @@ from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLIN
 from app.utils.response_handler import make_json_serializable
 from app.schemas.message import MessageResponse
 from app.services.uuid_service import uuid_service
-from app.services.gemini_service import GeminiService
+from app.services.file_write.file_write_service import FileWriteService
+from app.repositories.file_repository import FileRepository
+from app.repositories.message_file_repository import MessageFileRepository
+from app.core.config import settings
+from app.constants.prompts import build_file_export_system_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +55,9 @@ class AIContentStreamingService:
         self.query_categorization_service = QueryCategorizationService(db)
         self.conversation_embedding_service = ConversationEmbeddingService(db)
         self.user_repo = UserRepository(db)
+        self.file_write_service = FileWriteService(db)
+        self.file_repository = FileRepository(db)
+        self.message_file_repository = MessageFileRepository(db)
 
     async def _save_to_database(
         self,
@@ -66,7 +72,8 @@ class AIContentStreamingService:
         model_selection_type: int,
         categorization_input_tokens: int = 0,
         categorization_output_tokens: int = 0,
-        parent_message_id: int = None
+        parent_message_id: int = None,
+        output_file_format: str = None
     ) -> Dict[str, Any]:
         try:
             parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
@@ -90,20 +97,127 @@ class AIContentStreamingService:
                 logger.error("Bot user not found")
                 return {"success": False, "error": "Bot user not found"}
             
-            ai_message_result = self.message_service.create_message(
-                content=content,
-                sender_id=bot_user_obj.id,
-                conversation_uuid=conversation_original_uuid,
-                parent_message_id=parent_message_id
-            )
+            message_content = content
+            file_info = None
             
-            if not ai_message_result.get("success"):
-                logger.error(f"Failed to create AI message: {ai_message_result}")
-                return {"success": False, "error": "Failed to create AI message"}
-            
-            ai_message_data = ai_message_result.get("data", {})
-            ai_message_id = ai_message_data.get("id")
-            ai_message_uuid = ai_message_data.get("uuid")
+            if output_file_format:
+                valid_formats = [
+                    'pdf', 'docx', 'xlsx', 'xls', 'txt', 'csv', 'ppt', 'pptx', 'md',
+                    'py', 'python', 'js', 'javascript', 'jsx', 'ts', 'typescript', 'tsx',
+                    'java', 'cpp', 'c++', 'c', 'cs', 'csharp', 'go', 'golang', 'rs', 'rust',
+                    'php', 'rb', 'ruby', 'swift', 'kt', 'kotlin', 'html', 'htm', 'css',
+                    'sql', 'sh', 'bash', 'yaml', 'yml', 'json', 'xml'
+                ]
+                if output_file_format.lower() in valid_formats:
+                    temp_message_result = self.message_service.create_message(
+                        content=content,
+                        sender_id=bot_user_obj.id,
+                        conversation_uuid=conversation_original_uuid,
+                        parent_message_id=parent_message_id
+                    )
+                    
+                    if not temp_message_result.get("success"):
+                        logger.error(f"Failed to create AI message: {temp_message_result}")
+                        return {"success": False, "error": "Failed to create AI message"}
+                    
+                    temp_message_data = temp_message_result.get("data", {})
+                    temp_message_id = temp_message_data.get("id")
+                    temp_message_uuid = temp_message_data.get("uuid")
+                    
+                    file_result = await self._generate_and_save_file(
+                        content=content,
+                        file_format=output_file_format.lower(),
+                        user_id=user_id,
+                        ai_message_uuid=temp_message_uuid,
+                        ai_message_id=temp_message_id
+                    )
+                    
+                    if file_result.get("success"):
+                        file_info = file_result.get("data", {})
+                        filename = file_info.get("filename", "generated_file")
+                        download_url = file_info.get("download_url", "")
+                        
+                        file_message = f"\n\n📎 **File Generated**: Your file has been created successfully!\n\n**[Download {filename}]({download_url})**\n\nClick the filename above to download your file."
+                        message_content = content + file_message
+                        
+                        decoded_message_uuid = temp_message_data.get("uuid")
+                        update_result = self.message_service.update_message(
+                            message_uuid=decoded_message_uuid,
+                            content=message_content,
+                            user_id=bot_user_obj.id
+                        )
+                        
+                        if not update_result.get("success"):
+                            logger.warning(f"Failed to update message with file info: {update_result.get('error')}")
+                            ai_message_data = temp_message_data
+                            ai_message_id = temp_message_id
+                            ai_message_uuid = temp_message_data.get("encoded_uuid")
+                        else:
+                            updated_data = update_result.get("data", {})
+                            ai_message_data = updated_data.copy()
+                            ai_message_data["encoded_uuid"] = temp_message_data.get("encoded_uuid")
+                            ai_message_id = updated_data.get("id", temp_message_id)
+                            ai_message_uuid = temp_message_data.get("encoded_uuid")
+                        
+                        ai_message_result = temp_message_result
+                    else:
+                        logger.warning(f"File generation failed: {file_result.get('error')}")
+                        error_message = f"\n\n⚠️ Note: File generation failed. The requested format '{output_file_format}' is not supported or there was an error generating the file."
+                        message_content = content + error_message
+                        
+                        decoded_message_uuid = temp_message_data.get("uuid")
+                        update_result = self.message_service.update_message(
+                            message_uuid=decoded_message_uuid,
+                            content=message_content,
+                            user_id=bot_user_obj.id
+                        )
+                        
+                        if not update_result.get("success"):
+                            logger.warning(f"Failed to update message with error info: {update_result.get('error')}")
+                            ai_message_data = temp_message_data
+                            ai_message_id = temp_message_id
+                            ai_message_uuid = temp_message_data.get("encoded_uuid")
+                        else:
+                            updated_data = update_result.get("data", {})
+                            ai_message_data = updated_data.copy()
+                            ai_message_data["encoded_uuid"] = temp_message_data.get("encoded_uuid")
+                            ai_message_id = updated_data.get("id", temp_message_id)
+                            ai_message_uuid = temp_message_data.get("encoded_uuid")
+                        
+                        ai_message_result = temp_message_result
+                else:
+                    error_message = f"\n\n⚠️ Note: The requested file format '{output_file_format}' is not supported. Supported formats: {', '.join(valid_formats)}."
+                    message_content = content + error_message
+                    
+                    ai_message_result = self.message_service.create_message(
+                        content=message_content,
+                        sender_id=bot_user_obj.id,
+                        conversation_uuid=conversation_original_uuid,
+                        parent_message_id=parent_message_id
+                    )
+                    
+                    if not ai_message_result.get("success"):
+                        logger.error(f"Failed to create AI message: {ai_message_result}")
+                        return {"success": False, "error": "Failed to create AI message"}
+                    
+                    ai_message_data = ai_message_result.get("data", {})
+                    ai_message_id = ai_message_data.get("id")
+                    ai_message_uuid = ai_message_data.get("uuid")
+            else:
+                ai_message_result = self.message_service.create_message(
+                    content=message_content,
+                    sender_id=bot_user_obj.id,
+                    conversation_uuid=conversation_original_uuid,
+                    parent_message_id=parent_message_id
+                )
+                
+                if not ai_message_result.get("success"):
+                    logger.error(f"Failed to create AI message: {ai_message_result}")
+                    return {"success": False, "error": "Failed to create AI message"}
+                
+                ai_message_data = ai_message_result.get("data", {})
+                ai_message_id = ai_message_data.get("id")
+                ai_message_uuid = ai_message_data.get("uuid")
             
             query_usage_result = self.query_usage_service.create_query_usage_record(
                 user_id=user_id,
@@ -123,13 +237,31 @@ class AIContentStreamingService:
             if not query_usage_result.get("success"):
                 logger.warning(f"Failed to create query usage record: {query_usage_result}")
             
+            additional_message = None
+            if output_file_format:
+                if file_info:
+                    filename = file_info.get("filename", "generated_file")
+                    download_url = file_info.get("download_url", "")
+                    additional_message = f"\n\n📎 **File Generated**: Your file has been created successfully!\n\n**[Download {filename}]({download_url})**\n\nClick the filename above to download your file."
+                else:
+                    saved_content = ai_message_data.get("content", "")
+                    if saved_content and saved_content != content:
+                        if content in saved_content:
+                            additional_message = saved_content[len(content):]
+                        elif "⚠️ Note:" in saved_content:
+                            error_start = saved_content.find("⚠️")
+                            if error_start > 0:
+                                additional_message = saved_content[error_start - 2:]
+            
             return {
                 "success": True,
                 "data": {
                     "ai_message": ai_message_data,
                     "query_usage": query_usage_result.get("data") if query_usage_result.get("success") else None,
                     "parent_message_uuid": parent_message_uuid,
-                    "ai_message_uuid": ai_message_uuid
+                    "ai_message_uuid": ai_message_uuid,
+                    "file_info": file_info,
+                    "additional_message": additional_message
                 }
             }
             
@@ -137,6 +269,88 @@ class AIContentStreamingService:
             logger.error(f"Failed to save to database: {str(e)}")
             return {"success": False, "error": str(e)}
 
+    async def _generate_and_save_file(
+        self,
+        content: str,
+        file_format: str,
+        user_id: int,
+        ai_message_uuid: str,
+        ai_message_id: int
+    ) -> Dict[str, Any]:
+        """
+        Generate a file from content and link it to the AI message.
+        
+        Args:
+            content: AI-generated content (markdown format)
+            file_format: File format (pdf, docx, xlsx, etc.)
+            user_id: ID of the user
+            ai_message_uuid: UUID of the AI message
+            ai_message_id: ID of the AI message
+            
+        Returns:
+            Dict containing file information or error response
+        """
+        try:
+            base_filename = f"generated_{ai_message_uuid[:8]}"
+            
+            write_result = await self.file_write_service.write_content_to_file(
+                content=content,
+                file_format=file_format,
+                base_filename=base_filename
+            )
+            
+            if not write_result.get("success"):
+                logger.error(f"Failed to generate file: {write_result.get('error_message')}")
+                return write_result
+            
+            file_data = write_result.get("data", {})
+            
+            file_record_data = {
+                "filename": file_data.get("filename"),
+                "file_extension": file_data.get("file_extension"),
+                "file_type": file_data.get("file_type"),
+                "file_size": file_data.get("file_size"),
+                "file_path": file_data.get("file_path"),
+                "storage_type": file_data.get("storage_type"),
+                "user_id": user_id
+            }
+            
+            file_record_result = self.file_repository.create_file(file_record_data)
+            if not file_record_result.get("success"):
+                logger.error(f"Failed to create file record: {file_record_result.get('error_message')}")
+                return file_record_result
+            
+            file_record = file_record_result.get("data", {})
+            file_id = file_record.get("id")
+            file_encoded_uuid = file_record.get("encoded_uuid")
+            
+            link_result = self.message_file_repository.create_message_file(
+                message_id=ai_message_id,
+                file_id=file_id
+            )
+            
+            if not link_result.get("success"):
+                logger.error(f"Failed to link file with message: {link_result.get('error_message')}")
+                return link_result
+            
+            download_url = f"{settings.app_url}/api/v1/files/download/{file_encoded_uuid}"
+            return {
+                "success": True,
+                "data": {
+                    "file_uuid": file_encoded_uuid,
+                    "filename": file_data.get("filename"),
+                    "download_url": download_url,
+                    "file_size": file_data.get("file_size")
+                }
+            }
+            
+        except Exception as e:
+            logger.error(f"Failed to generate and save file: {str(e)}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
     async def _save_to_vector_db(
         self,
         content: str,
@@ -189,7 +403,6 @@ class AIContentStreamingService:
             else:
                 logger.warning(f"Skipping AI response embedding creation - ai_message_uuid: {ai_message_uuid}, conversation_uuid: {conversation_original_uuid}")
             
-            # Create file embeddings if files are provided and not skipping
             file_embeddings_created = 0
             if file_contents and not skip_file_embedding and parent_message_uuid is not None and conversation_original_uuid is not None:
                 for file_content in file_contents:
@@ -212,6 +425,7 @@ class AIContentStreamingService:
                                         "query_category": query_category
                                     }
                                 )
+                                
                                 if file_embedding:
                                     file_embeddings_created += 1
                                 else:
@@ -252,13 +466,11 @@ class AIContentStreamingService:
             List of relevant context dictionaries
         """
         try:
-            # Get conversation information
             conversation_result = self.conversation_service.get_conversation_by_uuid(conversation_original_uuid, user_id)
             if not conversation_result.get("success"):
                 logger.warning(f"Failed to get conversation {conversation_original_uuid} for context retrieval")
                 return []
             
-            # Search for relevant context using vector similarity with conversation UUID
             relevant_contexts = await self.conversation_embedding_service.search_conversation_context(
                 conversation_uuid=conversation_original_uuid,
                 query=user_query,
@@ -296,25 +508,19 @@ class AIContentStreamingService:
         try:
             context_parts = []
             
-            # Get bot user ID for proper sender type detection
             bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
             bot_user_id = bot_user_obj.id if bot_user_obj else None
             
-            # Add system instructions if provided
             if system_instructions:
                 context_parts.append(f"System Instructions:\n{system_instructions}\n")
             
-            # Add relevant context from vector search (prioritize user messages for personal info)
             if relevant_contexts:
                 context_parts.append("Relevant Context from Previous Conversations:")
                 
-                # Filter out contexts that match the current user query to avoid circular reference
                 filtered_contexts = []
                 filtered_count = 0
                 for context in relevant_contexts:
                     context_content = context.get("content", "")
-                    
-                    # Skip if the context content is too similar to the current query
                     if not self._is_similar_query(context_content, user_query):
                         filtered_contexts.append(context)
                     else:
@@ -324,20 +530,15 @@ class AIContentStreamingService:
                 if filtered_count > 0:
                     logger.info(f"Filtered out {filtered_count} contexts that were too similar to current query")
                 
-                # Separate user and AI contexts for better organization
-                user_contexts = [ctx for ctx in filtered_contexts if ctx.get("content_type") == "user_message"]
+                user_contexts = [ctx for ctx in filtered_contexts if ctx.get("content_type") == "user_message" or ctx.get("content_type") == "file_attachment"]
                 ai_contexts = [ctx for ctx in filtered_contexts if ctx.get("content_type") == "ai_response"]
-                
-                # Prioritize user messages for personal information
-                for i, context in enumerate(user_contexts[:3], 1):  # Top 3 user contexts
+                for i, context in enumerate(user_contexts[:3], 1):
                     content = context.get("content", "")
                     created_at = context.get("created_at", "")
                     context_parts.append(f"{i}. User: {content}")
                     if created_at:
                         context_parts.append(f"   (from {created_at})")
-                
-                # Add relevant AI responses
-                for i, context in enumerate(ai_contexts[:2], len(user_contexts[:3]) + 1):  # Top 2 AI contexts
+                for i, context in enumerate(ai_contexts[:2], len(user_contexts[:3]) + 1):
                     content = context.get("content", "")
                     created_at = context.get("created_at", "")
                     context_parts.append(f"{i}. Assistant: {content}")
@@ -346,18 +547,14 @@ class AIContentStreamingService:
                         
                 context_parts.append("")
                 
-            # Add recent conversation history (more comprehensive)
             if recent_messages:
                 context_parts.append("Recent Conversation History:")
                 
-                # Process messages in chronological order (newest first - data comes from origin in desc order)
                 for message in reversed(recent_messages):
                     sender_id = message.get("sender_id")
-                    # Use bot user ID if available, otherwise fallback to checking if sender_id is 1
                     if bot_user_id is not None:
                         sender_type = "Assistant" if sender_id == bot_user_id else "User"
                     else:
-                        # Fallback to hardcoded check if bot user not found (should not happen in normal operation)
                         sender_type = "Assistant" if sender_id == 1 else "User"
                         logger.warning("Bot user not found, using fallback sender type detection")
                     
@@ -365,7 +562,6 @@ class AIContentStreamingService:
                     context_parts.append(f"{sender_type}: {content}")
                 context_parts.append("")
             
-            # Add file contents if provided
             if file_contents:
                 context_parts.append("Attached Files:")
                 for i, file_content in enumerate(file_contents, 1):
@@ -384,16 +580,14 @@ class AIContentStreamingService:
                         error = file_content.get("error", "Unknown error")
                         context_parts.append(f"{i}. {filename}: [Error reading file: {error}]")
                 context_parts.append("")
-            print("-------context_parts---------", context_parts)
-            # Add current user query
+                
             context_parts.append(f"Current User Query: {user_query}")
-            # Log context for debugging (remove in production)
             logger.debug(f"Context built with {len(recent_messages)} recent messages and {len(relevant_contexts)} relevant contexts")
             return "\n".join(context_parts)
             
         except Exception as e:
             logger.error(f"Failed to build context prompt: {str(e)}")
-            return user_query  # Fallback to just the user query
+            return user_query
     
     def _is_similar_query(self, context_content: str, current_query: str) -> bool:
         """
@@ -410,21 +604,18 @@ class AIContentStreamingService:
             context_lower = context_content.strip().lower()
             query_lower = current_query.strip().lower()
             
-            # Exact match
             if context_lower == query_lower:
                 return True
             
-            # One starts with the other
             if context_lower.startswith(query_lower) or query_lower.startswith(context_lower):
                 return True
             
-            # Check for high word overlap (more than 80% of words match)
             context_words = set(context_lower.split())
             query_words = set(query_lower.split())
             
             if len(query_words) > 0:
                 overlap_ratio = len(context_words.intersection(query_words)) / len(query_words)
-                if overlap_ratio > 0.8:  # More than 80% word overlap
+                if overlap_ratio > 0.8:
                     return True
             
             return False
@@ -463,19 +654,17 @@ class AIContentStreamingService:
             SSE formatted stream messages
         """
         try:
-            # Read file contents if file UUIDs are provided
             file_contents = []
             if file_uuids:
                 try:
                     from app.services.file_read.file_read_service import FileReadService
                     file_read_service = FileReadService(self.db)
                     files_result = await file_read_service.read_multiple_files_content(file_uuids)
-                    print("-------files_result---------", files_result)
+                    
                     if files_result.get("success"):
                         file_contents = files_result.get("data", {}).get("files", [])
                 except Exception as e:
                     logger.error(f"Failed to read file contents: {str(e)}")
-                    # Continue without file contents if reading fails
             
             metadata = {
                 "type": "initial_metadata",
@@ -505,416 +694,6 @@ class AIContentStreamingService:
             logger.exception(f"Streaming error: {str(e)}")
             error_data = {"type": "error", "error": f"Streaming error: {str(e)}"}
             yield f"data: {json.dumps(error_data)}\n\n"
-
-    async def _build_simple_prompt(
-        self,
-        user_query: str,
-        recent_messages: List[Dict[str, Any]],
-        file_contents: List[Dict[str, Any]] = None
-    ) -> str:
-        """
-        Build a simple prompt for local model using only recent messages.
-        Faster than full context prompt as it skips vector search.
-        
-        Args:
-            user_query: Current user query
-            recent_messages: Recent conversation messages (excluding current query)
-            file_contents: List of file contents with metadata (optional)
-            
-        Returns:
-            Formatted prompt string
-        """
-        try:
-            context_parts = []
-            
-            # Get bot user ID for proper sender type detection
-            bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
-            bot_user_id = bot_user_obj.id if bot_user_obj else None
-            
-            # Add recent conversation history
-            if recent_messages:
-                context_parts.append("Recent Conversation History:")
-                
-                # Process messages in chronological order (newest first - data comes from origin in desc order)
-                for message in reversed(recent_messages):
-                    sender_id = message.get("sender_id")
-                    if bot_user_id is not None:
-                        sender_type = "Assistant" if sender_id == bot_user_id else "User"
-                    else:
-                        sender_type = "Assistant" if sender_id == 1 else "User"
-                    
-                    content = message.get("content", "")
-                    context_parts.append(f"{sender_type}: {content}")
-                context_parts.append("")
-            
-            # Add file contents if provided
-            if file_contents:
-                context_parts.append("Attached Files:")
-                for i, file_content in enumerate(file_contents, 1):
-                    if file_content.get("success") or "content" in file_content:
-                        filename = file_content.get("filename", f"File {i}")
-                        content_type = file_content.get("content_type", "unknown")
-                        content = file_content.get("content", "")
-                        
-                        if content and content.strip():
-                            context_parts.append(f"{i}. {filename} ({content_type}):")
-                            context_parts.append(f"   {content.strip()}")
-                        else:
-                            context_parts.append(f"{i}. {filename} ({content_type}): [No readable content]")
-                    else:
-                        filename = file_content.get("filename", f"File {i}")
-                        error = file_content.get("error", "Unknown error")
-                        context_parts.append(f"{i}. {filename}: [Error reading file: {error}]")
-                context_parts.append("")
-            
-            # Add current user query
-            context_parts.append(f"Current User Query: {user_query}")
-            
-            return "\n".join(context_parts)
-            
-        except Exception as e:
-            logger.error(f"Failed to build simple prompt: {str(e)}")
-            return user_query  # Fallback to just the user query
-
-    async def _generate_local_model_stream(
-        self,
-        user_query: str,
-        conversation_uuid: str,
-        conversation_original_uuid: str,
-        user_id: int,
-        recent_messages: List[Dict[str, Any]] = None,
-        file_contents: List[Dict[str, Any]] = None
-    ) -> AsyncGenerator[str, None]:
-        """
-        Generate local model stream as initial content placeholder.
-        
-        Local model responses are NOT saved to database, vector DB, or query usage.
-        They are only used as temporary placeholder content until actual AI starts.
-        Uses only recent messages for fastest response (skips vector search).
-        
-        Args:
-            user_query: User's query
-            conversation_uuid: Encoded conversation UUID
-            conversation_original_uuid: Original conversation UUID
-            user_id: ID of the user
-            recent_messages: Recent conversation messages (excluding current query)
-            file_contents: List of file contents with metadata
-            
-        Yields:
-            SSE formatted stream messages with type="initial_content"
-        """
-        try:
-            simple_prompt = await self._build_simple_prompt(
-                user_query=user_query,
-                recent_messages=recent_messages or [],
-                file_contents=file_contents
-            )
-            
-            gemini_service = GeminiService(self.db)
-            result = await gemini_service.generate_local_gemini_model_stream(
-                user_query=simple_prompt,
-                max_tokens=500,
-                temperature=0.7
-            )
-            
-            if result.get("error"):
-                logger.warning(f"Local model stream error: {result.get('error')}")
-                return
-            
-            stream = result.get("stream")
-            if stream:
-                async for chunk in stream:
-                    if chunk:
-                        chunk_str = str(chunk) if not isinstance(chunk, str) else chunk
-                        initial_content_data = {
-                            "type": "initial_content",
-                            "chunk": chunk_str
-                        }
-                        yield f"data: {json.dumps(initial_content_data)}\n\n"
-                        
-        except Exception as e:
-            logger.warning(f"Local model streaming error: {str(e)}")
-            return
-
-    async def _handle_manual_mode_with_local_model(
-        self,
-        user_query: str,
-        user_id: int,
-        conversation_uuid: str,
-        conversation_original_uuid: str,
-        user_message_uuid: str,
-        user_message_data: Dict[str, Any],
-        ai_model_uuid: str,
-        file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False
-    ) -> AsyncGenerator[str, None]:
-        """
-        Handle manual mode with local model streaming in parallel.
-        
-        Args:
-            user_query: User's query
-            user_id: ID of the user
-            conversation_uuid: Encoded conversation UUID
-            conversation_original_uuid: Original conversation UUID
-            user_message_uuid: User message UUID
-            user_message_data: User message data
-            ai_model_uuid: Encoded AI model UUID
-            file_contents: List of file contents
-            skip_file_embedding: Whether to skip file embeddings
-            
-        Yields:
-            SSE formatted stream messages
-        """
-        local_queue = Queue()
-        ai_queue = Queue()
-        actual_ai_started = False
-        local_model_done = False
-        ai_done = False
-        
-        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
-        all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
-        
-        current_user_message_uuid = user_message_data.get("uuid")
-        recent_messages = [
-            msg for msg in all_recent_messages 
-            if msg.get("uuid") != current_user_message_uuid
-        ][:8]
-        
-        async def local_model_producer():
-            nonlocal local_model_done
-            try:
-                async for chunk in self._generate_local_model_stream(
-                    user_query=user_query,
-                    conversation_uuid=conversation_uuid,
-                    conversation_original_uuid=conversation_original_uuid,
-                    user_id=user_id,
-                    recent_messages=recent_messages,
-                    file_contents=file_contents
-                ):
-                    if not actual_ai_started:
-                        await local_queue.put(("local", chunk))
-                local_model_done = True
-                await local_queue.put(("local", None))
-            except Exception as e:
-                logger.warning(f"Local model producer error: {str(e)}")
-                local_model_done = True
-                await local_queue.put(("local", None))
-        
-        async def ai_producer():
-            nonlocal actual_ai_started, ai_done
-            try:
-                async for chunk in self._handle_manual_mode(
-                    user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_uuid, user_message_data, ai_model_uuid, file_contents, skip_file_embedding
-                ):
-                    chunk_str = chunk.strip()
-                    if chunk_str.startswith("data: "):
-                        chunk_data_str = chunk_str[6:]
-                        try:
-                            chunk_data = json.loads(chunk_data_str)
-                            if chunk_data.get("type") == "content" and not actual_ai_started:
-                                actual_ai_started = True
-                        except json.JSONDecodeError:
-                            pass
-                    await ai_queue.put(("ai", chunk))
-                ai_done = True
-                await ai_queue.put(("ai", None))
-            except Exception as e:
-                logger.error(f"AI producer error: {str(e)}")
-                ai_done = True
-                await ai_queue.put(("ai", None))
-        
-        asyncio.create_task(local_model_producer())
-        asyncio.create_task(ai_producer())
-        
-        try:
-            while not (local_model_done and ai_done):
-                if actual_ai_started:
-                    try:
-                        source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.1)
-                        if chunk is None:
-                            ai_done = True
-                            continue
-                        yield chunk
-                    except asyncio.TimeoutError:
-                        if ai_done:
-                            break
-                        continue
-                else:
-                    local_chunk_available = not local_queue.empty()
-                    ai_chunk_available = not ai_queue.empty()
-                    
-                    if local_chunk_available:
-                        source, chunk = await local_queue.get()
-                        if chunk is None:
-                            local_model_done = True
-                            if not actual_ai_started:
-                                meta_msg = self.status_message_service.create_stream_message(
-                                    self.status_message_service.get_analyzing_message(),
-                                    conversation_uuid
-                                )
-                                yield f"data: {json.dumps(meta_msg)}\n\n"
-                            continue
-                        yield chunk
-                    elif ai_chunk_available:
-                        source, chunk = await ai_queue.get()
-                        if chunk is None:
-                            ai_done = True
-                            continue
-                        yield chunk
-                    else:
-                        await asyncio.sleep(0.01)
-            
-            while not ai_queue.empty():
-                source, chunk = await ai_queue.get()
-                if chunk is not None:
-                    yield chunk
-                    
-        except Exception as e:
-            logger.error(f"Error in manual mode with local model: {str(e)}")
-            while not ai_queue.empty():
-                source, chunk = await ai_queue.get()
-                if chunk is not None:
-                    yield chunk
-
-    async def _handle_auto_mode_with_local_model(
-        self,
-        user_query: str,
-        user_id: int,
-        conversation_uuid: str,
-        conversation_original_uuid: str,
-        user_message_uuid: str,
-        user_message_data: Dict[str, Any],
-        file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False
-    ) -> AsyncGenerator[str, None]:
-        """
-        Handle auto mode with local model streaming in parallel.
-        
-        Args:
-            user_query: User's query
-            user_id: ID of the user
-            conversation_uuid: Encoded conversation UUID
-            conversation_original_uuid: Original conversation UUID
-            user_message_uuid: User message UUID
-            user_message_data: User message data
-            file_contents: List of file contents
-            skip_file_embedding: Whether to skip file embeddings
-            
-        Yields:
-            SSE formatted stream messages
-        """
-        local_queue = Queue()
-        ai_queue = Queue()
-        actual_ai_started = False
-        local_model_done = False
-        ai_done = False
-        
-        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=15)
-        all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
-        
-        current_user_message_uuid = user_message_data.get("uuid")
-        recent_messages = [
-            msg for msg in all_recent_messages 
-            if msg.get("uuid") != current_user_message_uuid
-        ][:12]
-        
-        async def local_model_producer():
-            nonlocal local_model_done
-            try:
-                async for chunk in self._generate_local_model_stream(
-                    user_query=user_query,
-                    conversation_uuid=conversation_uuid,
-                    conversation_original_uuid=conversation_original_uuid,
-                    user_id=user_id,
-                    recent_messages=recent_messages,
-                    file_contents=file_contents
-                ):
-                    if not actual_ai_started:
-                        await local_queue.put(("local", chunk))
-                local_model_done = True
-                await local_queue.put(("local", None))
-            except Exception as e:
-                logger.warning(f"Local model producer error: {str(e)}")
-                local_model_done = True
-                await local_queue.put(("local", None))
-        
-        async def ai_producer():
-            nonlocal actual_ai_started, ai_done
-            try:
-                async for chunk in self._handle_auto_mode(
-                    user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_uuid, user_message_data, file_contents, skip_file_embedding
-                ):
-                    chunk_str = chunk.strip()
-                    if chunk_str.startswith("data: "):
-                        chunk_data_str = chunk_str[6:]
-                        try:
-                            chunk_data = json.loads(chunk_data_str)
-                            if chunk_data.get("type") == "content" and not actual_ai_started:
-                                actual_ai_started = True
-                        except json.JSONDecodeError:
-                            pass
-                    await ai_queue.put(("ai", chunk))
-                ai_done = True
-                await ai_queue.put(("ai", None))
-            except Exception as e:
-                logger.error(f"AI producer error: {str(e)}")
-                ai_done = True
-                await ai_queue.put(("ai", None))
-        
-        asyncio.create_task(local_model_producer())
-        asyncio.create_task(ai_producer())
-        
-        try:
-            while not (local_model_done and ai_done):
-                if actual_ai_started:
-                    try:
-                        source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.1)
-                        if chunk is None:
-                            ai_done = True
-                            continue
-                        yield chunk
-                    except asyncio.TimeoutError:
-                        if ai_done:
-                            break
-                        continue
-                else:
-                    local_chunk_available = not local_queue.empty()
-                    ai_chunk_available = not ai_queue.empty()
-                    
-                    if local_chunk_available:
-                        source, chunk = await local_queue.get()
-                        if chunk is None:
-                            local_model_done = True
-                            if not actual_ai_started:
-                                meta_msg = self.status_message_service.create_stream_message(
-                                    self.status_message_service.get_analyzing_message(),
-                                    conversation_uuid
-                                )
-                                yield f"data: {json.dumps(meta_msg)}\n\n"
-                            continue
-                        yield chunk
-                    elif ai_chunk_available:
-                        source, chunk = await ai_queue.get()
-                        if chunk is None:
-                            ai_done = True
-                            continue
-                        yield chunk
-                    else:
-                        await asyncio.sleep(0.01)
-            
-            while not ai_queue.empty():
-                source, chunk = await ai_queue.get()
-                if chunk is not None:
-                    yield chunk
-                    
-        except Exception as e:
-            logger.error(f"Error in auto mode with local model: {str(e)}")
-            while not ai_queue.empty():
-                source, chunk = await ai_queue.get()
-                if chunk is not None:
-                    yield chunk
 
     async def _handle_manual_mode(
         self,
@@ -958,8 +737,11 @@ class AIContentStreamingService:
         categorization_output_tokens = categorization_result.get("output_tokens", 0)
         query_category = categorization_result.get("query_category", "unknown")
         rank = categorization_result.get("rank", 0)
+        output_file_format = categorization_result.get("output_file_format")
+        file_system_prompt = None
+        if output_file_format:
+            file_system_prompt = build_file_export_system_prompt(output_file_format)
         
-        # Send categorization and ranking metadata
         metadata_data = {
             "type": "metadata",
             "query_category": query_category,
@@ -969,7 +751,6 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(metadata_data)}\n\n"
         
-        # Retrieve relevant context from conversation history
         relevant_contexts = await self._retrieve_conversation_context(
             conversation_original_uuid=conversation_original_uuid,
             user_query=user_query,
@@ -977,19 +758,15 @@ class AIContentStreamingService:
             top_k=10
         )
         
-        # Get recent messages for context (excluding the current user message)
-        # Data comes from original source: database query with order_by(desc(Message.created_at))
         recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
         all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
         
-        # Filter out the current user message to avoid circular reference
         current_user_message_uuid = user_message_data.get("uuid")
         recent_messages = [
             msg for msg in all_recent_messages 
             if msg.get("uuid") != current_user_message_uuid
-        ][:8]  # Take up to 8 messages (excluding current)
+        ][:8]
         
-        # Build context-aware prompt
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
             recent_messages=recent_messages,
@@ -1026,7 +803,9 @@ class AIContentStreamingService:
         
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
-            ai_model_uuid=ai_model_uuid
+            ai_model_uuid=ai_model_uuid,
+            system_prompt=file_system_prompt,
+            categorization_result=categorization_result
         )
         
         if result.get("success") == False or result.get("error"):
@@ -1080,8 +859,19 @@ class AIContentStreamingService:
             query_category=query_category,
             model_selection_type=1,
             categorization_input_tokens=categorization_input_tokens,
-            categorization_output_tokens=categorization_output_tokens
+            categorization_output_tokens=categorization_output_tokens,
+            output_file_format=output_file_format
         )
+        
+        if save_result.get("success"):
+            additional_message = save_result.get("data", {}).get("additional_message")
+            if additional_message:
+                words = additional_message.split()
+                for word in words:
+                    if word:
+                        chunk_data = {"type": "content", "chunk": word + " "}
+                        yield f"data: {json.dumps(chunk_data)}\n\n"
+                        await asyncio.sleep(0.02)
         
         completion_data = {
             "type": "completion",
@@ -1134,7 +924,6 @@ class AIContentStreamingService:
         Yields:
             SSE formatted stream messages
         """
-        # Retrieve relevant context from conversation history
         relevant_contexts = await self._retrieve_conversation_context(
             conversation_original_uuid=conversation_original_uuid,
             user_query=user_query,
@@ -1142,19 +931,15 @@ class AIContentStreamingService:
             top_k=10
         )
         
-        # Get recent messages for context (excluding the current user message)
-        # Data comes from original source: database query with order_by(desc(Message.created_at))
         recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=15)
         all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
         
-        # Filter out the current user message to avoid circular reference
         current_user_message_uuid = user_message_data.get("uuid")
         recent_messages = [
             msg for msg in all_recent_messages 
             if msg.get("uuid") != current_user_message_uuid
-        ][:12]  # Take up to 12 messages (excluding current)
+        ][:12]
         
-        # Build context-aware prompt
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
             recent_messages=recent_messages,
@@ -1162,9 +947,17 @@ class AIContentStreamingService:
             file_contents=file_contents
         )
         
+        categorization_result = await self.query_categorization_service.categorize_and_rank_query(context_prompt)
+        file_system_prompt = None
+        output_file_format_hint = categorization_result.get("output_file_format")
+        if output_file_format_hint:
+            file_system_prompt = build_file_export_system_prompt(output_file_format_hint)
+        
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
-            ai_model_uuid=None
+            ai_model_uuid=None,
+            system_prompt=file_system_prompt,
+            categorization_result=categorization_result
         )
         
         if result.get("success") == False or result.get("error"):
@@ -1180,7 +973,7 @@ class AIContentStreamingService:
         rank = result.get("rank", 0)
         categorization_input_tokens = result.get("input_tokens", 0)
         categorization_output_tokens = result.get("output_tokens", 0)
-        
+        output_file_format = result.get("output_file_format")
         deepseek_info = self.query_categorization_service.get_default_deepseek_model()
         default_provider = deepseek_info.get("provider_name", "DeepSeek")
         default_model = deepseek_info.get("model_name", "deepseek-chat")
@@ -1190,7 +983,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, user_message_uuid, user_message_data,
                 default_provider, default_model, query_category,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding
+                file_contents, skip_file_embedding, output_file_format
             ):
                 yield chunk
             return
@@ -1200,7 +993,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding
+                file_contents, skip_file_embedding, output_file_format
             ):
                 yield chunk
             return
@@ -1210,7 +1003,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding
+                file_contents, skip_file_embedding, output_file_format, system_prompt=file_system_prompt
             ):
                 yield chunk
             return
@@ -1220,7 +1013,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding
+                file_contents, skip_file_embedding, output_file_format
             ):
                 yield chunk
             return
@@ -1252,7 +1045,9 @@ class AIContentStreamingService:
         categorization_input_tokens: int,
         categorization_output_tokens: int,
         file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False
+        skip_file_embedding: bool = False,
+        output_file_format: str = None,
+        system_prompt: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle unethical query response.
@@ -1310,7 +1105,8 @@ class AIContentStreamingService:
         categorization_input_tokens: int,
         categorization_output_tokens: int,
         file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False
+        skip_file_embedding: bool = False,
+        output_file_format: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle low rank query (≤ 30) with direct DeepSeek answer.
@@ -1362,8 +1158,19 @@ class AIContentStreamingService:
             query_category=query_category,
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
-            categorization_output_tokens=categorization_output_tokens
+            categorization_output_tokens=categorization_output_tokens,
+            output_file_format=output_file_format
         )
+        
+        if save_result.get("success"):
+            additional_message = save_result.get("data", {}).get("additional_message")
+            if additional_message:
+                words = additional_message.split()
+                for word in words:
+                    if word:
+                        chunk_data = {"type": "content", "chunk": word + " "}
+                        yield f"data: {json.dumps(chunk_data)}\n\n"
+                        await asyncio.sleep(0.02)
         
         completion_data = {
             "type": "completion",
@@ -1404,7 +1211,9 @@ class AIContentStreamingService:
         categorization_input_tokens: int,
         categorization_output_tokens: int,
         file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False
+        skip_file_embedding: bool = False,
+        output_file_format: str = None,
+        system_prompt: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle high rank query (> 30) by trying models in ranking order.
@@ -1414,11 +1223,16 @@ class AIContentStreamingService:
             user_id: User ID
             conversation_uuid: Encoded conversation UUID
             conversation_original_uuid: Original conversation UUID
-            user_message_id: User message ID
+            user_message_uuid: User message UUID
+            user_message_data: User message data
             query_category: Query category
             rank: Complexity rank
             categorization_input_tokens: Input tokens from categorization
             categorization_output_tokens: Output tokens from categorization
+            file_contents: List of file contents (optional)
+            skip_file_embedding: Whether to skip file embedding (optional)
+            output_file_format: Output file format if file generation requested (optional)
+            system_prompt: System prompt for file formatting if file export requested (optional)
             
         Yields:
             SSE formatted stream messages
@@ -1443,7 +1257,7 @@ class AIContentStreamingService:
                 yield f"data: {json.dumps(progress_msg)}\n\n"
                 
                 generate_result = await self.ai_routing_service.try_generate_with_model(
-                    model_info, user_query, max_tokens
+                    model_info, user_query, max_tokens, system_prompt=system_prompt
                 )
                 
                 if generate_result.get("success"):
@@ -1511,8 +1325,19 @@ class AIContentStreamingService:
             query_category=query_category,
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
-            categorization_output_tokens=categorization_output_tokens
+            categorization_output_tokens=categorization_output_tokens,
+            output_file_format=output_file_format
         )
+        
+        if save_result.get("success"):
+            additional_message = save_result.get("data", {}).get("additional_message")
+            if additional_message:
+                words = additional_message.split()
+                for word in words:
+                    if word:
+                        chunk_data = {"type": "content", "chunk": word + " "}
+                        yield f"data: {json.dumps(chunk_data)}\n\n"
+                        await asyncio.sleep(0.02)
         
         completion_data = {
             "type": "completion",
@@ -1555,7 +1380,8 @@ class AIContentStreamingService:
         categorization_input_tokens: int,
         categorization_output_tokens: int,
         file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False
+        skip_file_embedding: bool = False,
+        output_file_format: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle fallback scenario when no suitable models found.
@@ -1607,8 +1433,19 @@ class AIContentStreamingService:
             query_category=query_category,
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
-            categorization_output_tokens=categorization_output_tokens
+            categorization_output_tokens=categorization_output_tokens,
+            output_file_format=output_file_format
         )
+        
+        if save_result.get("success"):
+            additional_message = save_result.get("data", {}).get("additional_message")
+            if additional_message:
+                words = additional_message.split()
+                for word in words:
+                    if word:
+                        chunk_data = {"type": "content", "chunk": word + " "}
+                        yield f"data: {json.dumps(chunk_data)}\n\n"
+                        await asyncio.sleep(0.02)
         
         completion_data = {
             "type": "completion",
@@ -1646,6 +1483,4 @@ def get_stream_message(message_data: Dict[str, Any]) -> str:
     Returns:
         JSON string representation of the message
     """
-    # The message_data already contains encoded UUID from MessageData schema
-    # No need to encode again
     return make_json_serializable(MessageResponse(**message_data).model_dump())

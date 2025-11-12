@@ -126,7 +126,6 @@ class FileReadService:
             
             # Read file content using the appropriate reader
             content_result = await reader.read_content(file_path, file_content)
-            print("-------content_result---------", content_result)
             if not content_result.get("success"):
                 return create_error_response(
                     ERROR_FILE_READ_FAILED,

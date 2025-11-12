@@ -263,29 +263,9 @@ class OpenAIService:
         if model_name is None:
             model_name = DEFAULT_MODELS["OpenAI"]
         
-        # Prepare messages with context
-        messages = []
-        
+        combined_system_prompt = MARKDOWN_RESPONSE_FORMAT_PROMPT
         if system_prompt:
-            messages.append({
-                "role": "system",
-                "content": system_prompt
-            })
-        
-        # Use markdown formatting as default system prompt
-        messages.append({
-            "role": "system",
-            "content": MARKDOWN_RESPONSE_FORMAT_PROMPT
-        })
-        
-        # Add context messages if provided
-        if context_messages:
-            messages.extend(context_messages)
-        
-        messages.append({
-            "role": "user",
-            "content": user_query
-        })
+            combined_system_prompt = f"{system_prompt.strip()}\n\n{MARKDOWN_RESPONSE_FORMAT_PROMPT}"
         
         # Use LLM service to generate streaming content
         response = await self.llm_service.generate_content_stream(
@@ -294,7 +274,8 @@ class OpenAIService:
             provider=self.provider,
             context_messages=context_messages,
             max_tokens=max_tokens,
-            temperature=temperature
+            temperature=temperature,
+            system_prompt=combined_system_prompt
         )
         
         if "error" in response:
