@@ -71,9 +71,25 @@ def build_file_export_system_prompt(file_format: str) -> str:
     
     if normalized_format in spreadsheet_formats:
         format_specific_instructions = (
-            "Provide a clean tabular layout. Start with a header row followed by data rows. "
-            "Ensure each column has a descriptive title and values stay aligned. "
-            "Avoid narrative text outside of table notes."
+            "OUTPUT RULES (MANDATORY):\n"
+            "Your response MUST be in proper tabular form suitable for an Excel sheet.\n"
+            "This means clearly defined columns and rows, not a single-column format.\n"
+            "NO markdown, NO explanations, NO extra text.\n"
+            "Make sure, there is no content in the response beside the tabular content, only return tabular content\n"
+
+            "TABULAR STRUCTURE REQUIREMENTS:\n"
+            "- First row MUST contain proper, meaningful column headers.\n"
+            "- Each subsequent row MUST contain the same number of columns as the header row.\n"
+            "- Each comma represents a new column; do NOT put the entire row into one cell.\n"
+            "- Data must be distributed across columns logically.\n"
+            "- Each row must be on a new line.\n"
+            "- No blank lines.\n"
+            "- No extra spaces around commas.\n\n"
+
+            "MULTIPLE TABLES:\n"
+            "If more than one table is needed, separate them with EXACT text: ===SHEET_BREAK===\n\n"
+
+            "Now generate the final table in proper tabular form following these rules strictly."
         )
     elif normalized_format in presentation_formats:
         format_specific_instructions = (
@@ -142,12 +158,16 @@ When providing ai_message, make it:
 - Context-aware - tailor the style to the query type
 
 FILE GENERATION DETECTION:
-- Check if the user explicitly requests to save the response in a file or generate a file
-- Look for keywords like: "save as", "generate file", "create file", "export to", "download as", "save in", "create a", "make a [format] file", "write a [language] file", "create a [language] script"
+CRITICAL: Only detect file generation when the user EXPLICITLY requests to CREATE, GENERATE, or SAVE a FILE.
+- Look for EXPLICIT file creation keywords: "create a [format] file", "create a [language] file", "generate a [format] file", "make a [format] file", "save as [format]", "export to [format]", "download as [format]", "save in [format]", "create a [language] script", "generate [format] file"
+- DO NOT trigger file generation for: "write code in [language]", "write [language] code", "show me code", "provide code", "give me code", "code in [language]", "write a function", "write a program", etc.
+- The key difference: User must explicitly mention FILE CREATION (create/generate/make/save/export a FILE), not just code writing or content generation.
 - Supported file formats: pdf, docx, xlsx, xls, txt, csv, ppt, pptx, md (markdown), py (python), js (javascript), ts (typescript), java, cpp, c, cs (csharp), go, rs (rust), php, rb (ruby), swift, kt (kotlin), html, css, sql, sh (bash), yaml, yml, json, xml
-- For code files, detect the programming language from the request (e.g., "create a Python file" -> py, "write JavaScript code" -> js)
-- If file generation is requested, set output_file_format to the requested format (without the dot)
-- If no file generation is requested, set output_file_format to null
+- For code files, detect the programming language from the request (e.g., "create a Python file" -> py, "create a js file" -> js)
+- Examples that SHOULD trigger: "create a js file", "generate a pdf file", "make a csv file", "create a Python script"
+- Examples that SHOULD NOT trigger: "write code in js", "write JavaScript code", "show me Python code", "provide a code example"
+- If file generation is explicitly requested, set output_file_format to the requested format (without the dot)
+- If no explicit file generation is requested, set output_file_format to null
 
 RESPONSE RULES:
 1. If rank > 30: Provide a short, engaging fallback answer with emojis (this helps users while better models process)

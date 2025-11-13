@@ -27,6 +27,8 @@ from app.repositories.file_repository import FileRepository
 from app.repositories.message_file_repository import MessageFileRepository
 from app.core.config import settings
 from app.constants.prompts import build_file_export_system_prompt
+from app.constants.engaging_starting_messages import ENGAGING_STARTING_MESSAGES
+import random
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +75,8 @@ class AIContentStreamingService:
         categorization_input_tokens: int = 0,
         categorization_output_tokens: int = 0,
         parent_message_id: int = None,
-        output_file_format: str = None
+        output_file_format: str = None,
+        engaging_message: str = None
     ) -> Dict[str, Any]:
         try:
             parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
@@ -97,7 +100,8 @@ class AIContentStreamingService:
                 logger.error("Bot user not found")
                 return {"success": False, "error": "Bot user not found"}
             
-            message_content = content
+            file_content_for_file = content
+            message_content = engaging_message + "\n\n" + content if engaging_message else content
             file_info = None
             
             if output_file_format:
@@ -125,7 +129,7 @@ class AIContentStreamingService:
                     temp_message_uuid = temp_message_data.get("uuid")
                     
                     file_result = await self._generate_and_save_file(
-                        content=content,
+                        content=file_content_for_file,
                         file_format=output_file_format.lower(),
                         user_id=user_id,
                         ai_message_uuid=temp_message_uuid,
@@ -739,8 +743,14 @@ class AIContentStreamingService:
         rank = categorization_result.get("rank", 0)
         output_file_format = categorization_result.get("output_file_format")
         file_system_prompt = None
+        engaging_message = None
         if output_file_format:
             file_system_prompt = build_file_export_system_prompt(output_file_format)
+            engaging_template = random.choice(ENGAGING_STARTING_MESSAGES)
+            engaging_message = engaging_template.format(query=user_query[:100])
+            engaging_data = {"type": "content", "chunk": engaging_message + "\n\n"}
+            yield f"data: {json.dumps(engaging_data)}\n\n"
+            await asyncio.sleep(0.1)
         
         metadata_data = {
             "type": "metadata",
@@ -860,7 +870,8 @@ class AIContentStreamingService:
             model_selection_type=1,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
-            output_file_format=output_file_format
+            output_file_format=output_file_format,
+            engaging_message=engaging_message
         )
         
         if save_result.get("success"):
@@ -949,9 +960,15 @@ class AIContentStreamingService:
         
         categorization_result = await self.query_categorization_service.categorize_and_rank_query(context_prompt)
         file_system_prompt = None
+        engaging_message = None
         output_file_format_hint = categorization_result.get("output_file_format")
         if output_file_format_hint:
             file_system_prompt = build_file_export_system_prompt(output_file_format_hint)
+            engaging_template = random.choice(ENGAGING_STARTING_MESSAGES)
+            engaging_message = engaging_template.format(query=user_query[:100])
+            engaging_data = {"type": "content", "chunk": engaging_message + "\n\n"}
+            yield f"data: {json.dumps(engaging_data)}\n\n"
+            await asyncio.sleep(0.1)
         
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
@@ -993,7 +1010,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format
+                file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
             ):
                 yield chunk
             return
@@ -1003,7 +1020,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, system_prompt=file_system_prompt
+                file_contents, skip_file_embedding, output_file_format, system_prompt=file_system_prompt, engaging_message=engaging_message
             ):
                 yield chunk
             return
@@ -1013,7 +1030,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format
+                file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
             ):
                 yield chunk
             return
@@ -1028,7 +1045,7 @@ class AIContentStreamingService:
             fallback_result, user_id, conversation_uuid, conversation_original_uuid,
             user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
             categorization_input_tokens, categorization_output_tokens,
-            file_contents, skip_file_embedding
+            file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
         ):
             yield chunk
 
@@ -1106,7 +1123,8 @@ class AIContentStreamingService:
         categorization_output_tokens: int,
         file_contents: List[Dict[str, Any]] = None,
         skip_file_embedding: bool = False,
-        output_file_format: str = None
+        output_file_format: str = None,
+        engaging_message: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle low rank query (≤ 30) with direct DeepSeek answer.
@@ -1159,7 +1177,8 @@ class AIContentStreamingService:
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
-            output_file_format=output_file_format
+            output_file_format=output_file_format,
+            engaging_message=engaging_message
         )
         
         if save_result.get("success"):
@@ -1213,7 +1232,8 @@ class AIContentStreamingService:
         file_contents: List[Dict[str, Any]] = None,
         skip_file_embedding: bool = False,
         output_file_format: str = None,
-        system_prompt: str = None
+        system_prompt: str = None,
+        engaging_message: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle high rank query (> 30) by trying models in ranking order.
@@ -1326,7 +1346,8 @@ class AIContentStreamingService:
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
-            output_file_format=output_file_format
+            output_file_format=output_file_format,
+            engaging_message=engaging_message
         )
         
         if save_result.get("success"):
@@ -1381,7 +1402,8 @@ class AIContentStreamingService:
         categorization_output_tokens: int,
         file_contents: List[Dict[str, Any]] = None,
         skip_file_embedding: bool = False,
-        output_file_format: str = None
+        output_file_format: str = None,
+        engaging_message: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle fallback scenario when no suitable models found.
@@ -1434,7 +1456,8 @@ class AIContentStreamingService:
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
-            output_file_format=output_file_format
+            output_file_format=output_file_format,
+            engaging_message=engaging_message
         )
         
         if save_result.get("success"):
