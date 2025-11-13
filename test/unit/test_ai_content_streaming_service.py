@@ -299,6 +299,77 @@ class TestManualVsAutoMode:
                     routing_call_args = mock_generate.call_args
                     assert routing_call_args[1]['ai_model_uuid'] is None
 
+    @pytest.mark.asyncio
+    async def test_manual_mode_passes_file_system_prompt(self, streaming_service):
+        """
+        Ensure manual mode forwards file-specific system prompt to routing service.
+        """
+        with patch.object(streaming_service.uuid_service, 'decode_uuid', return_value='decoded-uuid'):
+            categorization_payload = {
+                "type": "success",
+                "query_category": "general",
+                "rank": 45,
+                "output_file_format": "pdf",
+                "input_tokens": 10,
+                "output_tokens": 5
+            }
+            with patch('app.services.ai_content_streaming_service.build_file_export_system_prompt', return_value="FILE PROMPT") as mock_prompt:
+                with patch.object(streaming_service.query_categorization_service, 'categorize_and_rank_query', new_callable=AsyncMock, return_value=categorization_payload):
+                    with patch.object(streaming_service, '_retrieve_conversation_context', new_callable=AsyncMock, return_value=[]):
+                        streaming_service.message_service.get_messages_by_conversation_uuid = Mock(return_value={"success": True, "data": []})
+                        with patch.object(streaming_service.ai_routing_service, 'generate_content_stream', new_callable=AsyncMock, return_value={"error": "failed"}):
+                            chunks = []
+                            async for chunk in streaming_service._handle_manual_mode(
+                                user_query="Create a report",
+                                user_id=1,
+                                conversation_uuid="conv-uuid",
+                                conversation_original_uuid="orig-uuid",
+                                user_message_uuid="user-msg-uuid",
+                                user_message_data={"uuid": "user-msg-uuid"},
+                                ai_model_uuid="encoded-model-uuid"
+                            ):
+                                chunks.append(chunk)
+                            assert chunks, "Expected at least one streamed chunk"
+                            routing_kwargs = streaming_service.ai_routing_service.generate_content_stream.call_args.kwargs
+                            assert routing_kwargs["system_prompt"] == "FILE PROMPT"
+                            assert routing_kwargs["categorization_result"] == categorization_payload
+                            mock_prompt.assert_called_once_with("pdf")
+
+    @pytest.mark.asyncio
+    async def test_auto_mode_passes_file_system_prompt(self, streaming_service):
+        """
+        Ensure auto mode forwards file-specific system prompt to routing service.
+        """
+        with patch.object(streaming_service, '_retrieve_conversation_context', new_callable=AsyncMock, return_value=[]):
+            streaming_service.message_service.get_messages_by_conversation_uuid = Mock(return_value={"success": True, "data": []})
+            with patch.object(streaming_service, '_build_context_prompt', new_callable=AsyncMock, return_value="context prompt"):
+                categorization_payload = {
+                    "type": "success_high_rank",
+                    "query_category": "general",
+                    "rank": 60,
+                    "output_file_format": "docx",
+                    "input_tokens": 15,
+                    "output_tokens": 6
+                }
+                with patch('app.services.ai_content_streaming_service.build_file_export_system_prompt', return_value="DOC PROMPT") as mock_prompt:
+                    with patch.object(streaming_service.query_categorization_service, 'categorize_and_rank_query', new_callable=AsyncMock, return_value=categorization_payload):
+                        with patch.object(streaming_service.ai_routing_service, 'generate_content_stream', new_callable=AsyncMock, return_value={"error": "failed"}):
+                            chunks = []
+                            async for chunk in streaming_service._handle_auto_mode(
+                                user_query="Create a project overview",
+                                user_id=1,
+                                conversation_uuid="conv",
+                                conversation_original_uuid="orig",
+                                user_message_uuid="user-msg",
+                                user_message_data={"uuid": "user-msg"}
+                            ):
+                                chunks.append(chunk)
+                            assert chunks, "Expected at least one streamed chunk"
+                            routing_kwargs = streaming_service.ai_routing_service.generate_content_stream.call_args.kwargs
+                            assert routing_kwargs["system_prompt"] == "DOC PROMPT"
+                            assert routing_kwargs["categorization_result"] == categorization_payload
+                            mock_prompt.assert_called_once_with("docx")
+
 
 class TestModelSelectionType:
     """

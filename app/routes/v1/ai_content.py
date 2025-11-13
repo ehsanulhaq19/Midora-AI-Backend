@@ -35,13 +35,16 @@ from app.constants.error_types import (
     ERROR_INVALID_CONVERSATION_UUID,
     ERROR_UNETHICAL_CONTENT,
     ERROR_AI_MODEL_NOT_FOUND,
-    ERROR_MESSAGE_NOT_FOUND
+    ERROR_MESSAGE_NOT_FOUND,
+    ERROR_EMPTY_QUERY_PROVIDED
 )
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.schemas.response import SuccessResponse
 from app.utils.response_handler import raise_http_exception
 from app.services.deepseek_service import DeepSeekService
 from app.services.gemini_service import GeminiService
+from app.constants.engaging_starting_messages import ENGAGING_STARTING_MESSAGES
+import random
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -260,8 +263,8 @@ async def generate_content_stream(
     
     async def generate_stream() -> AsyncGenerator[str, None]:
         """
-        Generate streaming content with local model starting immediately.
-        Local model streams until actual AI starts streaming content.
+        Generate streaming content with immediate engaging message and local model starting right away.
+        Yields engaging message word-by-word immediately, then local model, then actual AI content.
         """
         from app.utils.response_handler import make_json_serializable
         from app.schemas.message import MessageResponse
@@ -275,6 +278,21 @@ async def generate_content_stream(
             "message": get_stream_message(user_message_data)
         }
         yield f"data: {json.dumps(metadata)}\n\n"
+        
+        # Immediately yield engaging message word-by-word
+        engaging_message_template = random.choice(ENGAGING_STARTING_MESSAGES)
+        engaging_message = engaging_message_template.format(query=request.query)
+        
+        # Yield engaging message word by word
+        words = engaging_message.split()
+        for word in words:
+            if word:
+                chunk_data = {
+                    "type": "initial_content",
+                    "chunk": word + " "
+                }
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+                await asyncio.sleep(0.02)  # Small delay between words for readability
         
         status_msg_service = AIStatusMessageService()
         analyzing_msg = status_msg_service.create_analyzing_stream_message(conversation_uuid)
@@ -558,8 +576,8 @@ async def regenerate_content_stream(
     
     async def generate_regenerate_stream() -> AsyncGenerator[str, None]:
         """
-        Generate streaming content for regeneration with local model starting immediately.
-        Local model streams until actual AI starts streaming content.
+        Generate streaming content for regeneration with immediate engaging message and local model.
+        Yields engaging message word-by-word immediately, then local model, then actual AI content.
         """
         from app.utils.response_handler import make_json_serializable
         from app.schemas.message import MessageResponse
@@ -573,6 +591,22 @@ async def regenerate_content_stream(
             "message": get_stream_message(parent_message_data)
         }
         yield f"data: {json.dumps(metadata)}\n\n"
+        
+        # Immediately yield engaging message word-by-word
+        engaging_message_template = random.choice(ENGAGING_STARTING_MESSAGES)
+        parent_query = parent_message_data.get("content", "")
+        engaging_message = engaging_message_template.format(query=parent_query)
+        
+        # Yield engaging message word by word
+        words = engaging_message.split()
+        for word in words:
+            if word:
+                chunk_data = {
+                    "type": "initial_content",
+                    "chunk": word + " "
+                }
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+                await asyncio.sleep(0.02)  # Small delay between words for readability
         
         status_msg_service = AIStatusMessageService()
         analyzing_msg = status_msg_service.create_analyzing_stream_message(conversation_uuid)
@@ -660,7 +694,7 @@ async def regenerate_content_stream(
                 ai_done = True
                 await ai_queue.put(("ai", None))
         
-        # Start local model producer immediately for fastest response (no context, just user query)
+        # Start local model producer immediately for fastest response
         local_task = asyncio.create_task(local_model_producer())
         # Start AI producer in parallel (with full context)
         ai_task = asyncio.create_task(ai_producer())
@@ -668,6 +702,7 @@ async def regenerate_content_stream(
         try:
             while not (local_model_done and ai_done):
                 if actual_ai_started:
+                    # Once actual AI starts, only yield AI content
                     try:
                         source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.1)
                         if chunk is None:
@@ -679,6 +714,7 @@ async def regenerate_content_stream(
                             break
                         continue
                 else:
+                    # Before AI starts, prioritize local model content
                     local_chunk_available = not local_queue.empty()
                     ai_chunk_available = not ai_queue.empty()
                     
@@ -700,6 +736,17 @@ async def regenerate_content_stream(
                         if chunk is None:
                             ai_done = True
                             continue
+                        # Check if this is content type to switch to AI
+                        chunk_str = chunk.strip()
+                        if chunk_str.startswith("data: "):
+                            chunk_data_str = chunk_str[6:]
+                            try:
+                                chunk_data = json.loads(chunk_data_str)
+                                chunk_type = chunk_data.get("type")
+                                if chunk_type == "content" and not actual_ai_started:
+                                    actual_ai_started = True
+                            except json.JSONDecodeError:
+                                pass
                         yield chunk
                     else:
                         await asyncio.sleep(0.01)

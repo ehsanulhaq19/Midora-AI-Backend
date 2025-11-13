@@ -77,7 +77,7 @@ class AIRoutingService:
         default_model = self.ai_models_service.get_default_model_for_provider(provider)
         return default_model.model_name if default_model else None
 
-    async def _generate_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None) -> Dict[str, Any]:
+    async def _generate_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None, system_prompt: Optional[str] = None) -> Dict[str, Any]:
         """
         Generate content with the specified provider
         
@@ -108,16 +108,16 @@ class AIRoutingService:
             # Route to appropriate service
             if provider == "OpenAI":
                 service = OpenAIService(self.db_session)
-                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
+                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
             elif provider == "Gemini":
                 service = GeminiService(self.db_session)
-                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
+                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
             elif provider == "Claude":
                 service = ClaudeService(self.db_session)
-                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
+                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
             elif provider == "DeepSeek":
                 service = DeepSeekService(self.db_session)
-                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
+                return service.generate_content(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
             elif provider == "Ollama" or provider == "Local":
                 service = OllamaService(self.db_session)
                 return await service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
@@ -153,7 +153,7 @@ class AIRoutingService:
             }
         }
 
-    async def try_generate_with_model(self, model_info: Dict[str, Any], user_query: str, max_output_tokens: int = None) -> Dict[str, Any]:
+    async def try_generate_with_model(self, model_info: Dict[str, Any], user_query: str, max_output_tokens: int = None, system_prompt: Optional[str] = None) -> Dict[str, Any]:
         """
         Try to generate content with a specific model.
         
@@ -179,7 +179,8 @@ class AIRoutingService:
                 provider=provider_name,
                 query=user_query,
                 max_tokens=max_output_tokens,
-                model_name=model_name
+                model_name=model_name,
+                system_prompt=system_prompt
             )
             
             return {
@@ -349,7 +350,7 @@ class AIRoutingService:
                 f"Failed to generate content: {str(e)}"
             )
 
-    async def generate_content_stream(self, user_query: str, ai_model_uuid: str = None, max_output_tokens: int = None) -> Dict[str, Any]:
+    async def generate_content_stream(self, user_query: str, ai_model_uuid: str = None, max_output_tokens: int = None, system_prompt: Optional[str] = None, categorization_result: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Generate streaming content with ranking-based model selection.
         
@@ -379,14 +380,16 @@ class AIRoutingService:
                 model = model_result["model"]
                 provider = model_result["provider"]
                 
-                categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
+                if categorization_result is None:
+                    categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
                 category = categorization_result.get("query_category", "general")
                 
                 stream_generator = self._generate_stream_with_provider(
                     provider=provider.name,
                     query=user_query,
                     max_tokens=max_output_tokens,
-                    model_name=model.model_name
+                    model_name=model.model_name,
+                    system_prompt=system_prompt
                 )
                 
                 return {
@@ -399,7 +402,8 @@ class AIRoutingService:
                 }
             
             # Flow 2: Auto-select model based on categorization and ranking
-            categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
+            if categorization_result is None:
+                categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
             
             if categorization_result.get("success") == False:
                 logger.error(f"Categorization failed: {categorization_result.get('error_message')}")
@@ -423,6 +427,7 @@ class AIRoutingService:
             models = categorization_result.get("models", [])
             input_tokens = categorization_result.get("input_tokens", 0)
             output_tokens = categorization_result.get("output_tokens", 0)
+            output_file_format = categorization_result.get("output_file_format", None)
             
             deepseek_info = self.query_categorization_service.get_default_deepseek_model()
             
@@ -437,7 +442,8 @@ class AIRoutingService:
                     "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
                     "rank": rank,
                     "input_tokens": input_tokens,
-                    "output_tokens": output_tokens
+                    "output_tokens": output_tokens,
+                    "output_file_format": output_file_format
                 }
             
             # b) Low rank (≤ 30) - Return DeepSeek answer directly
@@ -451,7 +457,8 @@ class AIRoutingService:
                     "model_used": deepseek_info.get("model_name", "deepseek-chat"),
                     "rank": rank,
                     "input_tokens": input_tokens,
-                    "output_tokens": output_tokens
+                    "output_tokens": output_tokens,
+                    "output_file_format": output_file_format
                 }
             
             # c) High rank (> 30) - Try models in order
@@ -465,7 +472,8 @@ class AIRoutingService:
                     "user_query": user_query,
                     "max_output_tokens": max_output_tokens,
                     "input_tokens": input_tokens,
-                    "output_tokens": output_tokens
+                    "output_tokens": output_tokens,
+                    "output_file_format": output_file_format
                 }
             
             # d) No models available - Return fallback message
@@ -478,7 +486,8 @@ class AIRoutingService:
                 "model_used": deepseek_info.get("model_name", "deepseek-chat"),
                 "rank": rank,
                 "input_tokens": input_tokens,
-                "output_tokens": output_tokens
+                "output_tokens": output_tokens,
+                "output_file_format": output_file_format
             }
             
         except Exception as e:
@@ -488,7 +497,7 @@ class AIRoutingService:
                 f"Failed to generate streaming content: {str(e)}"
             )
 
-    async def _generate_stream_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None) -> AsyncGenerator[str, None]:
+    async def _generate_stream_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None, system_prompt: Optional[str] = None) -> AsyncGenerator[str, None]:
         """
         Generate streaming content with the specified provider
         
@@ -509,7 +518,7 @@ class AIRoutingService:
             # Route to appropriate streaming service
             if provider == "OpenAI":
                 service = OpenAIService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -520,7 +529,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "Gemini":
                 service = GeminiService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -531,7 +540,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "Claude":
                 service = ClaudeService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -542,7 +551,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "DeepSeek":
                 service = DeepSeekService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -553,7 +562,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "Ollama" or provider == "Local":
                 service = OllamaService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg

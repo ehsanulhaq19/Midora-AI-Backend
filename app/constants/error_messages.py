@@ -116,6 +116,12 @@ ERROR_MESSAGES = {
     ERROR_FILE_DELETION_FAILED: "Failed to delete file. Please try again.",
     ERROR_FILE_CREATION_FAILED: "Failed to create file record. Please try again.",
     ERROR_FILE_ACCESS_DENIED: "Access denied to this file.",
+    ERROR_FILE_READ_FAILED: "Failed to read file content. Please try again.",
+    ERROR_UNSUPPORTED_FILE_TYPE: "Unsupported file type. This file format cannot be processed.",
+    ERROR_FILE_WRITE_FAILED: "Failed to write file. Please try again.",
+    ERROR_INVALID_FILE_FORMAT: "Invalid file format. This file format is not supported.",
+    ERROR_FILE_DOWNLOAD_FAILED: "Failed to download file. Please try again.",
+    ERROR_FILE_GENERATION_FAILED: "Failed to generate file. Please try again.",
     
     ERROR_INTERNAL_SERVER_ERROR: "An internal server error occurred. Please try again later.",
     ERROR_SERVICE_UNAVAILABLE: "Service is temporarily unavailable. Please try again later.",

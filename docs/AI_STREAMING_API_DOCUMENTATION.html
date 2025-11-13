@@ -27,6 +27,8 @@
     
     <h2>Overview</h2>
     <p>This document describes the AI streaming API endpoints that provide real-time AI content generation with Server-Sent Events (SSE) for the Midora.ai chat interface.</p>
+    <p><strong>New Feature:</strong> The streaming endpoints now provide immediate response when the API is hit. An engaging starting message is yielded word-by-word immediately, followed by local model content, and then the actual AI-generated content once it's ready.</p>
+    <p><strong>File Generation:</strong> The streaming endpoints support automatic file generation. When users request file generation (e.g., "save as PDF", "export to Excel"), the system automatically creates files and includes download links in the response. See <a href="AI_FILE_GENERATION_API.html">File Generation API Documentation</a> for details.</p>
     
     <h2>Endpoints</h2>
     
@@ -38,17 +40,34 @@
         <pre><code>{
   "query": "string",
   "conversation_uuid": "string (optional)",
-  "stream": true
+  "stream": true,
+  "ai_model_uuid": "string (optional)",
+  "file_uuids": ["string"] (optional)
 }</code></pre>
         
-        <h4>Response Format</h4>
-        <p>The response is streamed as Server-Sent Events (SSE) with the following event types:</p>
+        <div class="note">
+            <strong>File Generation:</strong> To request file generation, include phrases like "save as PDF", "export to Excel", "create a Word document" in your query. The system will automatically detect and generate the file.
+        </div>
         
-        <h5>Metadata Event</h5>
-        <pre><code>data: {"type": "metadata", "conversation_uuid": "encoded-uuid", "message_id": "user-message-id"}</code></pre>
+        <h4>Response Format</h4>
+        <p>The response is streamed as Server-Sent Events (SSE) with the following event types, in order:</p>
+        
+        <h5>Initial Metadata Event</h5>
+        <pre><code>data: {"type": "initial_metadata", "conversation_uuid": "encoded-uuid", "message": {...}}</code></pre>
+        <p>Sent immediately when the API is called.</p>
+        
+        <h5>Initial Content Event (Immediate Response)</h5>
+        <pre><code>data: {"type": "initial_content", "chunk": "word "}</code></pre>
+        <p>An engaging starting message is yielded word-by-word immediately after the metadata. This provides instant feedback to users. Examples:</p>
+        <ul>
+            <li>"Gathering insights and facts about '{query}'. Analyzing the details..."</li>
+            <li>"Alright, analyzing your question '{query}' in detail..."</li>
+        </ul>
+        <p>These messages are randomly selected from a pool of 50+ variations, each containing the user's query.</p>
         
         <h5>Content Event</h5>
         <pre><code>data: {"type": "content", "chunk": "streaming content chunk"}</code></pre>
+        <p>Actual AI-generated content chunks. Once these start appearing, initial_content events stop.</p>
         
         <h5>Completion Event</h5>
         <pre><code>data: {
@@ -57,14 +76,29 @@
   "query_category": "general",
   "selected_provider": "OpenAI",
   "selected_model": "GPT-4o",
-  "ai_message_id": "ai-message-id"
+  "message": {...}
 }</code></pre>
+        <p>If file generation was requested and successful, the message content will include a download link.</p>
         
         <h5>Error Event</h5>
         <pre><code>data: {"type": "error", "error": "Error message"}</code></pre>
         
         <h5>Unethical Content Event</h5>
         <pre><code>data: {"type": "unethical", "message": "Content policy violation message"}</code></pre>
+    </div>
+    
+    <div class="endpoint">
+        <h3><span class="method">POST</span> /api/v1/ai/regenerate-stream</h3>
+        <p>Regenerate AI content stream based on a parent message. Follows the same streaming pattern as generate-stream with immediate response.</p>
+        
+        <h4>Request Body</h4>
+        <pre><code>{
+  "message_uuid": "string (encoded)",
+  "ai_model_uuid": "string (optional, encoded)"
+}</code></pre>
+        
+        <h4>Response Format</h4>
+        <p>Same as generate-stream: initial_metadata → initial_content → content → completion</p>
     </div>
     
     <div class="endpoint">
@@ -116,12 +150,24 @@
     </div>
     
     <h2>Streaming Implementation</h2>
-    <p>The streaming endpoint uses Server-Sent Events (SSE) to provide real-time content generation. The frontend should:</p>
+    <p>The streaming endpoint uses Server-Sent Events (SSE) to provide real-time content generation with immediate response. The flow is:</p>
+    <ol>
+        <li><strong>Immediate Response:</strong> As soon as the API is hit, initial_metadata and initial_content events are yielded</li>
+        <li><strong>Local Model:</strong> Local model content continues to stream as initial_content until actual AI content arrives</li>
+        <li><strong>AI Content:</strong> Once actual AI content (type="content") starts, initial_content events stop and only content events continue</li>
+        <li><strong>Completion:</strong> The stream ends with a completion event containing metadata</li>
+    </ol>
+    <p>The frontend should:</p>
     <ol>
         <li>Make a POST request to the streaming endpoint</li>
         <li>Read the response stream using EventSource or fetch with ReadableStream</li>
         <li>Parse each "data:" line as JSON</li>
-        <li>Handle different event types appropriately</li>
+        <li>Handle different event types appropriately:
+            <ul>
+                <li><code>initial_content</code>: Display immediately for instant user feedback</li>
+                <li><code>content</code>: Replace initial_content with actual AI-generated content</li>
+            </ul>
+        </li>
         <li>Display content chunks in real-time</li>
     </ol>
     
@@ -168,8 +214,20 @@
         const data = JSON.parse(line.slice(6));
         
         switch (data.type) {
+          case 'initial_metadata':
+            // Initialize conversation UI
+            initializeConversation(data);
+            break;
+          case 'initial_content':
+            // Display immediate engaging message (word-by-word)
+            displayInitialContent(data.chunk);
+            break;
           case 'content':
-            // Display streaming content
+            // Replace initial content with actual AI-generated content
+            if (!actualAIContentStarted) {
+              actualAIContentStarted = true;
+              clearInitialContent();
+            }
             displayContent(data.chunk);
             break;
           case 'completion':

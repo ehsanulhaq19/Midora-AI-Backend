@@ -214,6 +214,7 @@ class S3StorageService(BaseStorageService):
                 Bucket=self.s3_bucket_name,
                 Key=file_path
             )
+            print("-------response---------", response)
             return response['Body'].read()
         except ClientError as e:
             if e.response['Error']['Code'] == 'NoSuchKey':

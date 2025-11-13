@@ -300,7 +300,7 @@ class MessageRepository:
         message = self.db.query(Message).filter(Message.id == message_id).first()
         return message and message.sender_id == user_id
 
-    def update_message_content(self, message_id: int, new_content: str) -> bool:
+    def update_message_content(self, message_id: int, new_content: str) -> Optional[Message]:
         """
         Update message content.
         
@@ -309,13 +309,18 @@ class MessageRepository:
             new_content: New content for the message
             
         Returns:
-            bool: True if update successful, False otherwise
+            Message: Updated message object if successful, None otherwise
         """
-        message = self.db.query(Message).filter(Message.id == message_id).first()
-        if message:
-            message.content = new_content.strip()
-            return True
-        return False
+        try:
+            message = self.db.query(Message).filter(Message.id == message_id).first()
+            if message:
+                message.content = new_content.strip()
+                self.db.flush()
+                self.db.refresh(message)
+            return message
+        except Exception:
+            self.db.rollback()
+            return None
 
     def delete_message(self, message_id: int) -> bool:
         """

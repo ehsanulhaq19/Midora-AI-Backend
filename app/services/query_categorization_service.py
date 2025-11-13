@@ -135,6 +135,12 @@ class QueryCategorizationService:
                                 ai_message_content = self._unescape_json_string(ai_message_content)
                                 result["ai_message"] = ai_message_content
             
+            # Extract output_file_format field
+            output_file_format_match = re.search(r'"output_file_format"\s*:\s*(?:"([^"]+)"|null)', content)
+            if output_file_format_match:
+                format_value = output_file_format_match.group(1) if output_file_format_match.group(1) else None
+                result["output_file_format"] = format_value
+            
             if len(result) >= 2:
                 return result
             
@@ -285,6 +291,7 @@ class QueryCategorizationService:
                         "query_category": "general",
                         "rank": 25,
                         "ai_message": "I apologize, but I had trouble understanding the categorization response. Please try rephrasing your question.",
+                        "output_file_format": None,
                         "models": [],
                         "input_tokens": input_tokens,
                         "output_tokens": output_tokens
@@ -293,6 +300,8 @@ class QueryCategorizationService:
             category = categorization_data.get("category", "").lower()
             rank = categorization_data.get("rank", 0)
             ai_message = categorization_data.get("ai_message", "")
+            output_file_format = categorization_data.get("output_file_format")
+            print("-----------------categorization_data---------", categorization_data)
             
             if category == "unethical":
                 return {
@@ -300,6 +309,7 @@ class QueryCategorizationService:
                     "query_category": "unethical",
                     "rank": 0,
                     "ai_message": ai_message or "I cannot assist with this request as it may involve harmful, illegal, or unethical content.",
+                    "output_file_format": output_file_format,
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens
                 }
@@ -310,6 +320,7 @@ class QueryCategorizationService:
                     "query_category": category,
                     "rank": rank,
                     "ai_message": ai_message,
+                    "output_file_format": output_file_format,
                     "models": [],
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens
@@ -322,6 +333,7 @@ class QueryCategorizationService:
                 "query_category": category,
                 "rank": rank,
                 "ai_message": ai_message,
+                "output_file_format": output_file_format,
                 "models": models,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens

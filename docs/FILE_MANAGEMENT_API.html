@@ -142,10 +142,15 @@
     <div class="container">
         <h1>File Management API Documentation</h1>
         
+        <div class="note">
+            <strong>New Feature:</strong> File download endpoint is now available. See the <a href="#download-endpoint">Download Endpoint</a> section below. Additionally, AI-generated files can be automatically created when users request file generation. See <a href="AI_FILE_GENERATION_API.html">File Generation API Documentation</a> for details.
+        </div>
+        
         <div class="toc">
             <h3>Table of Contents</h3>
             <ul>
                 <li><a href="#overview">Overview</a></li>
+                <li><a href="#download-endpoint">Download Endpoint</a></li>
                 <li><a href="#authentication">Authentication</a></li>
                 <li><a href="#file-validation">File Validation</a></li>
                 <li><a href="#storage-backends">Storage Backends</a></li>
@@ -685,6 +690,11 @@
                 <td>files</td>
                 <td>Folder prefix for S3 storage</td>
             </tr>
+            <tr>
+                <td>FILE_WRITE_PATH</td>
+                <td>temp_files</td>
+                <td>Directory path for temporary file creation before upload (used for AI-generated files)</td>
+            </tr>
         </table>
 
         <div class="note">
@@ -737,6 +747,7 @@
             <li>File search functionality</li>
             <li>File deletion with cleanup</li>
             <li>Download URL generation</li>
+            <li>File download endpoint (new)</li>
             <li>Storage configuration information</li>
         </ul>
 
@@ -749,6 +760,104 @@
         </ul>
 
         <p>This implementation provides a robust, scalable file management system that can handle various file types while maintaining security and performance standards.</p>
+        
+        <h2 id="download-endpoint">File Download Endpoint</h2>
+        <div class="note">
+            <strong>New Feature:</strong> Direct file download endpoint with conversation-based authorization. This endpoint is used for downloading both manually uploaded files and AI-generated files.
+        </div>
+        
+        <div class="endpoint">
+            <span class="method get">GET</span>
+            <span class="path">/api/v1/files/download/{file_encoded_uuid}</span>
+            <h3>Download File</h3>
+            <p>Download a file by its encoded UUID. The system verifies user access through conversation membership or file ownership.</p>
+            
+            <h4>Authentication</h4>
+            <p>Requires Bearer token authentication.</p>
+            
+            <h4>Authorization</h4>
+            <p>The endpoint performs the following authorization checks:</p>
+            <ol>
+                <li>Decodes the file UUID</li>
+                <li>Retrieves file record from database</li>
+                <li>If file is linked to a message: Verifies user is part of the conversation</li>
+                <li>If file is not linked: Verifies user owns the file</li>
+            </ol>
+            
+            <h4>Path Parameters</h4>
+            <table>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>file_encoded_uuid</td>
+                    <td>string</td>
+                    <td>Yes</td>
+                    <td>The encoded UUID of the file to download</td>
+                </tr>
+            </table>
+            
+            <h4>Response</h4>
+            <p>Returns the file as a streaming response with appropriate content type and download headers.</p>
+            
+            <h4>Success Response (200 OK)</h4>
+            <div class="response-example">
+                <strong>Headers:</strong><br>
+                <code>Content-Type: {detected_mime_type}</code><br>
+                <code>Content-Disposition: attachment; filename="{filename}"</code><br><br>
+                <strong>Body:</strong> Binary file content stream
+            </div>
+            
+            <h4>Error Responses</h4>
+            <div class="error-example">
+                <strong>401 Unauthorized</strong><br>
+                <pre>{
+  "success": false,
+  "error_type": "INVALID_TOKEN",
+  "error_message": "Invalid or expired token",
+  "error_id": "FILE_DOWNLOAD_001"
+}</pre>
+            </div>
+            
+            <div class="error-example">
+                <strong>403 Forbidden</strong><br>
+                <pre>{
+  "success": false,
+  "error_type": "FILE_ACCESS_DENIED",
+  "error_message": "You are not authorized to access this file",
+  "error_id": "FILE_DOWNLOAD_007"
+}</pre>
+            </div>
+            
+            <div class="error-example">
+                <strong>404 Not Found</strong><br>
+                <pre>{
+  "success": false,
+  "error_type": "FILE_NOT_FOUND",
+  "error_message": "File not found",
+  "error_id": "FILE_DOWNLOAD_003"
+}</pre>
+            </div>
+            
+            <h4>Example Request</h4>
+            <pre>curl -X GET "http://localhost:8000/api/v1/files/download/abc123-def456" \
+  -H "Authorization: Bearer {token}" \
+  --output downloaded_file.pdf</pre>
+            
+            <div class="note">
+                <strong>Note:</strong> This endpoint supports both S3 and offline storage. Files are streamed directly from storage to the client for efficient handling of large files.
+            </div>
+        </div>
+        
+        <h2>Related Documentation</h2>
+        <ul>
+            <li><a href="AI_FILE_GENERATION_API.html">AI File Generation API</a> - Automatic file generation from AI responses</li>
+            <li><a href="FILE_ATTACHMENT_API.html">File Attachment API</a> - Attaching files to messages</li>
+            <li><a href="AI_STREAMING_API_DOCUMENTATION.html">AI Streaming API</a> - AI content generation with file support</li>
+        </ul>
     </div>
 </body>
 </html>

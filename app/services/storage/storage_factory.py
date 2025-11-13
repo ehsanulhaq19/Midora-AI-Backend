@@ -26,7 +26,6 @@ class StorageFactory:
             ValueError: If storage type is not supported
         """
         storage_type = settings.file_storage_type.lower()
-        
         if storage_type == "s3":
             try:
                 return S3StorageService()
