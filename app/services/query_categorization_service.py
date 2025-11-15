@@ -57,7 +57,6 @@ class QueryCategorizationService:
             json.JSONDecodeError: If JSON cannot be parsed after all attempts
         """
         content_clean = content.strip()
-        
         if content_clean.startswith("```json"):
             content_clean = content_clean[7:]
         elif content_clean.startswith("```"):
@@ -135,11 +134,21 @@ class QueryCategorizationService:
                                 ai_message_content = self._unescape_json_string(ai_message_content)
                                 result["ai_message"] = ai_message_content
             
-            # Extract output_file_format field
-            output_file_format_match = re.search(r'"output_file_format"\s*:\s*(?:"([^"]+)"|null)', content)
+            # Extract output_file_format field (improved regex to handle null, strings, and whitespace)
+            output_file_format_match = re.search(r'"output_file_format"\s*:\s*(?:"([^"]+)"|(null))', content, re.IGNORECASE)
             if output_file_format_match:
+                # Group 1 is the string value, Group 2 is "null"
                 format_value = output_file_format_match.group(1) if output_file_format_match.group(1) else None
                 result["output_file_format"] = format_value
+            else:
+                # Also try to find it without quotes around the value (for malformed JSON)
+                output_file_format_alt = re.search(r'"output_file_format"\s*:\s*([^,\s}]+)', content, re.IGNORECASE)
+                if output_file_format_alt:
+                    alt_value = output_file_format_alt.group(1).strip().strip('"').strip("'")
+                    if alt_value.lower() != 'null':
+                        result["output_file_format"] = alt_value
+                    else:
+                        result["output_file_format"] = None
             
             if len(result) >= 2:
                 return result
@@ -254,7 +263,7 @@ class QueryCategorizationService:
                 max_tokens=500,
                 model_name=model_name
             )
-            print("-----------------categorization_result---------", categorization_result)
+            
             logger.info(f"DeepSeek categorization result: {categorization_result}")
             if categorization_result.get("error"):
                 logger.error(f"DeepSeek categorization failed: {categorization_result.get('error')}")
@@ -271,6 +280,15 @@ class QueryCategorizationService:
                 logger.info(f"Attempting to parse categorization JSON: {content[:200]}...")
                 categorization_data = self._parse_json_response(content)
                 logger.info(f"Parsed categorization data: {categorization_data}")
+                
+                # Ensure output_file_format is extracted even if JSON parsing succeeded but field is missing
+                if "output_file_format" not in categorization_data:
+                    logger.warning("output_file_format not found in parsed JSON, attempting field extraction")
+                    format_match = re.search(r'"output_file_format"\s*:\s*(?:"([^"]+)"|(null))', content, re.IGNORECASE)
+                    if format_match:
+                        format_value = format_match.group(1) if format_match.group(1) else None
+                        categorization_data["output_file_format"] = format_value
+                        logger.info(f"Extracted output_file_format via regex: {format_value}")
             except json.JSONDecodeError as e:
                 logger.error(f"Failed to parse DeepSeek response: {content[:500]}, Error: {str(e)}")
                 
@@ -301,7 +319,9 @@ class QueryCategorizationService:
             rank = categorization_data.get("rank", 0)
             ai_message = categorization_data.get("ai_message", "")
             output_file_format = categorization_data.get("output_file_format")
-            print("-----------------categorization_data---------", categorization_data)
+            
+            # Log output_file_format for debugging
+            logger.info(f"Extracted output_file_format: {output_file_format} (type: {type(output_file_format)})")
             
             if category == "unethical":
                 return {
