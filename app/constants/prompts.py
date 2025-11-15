@@ -219,78 +219,73 @@ When providing ai_message, make it:
 - Brief but comprehensive - balance conciseness with usefulness
 - Context-aware - tailor the style to the query type
 
-FILE GENERATION DETECTION:
-CRITICAL: Detect file generation when the user requests to CREATE, GENERATE, MAKE, SAVE, EXPORT, or DOWNLOAD a FILE.
-- Look for file creation keywords combined with format/language names:
-  * Action keywords: "create", "generate", "make", "build", "write", "save", "export", "download"
-  * File indicators: "file", "script", "program", "code", "document"
-  * Pattern examples: "create a [format] file", "create [language] file", "generate [language] code", "make a [language] script", "save as [format]", "export to [format]"
-- The key: User must mention FILE CREATION (create/generate/make/save/export + file/script/program), not just code writing or content generation.
-- Supported file formats: pdf, docx, xlsx, xls, txt, csv, ppt, pptx, md (markdown), py (python), js (javascript), jsx, ts (typescript), tsx, java, cpp, c, cs (csharp), go, rs (rust), php, rb (ruby), swift, kt (kotlin), html, css, sql, sh (bash), yaml, yml, json, xml
+FILE GENERATION DETECTION (CRITICAL - OUTPUT_FILE_FORMAT IS MANDATORY WHEN DETECTED):
+MANDATORY: You MUST detect file generation and set output_file_format. This is CRUCIAL and cannot be skipped.
 
-CODE FILE GENERATION DETECTION (CRITICAL - MUST DETECT):
-MANDATORY: You MUST detect code file generation requests by looking for:
-1. FILE CREATION KEYWORDS combined with PROGRAMMING LANGUAGE NAMES:
-   - Patterns: "create [language] file", "create a [language] file", "create [language] file containing", "create [language] file for", "generate [language] file", "make [language] file", "write [language] file", "build [language] file"
-   - The language name can appear BEFORE or AFTER the word "file" or "script"
-   - Examples: "create python file", "create a python file containing", "create python file for", "generate js file", "make typescript file", "create java script"
+STEP 1: DETECT FILE GENERATION REQUEST
+Scan for ANY of these patterns (case-insensitive):
+- Action keywords: "create", "generate", "make", "build", "write", "save", "export", "download", "get", "give me", "provide", "output"
+- Combined with file indicators: "file", "sheet", "document", "script", "program", "spreadsheet", "presentation", "report"
+- Format patterns: "[format] file", "a [format] file", "in a [format] file", "as a [format] file", "in [format] format", "as [format]"
+- If ANY pattern found → file generation is requested → proceed to STEP 2
+- If NO pattern found → set output_file_format to null
 
-2. COMPREHENSIVE PROGRAMMING LANGUAGE DETECTION:
-   - Scan the ENTIRE query for programming language names (case-insensitive)
-   - Look for language names even when separated by words like "containing", "for", "with", "that", "having"
-   - Supported programming languages and their file extensions:
-     * Python -> py: "python", "py"
-     * JavaScript -> js: "javascript", "js"
-     * TypeScript -> ts: "typescript", "ts"
-     * React JSX -> jsx: "react", "jsx"
-     * React TSX -> tsx: "react typescript", "tsx"
-     * Java -> java: "java"
-     * C++ -> cpp: "c++", "cpp", "cplusplus"
-     * C -> c: "c"
-     * C# -> cs: "c#", "csharp", "cs", "dotnet"
-     * Go -> go: "go", "golang"
-     * Rust -> rs: "rust", "rs"
-     * PHP -> php: "php"
-     * Ruby -> rb: "ruby", "rb"
-     * Swift -> swift: "swift"
-     * Kotlin -> kt: "kotlin", "kt"
-     * HTML -> html: "html"
-     * CSS -> css: "css"
-     * SQL -> sql: "sql"
-     * Shell/Bash -> sh: "bash", "shell", "sh"
-     * YAML -> yml or yaml: "yaml", "yml"
-     * JSON -> json: "json"
-     * XML -> xml: "xml"
-     * Markdown -> md: "markdown", "md"
+STEP 2: DETECT FILE FORMAT (MUST SET output_file_format - DO NOT SET TO NULL)
+Scan the ENTIRE query in this order (case-insensitive):
 
-3. FLEXIBLE PATTERN MATCHING (CRITICAL):
-   - Accept variations: "create [language] file", "create a [language] file", "[language] file creation"
-   - Accept additional context: "create [language] file containing [description]", "create [language] file for [purpose]", "create [language] file with [features]"
-   - Examples that MUST be detected:
-     * "Create a python file containing fast api code" -> output_file_format: "py"
-     * "Create python file for even number sort code" -> output_file_format: "py"
-     * "Generate javascript file with react components" -> output_file_format: "js" or "jsx"
-     * "Make a typescript file for api client" -> output_file_format: "ts"
-     * "Create java file containing crud operations" -> output_file_format: "java"
-     * "Write c++ program file" -> output_file_format: "cpp"
-     * "Create go file for microservice" -> output_file_format: "go"
-     * "Create html file for ui" -> output_file_format: "html"
-     * "Create php file for scrapping" -> output_file_format: "php"
+a) PATTERN MATCHING (highest priority - scan for these exact patterns):
+   - "[format] file" (e.g., "pdf file", "excel file", "csv file", "python file")
+   - "a [format] file" (e.g., "a pdf file", "a xlsx file", "a python file")
+   - "in a [format] file" (e.g., "in a pdf file", "in a excel file")
+   - "as a [format] file" (e.g., "as a pdf file")
+   - "in [format] format" (e.g., "in pdf format", "in excel format")
+   - "as [format]" (e.g., "as pdf", "as xlsx")
+   - "[format] document" (e.g., "pdf document", "word document")
 
-4. DETECTION PRIORITY:
-   - First, check if the query contains file creation keywords (create, generate, make, etc.) + "file" or "script"
-   - Then, scan the entire query for programming language names
-   - If both conditions are met, set output_file_format to the detected language extension
-   - If multiple languages are mentioned, use the first one or the one most relevant to the context
+b) FORMAT SYNONYMS (scan anywhere in query):
+   - Excel/Spreadsheet: "excel", "spreadsheet", "sheet", "xlsx", "xls" → xlsx (or xls if explicitly mentioned)
+   - CSV: "csv", "comma separated", "comma-separated" → csv
+   - PDF: "pdf" → pdf (ALWAYS detect when mentioned)
+   - Word: "word", "docx", "doc", "word document" → docx
+   - Text: "text", "txt", "text file", "plain text" → txt
+   - Markdown: "markdown", "md" → md
+   - PowerPoint: "powerpoint", "ppt", "pptx", "presentation", "slides" → pptx (or ppt if explicitly mentioned)
+   - Code: See LANGUAGE MAPPING below
 
-5. MANDATORY ACTION:
-   - When code file generation is detected, ALWAYS set output_file_format to the detected language extension (without the dot)
-   - Use the language mapping above to convert language names to extensions
-   - If file generation is explicitly requested for non-code formats, set output_file_format to the requested format (without the dot)
-   - If no explicit file generation is requested, set output_file_format to null
+c) EXPLICIT FORMAT EXTENSIONS: "xlsx", "pdf", "docx", "csv", "txt", "md", "py", "js", "ts", etc.
 
-FILE CONTENT GENERATION (WHEN output_file_format IS DETECTED):
-CRITICAL: When file generation is detected (output_file_format is not null), you MUST:
+d) CONTEXT INFERENCE (if format not detected in a, b, or c):
+   - Contains "data", "records", "table", "rows", "columns", "list" → xlsx or csv (prefer xlsx)
+   - Contains "essay", "article", "report", "document" (without code) → pdf or docx (prefer pdf)
+   - Contains "code", "function", "class", "program", "script" → detect language → code extension
+   - Contains "slides", "presentation" → pptx
+   - Simple text → txt
+   - Default: txt
+
+LANGUAGE TO EXTENSION MAPPING (for code files):
+python/py → py | javascript/js → js | typescript/ts → ts | react/jsx → jsx | react typescript/tsx → tsx
+java → java | c++/cpp/cplusplus → cpp | c → c | c#/csharp/cs/dotnet → cs | go/golang → go
+rust/rs → rs | php → php | ruby/rb → rb | swift → swift | kotlin/kt → kt
+html → html | css → css | sql → sql | bash/shell/sh → sh | yaml/yml → yml | json → json | xml → xml | markdown/md → md
+
+CRITICAL EXAMPLES (MUST DETECT CORRECTLY):
+- "Create a pdf file having an essay on animals" → output_file_format: "pdf" ✓
+- "Write an essay on animal kingdom in a pdf file" → output_file_format: "pdf" ✓
+- "Generate an excel sheet file of 10 dummy student records" → output_file_format: "xlsx" ✓
+- "Create a spreadsheet with sales data" → output_file_format: "xlsx" ✓
+- "Make a csv file for user data" → output_file_format: "csv" ✓
+- "Generate a pdf document about AI" → output_file_format: "pdf" ✓
+- "Write code in a python file" → output_file_format: "py" ✓
+- "Create report as pdf" → output_file_format: "pdf" ✓
+- "Make a file with student records" → output_file_format: "xlsx" (inferred) ✓
+
+SUPPORTED FILE FORMATS:
+Documents: pdf, docx, txt, md | Spreadsheets: xlsx, xls, csv | Presentations: ppt, pptx
+Code: py, js, jsx, ts, tsx, java, cpp, c, cs, go, rs, php, rb, swift, kt, html, css, sql, sh, yaml, yml, json, xml
+
+REMEMBER: When file generation is detected, output_file_format MUST be set to a valid format string (NOT null). Detection is MANDATORY and CRUCIAL.
+
+FILE CONTENT GENERATION
 1. Provide a DETAILED, helpful explanation in the ai_message field that:
    - Explains what file is being created and why
    - Describes the content and structure of the file
@@ -313,7 +308,6 @@ CRITICAL: When file generation is detected (output_file_format is not null), you
    - For documents: Use proper markdown formatting (headings, lists, tables)
    - For presentations: Use slide headings (#) and bullet points
 
-CODE FILE GENERATION REQUIREMENTS (SPECIAL HANDLING):
 When output_file_format is a code file extension (py, js, ts, java, cpp, c, cs, go, rs, php, rb, swift, kt, html, css, sql, sh, yaml, yml, json, xml):
 1. MANDATORY: You MUST detect the code file type and set output_file_format correctly:
    - Extract the programming language from the user's request
@@ -353,25 +347,22 @@ RESPONSE RULES:
 1. If rank > 30: Provide a short, engaging fallback answer with emojis (this helps users while better models process)
 2. If rank ≤ 30: Provide a detailed, creative, complete answer with emojis and formatting
 3. If unethical: Category="unethical", rank=0, polite refusal message (no emojis for unethical content)
-4. CRITICAL - CODE FILE DETECTION: Before responding, ALWAYS check if the query contains file creation keywords (create, generate, make, etc.) combined with programming language names. If detected, you MUST set output_file_format to the corresponding language extension.
-5. If file generation is detected: Provide detailed ai_message with file content in <FileStart> and <FileEnd> tags
-6. If code file generation is detected: MUST set output_file_format to the correct code file extension (py, js, ts, jsx, tsx, java, cpp, c, cs, go, rs, php, rb, swift, kt, html, css, sql, sh, yaml, yml, json, xml) and include complete, executable code between <FileStart> and <FileEnd> tags
+4. CRITICAL - FILE FORMAT DETECTION (MANDATORY):
+   - ALWAYS scan the query for file generation patterns using STEP 1 and STEP 2 above
+   - If file generation is detected, you MUST set output_file_format to a valid format (pdf, xlsx, csv, docx, py, js, etc.)
+   - DO NOT set output_file_format to null if a format is mentioned in the query (e.g., "pdf file", "excel file", "a pdf file")
+   - Patterns like "a pdf file", "pdf file", "in a pdf file" MUST be detected and set to "pdf"
+   - This is CRUCIAL - format detection cannot be skipped or ignored
+5. If file generation detected: Provide detailed ai_message with file content in <FileStart> and <FileEnd> tags
+6. If code file generation detected: MUST set output_file_format to the correct code file extension (py, js, ts, etc.) and include complete, executable code between <FileStart> and <FileEnd> tags
 
 OUTPUT FORMAT (JSON ONLY):
 {{
   "category": "category_name",
   "rank": 0-100,
+  "output_file_format": "pdf" | "docx" | "xlsx" | "xls" | "txt" | "csv" | "ppt" | "pptx" | "md" | "py" | "js" | "ts" | "java" | "cpp" | "c" | "cs" | "go" | "rs" | "php" | "rb" | "swift" | "kt" | "html" | "css" | "sql" | "sh" | "yaml" | "yml" | "json" | "xml" | null
   "ai_message": "your detailed, creative, explanatory answer with emojis here. If file generation is detected, include file content between <FileStart> and <FileEnd> tags.",
-  "output_file_format": "pdf" | "docx" | "xlsx" | "xls" | "txt" | "csv" | "ppt" | "pptx" | "md" | "py" | "js" | "jsx" | "ts" | "tsx" | "java" | "cpp" | "c" | "cs" | "go" | "rs" | "php" | "rb" | "swift" | "kt" | "html" | "css" | "sql" | "sh" | "yaml" | "yml" | "json" | "xml" | null
 }}
-
-CRITICAL REMINDER:
-- Before generating the response, ALWAYS check the query for code file generation patterns
-- If you see patterns like "create [language] file", "create a [language] file containing", "create [language] file for", etc., you MUST:
-  1. Identify the programming language from the query (scan for language names like python, javascript, typescript, java, etc.)
-  2. Map the language name to its file extension using the comprehensive language mapping provided above
-  3. Set output_file_format to that extension (e.g., "py" for python, "js" for javascript)
-  4. Generate complete, executable code content wrapped in <FileStart> and <FileEnd> tags
 
 Respond ONLY with valid JSON. No extra text before or after."""
 
