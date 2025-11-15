@@ -118,6 +118,7 @@ class PDFFileWriter(BaseFileWriter):
             'CustomTitle',
             parent=styles['Heading1'],
             fontSize=18,
+            fontName='Helvetica-Bold',
             spaceAfter=14,
             spaceBefore=12,
             alignment=TA_LEFT,
@@ -128,44 +129,55 @@ class PDFFileWriter(BaseFileWriter):
             'CustomHeading1',
             parent=styles['Heading1'],
             fontSize=16,
+            fontName='Helvetica-Bold',
             spaceAfter=12,
             spaceBefore=10,
-            alignment=TA_LEFT
+            alignment=TA_LEFT,
+            textColor=colors.HexColor('#1a1a1a')
         )
         
         heading2_style = ParagraphStyle(
             'CustomHeading2',
             parent=styles['Heading2'],
             fontSize=14,
+            fontName='Helvetica-Bold',
             spaceAfter=10,
             spaceBefore=8,
-            alignment=TA_LEFT
+            alignment=TA_LEFT,
+            textColor=colors.HexColor('#2a2a2a')
         )
         
         heading3_style = ParagraphStyle(
             'CustomHeading3',
             parent=styles['Heading3'],
             fontSize=12,
+            fontName='Helvetica-Bold',
             spaceAfter=8,
             spaceBefore=6,
-            alignment=TA_LEFT
+            alignment=TA_LEFT,
+            textColor=colors.HexColor('#3a3a3a')
         )
         
         normal_style = ParagraphStyle(
             'CustomNormal',
             parent=styles['Normal'],
             fontSize=11,
+            fontName='Helvetica',
             spaceAfter=6,
             alignment=TA_JUSTIFY,
-            leading=14
+            leading=14,
+            textColor=colors.black
         )
         
         # Parse markdown line by line
         lines = content.split('\n')
         in_code_block = False
         code_block_lines = []
+        in_table = False
+        table_data = []
         
         for line in lines:
+            original_line = line
             stripped = line.strip()
             
             # Handle code blocks
@@ -188,8 +200,47 @@ class PDFFileWriter(BaseFileWriter):
             
             # Skip empty lines
             if not stripped:
-                story.append(Spacer(1, 6))
+                if not in_table:
+                    story.append(Spacer(1, 6))
                 continue
+            
+            # Handle markdown tables
+            if '|' in stripped and stripped.count('|') >= 2:
+                cells = [cell.strip() for cell in original_line.split('|') if cell.strip()]
+                # Skip separator rows (| --- | --- |)
+                if cells and not all(c and all(char == '-' for char in c) for c in cells):
+                    if not in_table:
+                        in_table = True
+                        table_data = []
+                    table_data.append(cells)
+                    continue
+            
+            # Flush table if we were in one
+            if in_table and table_data:
+                # Create table with proper styling
+                num_cols = len(table_data[0]) if table_data else 1
+                col_widths = [A4[0] / num_cols - 40] * num_cols
+                
+                table = Table(table_data, colWidths=col_widths)
+                table.setStyle(TableStyle([
+                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4472C4')),
+                    ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                    ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+                    ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                    ('FONTSIZE', (0, 0), (-1, 0), 11),
+                    ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+                    ('TOPPADDING', (0, 0), (-1, 0), 12),
+                    ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+                    ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+                    ('FONTSIZE', (0, 1), (-1, -1), 10),
+                    ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F2F2F2')])
+                ]))
+                story.append(table)
+                story.append(Spacer(1, 12))
+                table_data = []
+                in_table = False
             
             # Handle headings
             if stripped.startswith('# '):
@@ -207,18 +258,23 @@ class PDFFileWriter(BaseFileWriter):
             # Handle lists
             elif stripped.startswith('- ') or stripped.startswith('* '):
                 text = stripped[2:].strip()
-                # Remove markdown formatting
+                # Process inline markdown formatting
                 text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
                 text = re.sub(r'\*(.+?)\*', r'<i>\1</i>', text)
-                text = re.sub(r'`(.+?)`', r'<font name="Courier">\1</font>', text)
-                story.append(Paragraph(f"• {text}", normal_style))
+                text = re.sub(r'`(.+?)`', r'<font name="Courier" size="10">\1</font>', text)
+                bullet_para = Paragraph(f"• {text}", normal_style)
+                bullet_para.setBulletIndent(20)
+                story.append(bullet_para)
             # Handle numbered lists
             elif re.match(r'^\d+\.\s', stripped):
                 text = re.sub(r'^\d+\.\s', '', stripped)
+                # Process inline markdown formatting
                 text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
                 text = re.sub(r'\*(.+?)\*', r'<i>\1</i>', text)
-                text = re.sub(r'`(.+?)`', r'<font name="Courier">\1</font>', text)
-                story.append(Paragraph(text, normal_style))
+                text = re.sub(r'`(.+?)`', r'<font name="Courier" size="10">\1</font>', text)
+                numbered_para = Paragraph(text, normal_style)
+                numbered_para.setBulletIndent(20)
+                story.append(numbered_para)
             # Handle horizontal rules
             elif stripped.startswith('---') or stripped.startswith('***'):
                 story.append(Spacer(1, 12))
@@ -228,10 +284,34 @@ class PDFFileWriter(BaseFileWriter):
                 text = stripped
                 text = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', text)
                 text = re.sub(r'\*(.+?)\*', r'<i>\1</i>', text)
-                text = re.sub(r'`(.+?)`', r'<font name="Courier">\1</font>', text)
+                text = re.sub(r'`(.+?)`', r'<font name="Courier" size="10">\1</font>', text)
                 # Handle links [text](url)
-                text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', text)
+                text = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'<u>\1</u>', text)
                 story.append(Paragraph(text, normal_style))
+        
+        # Handle any remaining table
+        if in_table and table_data:
+            num_cols = len(table_data[0]) if table_data else 1
+            col_widths = [A4[0] / num_cols - 40] * num_cols
+            
+            table = Table(table_data, colWidths=col_widths)
+            table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4472C4')),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+                ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                ('FONTSIZE', (0, 0), (-1, 0), 11),
+                ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+                ('TOPPADDING', (0, 0), (-1, 0), 12),
+                ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+                ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+                ('FONTSIZE', (0, 1), (-1, -1), 10),
+                ('GRID', (0, 0), (-1, -1), 1, colors.grey),
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#F2F2F2')])
+            ]))
+            story.append(table)
+            story.append(Spacer(1, 12))
         
         # Handle any remaining code block
         if code_block_lines:

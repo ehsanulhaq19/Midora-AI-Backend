@@ -6,6 +6,7 @@ Writer for Microsoft Word documents.
 
 import os
 import logging
+import re
 from typing import Dict, Any
 from markdown import markdown
 from markdown.extensions import extra, codehilite
@@ -64,64 +65,163 @@ class DOCXFileWriter(BaseFileWriter):
             # Create a new Document
             doc = Document()
             
+            # Set default font for the document
+            style = doc.styles['Normal']
+            font = style.font
+            font.name = 'Calibri'
+            font.size = Pt(11)
+            
             # Convert markdown to structured content
-            # Simple parsing - split by lines
             lines = content.split('\n')
-            current_paragraph = None
+            in_code_block = False
+            code_block_lines = []
+            in_table = False
+            table_data = []
+            table_headers = None
             
             for line in lines:
+                original_line = line
                 line = line.strip()
+                
+                # Handle code blocks
+                if line.startswith('```'):
+                    if in_code_block:
+                        if code_block_lines:
+                            code_text = '\n'.join(code_block_lines)
+                            para = doc.add_paragraph()
+                            run = para.add_run("Code:\n" + code_text)
+                            run.font.name = 'Courier New'
+                            run.font.size = Pt(10)
+                            code_block_lines = []
+                        in_code_block = False
+                    else:
+                        in_code_block = True
+                    continue
+                
+                if in_code_block:
+                    code_block_lines.append(line)
+                    continue
                 
                 # Skip empty lines
                 if not line:
-                    doc.add_paragraph()
+                    if not in_table:
+                        doc.add_paragraph()
                     continue
+                
+                # Handle markdown tables
+                if '|' in line and line.count('|') >= 2:
+                    cells = [cell.strip() for cell in original_line.split('|') if cell.strip()]
+                    if cells and not all(c == '-' for c in cells[0]):
+                        if not in_table:
+                            table_headers = cells
+                            table_data = [cells]
+                            in_table = True
+                        else:
+                            table_data.append(cells)
+                        continue
+                elif in_table:
+                    if table_data:
+                        table = doc.add_table(rows=len(table_data), cols=len(table_data[0]))
+                        table.style = 'Light Grid Accent 1'
+                        for i, row_data in enumerate(table_data):
+                            for j, cell_data in enumerate(row_data):
+                                cell = table.rows[i].cells[j]
+                                cell.text = cell_data
+                                if i == 0:
+                                    for paragraph in cell.paragraphs:
+                                        for run in paragraph.runs:
+                                            run.font.bold = True
+                                            run.font.size = Pt(11)
+                    in_table = False
+                    table_data = []
+                    table_headers = None
                 
                 # Headers
                 if line.startswith('# '):
                     heading = doc.add_heading(line[2:], level=1)
+                    heading.style.font.name = 'Calibri'
+                    heading.style.font.size = Pt(18)
+                    heading.style.font.bold = True
                 elif line.startswith('## '):
                     heading = doc.add_heading(line[3:], level=2)
+                    heading.style.font.name = 'Calibri'
+                    heading.style.font.size = Pt(16)
+                    heading.style.font.bold = True
                 elif line.startswith('### '):
                     heading = doc.add_heading(line[4:], level=3)
+                    heading.style.font.name = 'Calibri'
+                    heading.style.font.size = Pt(14)
+                    heading.style.font.bold = True
                 elif line.startswith('#### '):
                     heading = doc.add_heading(line[5:], level=4)
+                    heading.style.font.name = 'Calibri'
+                    heading.style.font.size = Pt(12)
+                    heading.style.font.bold = True
                 elif line.startswith('##### '):
                     heading = doc.add_heading(line[6:], level=5)
+                    heading.style.font.name = 'Calibri'
+                    heading.style.font.size = Pt(11)
+                    heading.style.font.bold = True
                 elif line.startswith('###### '):
                     heading = doc.add_heading(line[7:], level=6)
+                    heading.style.font.name = 'Calibri'
+                    heading.style.font.size = Pt(11)
+                    heading.style.font.bold = True
                 # Lists
                 elif line.startswith('- ') or line.startswith('* '):
-                    para = doc.add_paragraph(line[2:], style='List Bullet')
-                elif line.startswith('1. ') or (line[0].isdigit() and '. ' in line[:5]):
-                    para = doc.add_paragraph(line.split('. ', 1)[1] if '. ' in line else line, style='List Number')
-                # Code blocks (simple)
-                elif line.startswith('```'):
-                    # Skip code block markers
-                    continue
-                # Bold and italic (simple)
+                    text = line[2:].strip()
+                    para = doc.add_paragraph(text, style='List Bullet')
+                    para.style.font.name = 'Calibri'
+                    para.style.font.size = Pt(11)
+                elif re.match(r'^\d+\.\s', line):
+                    text = re.sub(r'^\d+\.\s', '', line)
+                    para = doc.add_paragraph(text, style='List Number')
+                    para.style.font.name = 'Calibri'
+                    para.style.font.size = Pt(11)
+                # Regular paragraphs
                 else:
-                    # Add as regular paragraph, preserving some formatting
-                    para = doc.add_paragraph(line)
-                    # Simple bold/italic formatting
-                    if '**' in line:
-                        # Basic bold handling
-                        parts = line.split('**')
-                        para.clear()
-                        for i, part in enumerate(parts):
-                            if i % 2 == 0:
-                                para.add_run(part)
-                            else:
-                                para.add_run(part).bold = True
-                    elif '*' in line and not line.startswith('*'):
-                        # Basic italic handling
-                        parts = line.split('*')
-                        para.clear()
-                        for i, part in enumerate(parts):
-                            if i % 2 == 0:
-                                para.add_run(part)
-                            else:
-                                para.add_run(part).italic = True
+                    para = doc.add_paragraph()
+                    # Process inline formatting
+                    parts = re.split(r'(\*\*.*?\*\*|\*.*?\*|`.*?`|\[.*?\]\(.*?\))', line)
+                    for part in parts:
+                        if part.startswith('**') and part.endswith('**'):
+                            run = para.add_run(part[2:-2])
+                            run.bold = True
+                            run.font.name = 'Calibri'
+                            run.font.size = Pt(11)
+                        elif part.startswith('*') and part.endswith('*') and not part.startswith('**'):
+                            run = para.add_run(part[1:-1])
+                            run.italic = True
+                            run.font.name = 'Calibri'
+                            run.font.size = Pt(11)
+                        elif part.startswith('`') and part.endswith('`'):
+                            run = para.add_run(part[1:-1])
+                            run.font.name = 'Courier New'
+                            run.font.size = Pt(10)
+                        elif part.startswith('[') and '](' in part:
+                            link_text = re.search(r'\[(.*?)\]', part).group(1)
+                            run = para.add_run(link_text)
+                            run.font.underline = True
+                            run.font.name = 'Calibri'
+                            run.font.size = Pt(11)
+                        elif part:
+                            run = para.add_run(part)
+                            run.font.name = 'Calibri'
+                            run.font.size = Pt(11)
+            
+            # Handle any remaining table
+            if in_table and table_data:
+                table = doc.add_table(rows=len(table_data), cols=len(table_data[0]))
+                table.style = 'Light Grid Accent 1'
+                for i, row_data in enumerate(table_data):
+                    for j, cell_data in enumerate(row_data):
+                        cell = table.rows[i].cells[j]
+                        cell.text = cell_data
+                        if i == 0:
+                            for paragraph in cell.paragraphs:
+                                for run in paragraph.runs:
+                                    run.font.bold = True
+                                    run.font.size = Pt(11)
             
             # Save document
             doc.save(file_path)

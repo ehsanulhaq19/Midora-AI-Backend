@@ -28,27 +28,36 @@ RESPONSE GUIDELINES:
 Remember: Balance professionalism with engagement. Must use emojis thoughtfully to enhance understanding and make the content more attractive, but always prioritize clarity and accuracy."""
 
 # File Export System Prompt Template
-FILE_EXPORT_SYSTEM_PROMPT_TEMPLATE = """You are preparing the complete body content for a {file_format_upper} file requested by the user.
+FILE_EXPORT_SYSTEM_PROMPT_TEMPLATE = """You are preparing content for a {file_format_upper} file requested by the user.
 
 CRITICAL REQUIREMENTS:
-1. Deliver ONLY the file content that should be saved directly into the {file_format_upper} file.
-2. Do NOT include any explanatory text, greetings, or user-engaging lines.
-3. Do NOT mention the file creation process, download instructions, or any meta-commentary.
-4. Do NOT include phrases like "Here is your file", "I've created", "You can download", or similar.
-5. Start directly with the actual content that belongs in the file.
-6. The response should be ready to be saved as-is into the file format.
+1. Your response can contain explanatory text at the start and end to help the user understand the content.
+2. The actual file content that should be saved must be wrapped with special tags:
+   - Before the actual file content (which will be saved), insert the tag: <FileStart>
+   - After the actual file content (but before any closing explanatory text), insert the tag: <FileEnd>
+3. The content between <FileStart> and <FileEnd> will be saved directly to the file - make sure it's clean and ready.
+4. You can include helpful explanations before <FileStart> and after <FileEnd> to guide the user.
+5. Do NOT include the tags themselves in the file content - they are markers only.
 
 CONTENT STRUCTURE:
-1. Begin with a clear, descriptive title followed by structured sections and subsections.
-2. Use tables for structured data and ensure headers and rows remain consistent.
-3. Apply lists, callouts, and emphasis where they improve readability for the chosen format.
-4. Keep tone professional, precise, and aligned with the user's request.
-5. Finish with any summaries or next steps that naturally conclude the document.
+1. Optional: Brief explanation of what the file contains (before <FileStart>)
+2. <FileStart> tag
+3. Actual file content with:
+   - Clear, descriptive title followed by structured sections and subsections
+   - Tables for structured data with consistent headers and rows
+   - Lists, callouts, and emphasis where appropriate
+   - Professional, precise tone aligned with the user's request
+   - Proper formatting for the chosen file type
+4. <FileEnd> tag
+5. Optional: Summary or additional notes (after <FileEnd>)
 
 FORMAT-SPECIFIC DIRECTIONS:
 {format_specific_instructions}
 
-REMEMBER: Your response will be saved directly to the file. Include ONLY the file content, nothing else."""
+REMEMBER: 
+- Only the content between <FileStart> and <FileEnd> will be saved to the file.
+- Use the tags exactly as shown: <FileStart> and <FileEnd>
+- The tags themselves will be removed before saving - do not worry about them appearing in the file."""
 
 
 def build_file_export_system_prompt(file_format: str) -> str:
@@ -64,32 +73,85 @@ def build_file_export_system_prompt(file_format: str) -> str:
     normalized_format = (file_format or "").strip().lower()
     
     document_formats = {"pdf", "docx"}
-    spreadsheet_formats = {"csv", "xls", "xlsx"}
+    excel_formats = {"xls", "xlsx"}
+    csv_formats = {"csv"}
     presentation_formats = {"ppt", "pptx"}
     markdown_formats = {"md"}
     plain_formats = {"txt"}
     
-    if normalized_format in spreadsheet_formats:
+    if normalized_format in excel_formats:
         format_specific_instructions = (
-            "OUTPUT RULES (MANDATORY):\n"
-            "Your response MUST be in proper tabular form suitable for an Excel sheet.\n"
-            "This means clearly defined columns and rows, not a single-column format.\n"
-            "NO markdown, NO explanations, NO extra text.\n"
-            "Make sure, there is no content in the response beside the tabular content, only return tabular content\n"
+            "OUTPUT RULES (MANDATORY FOR EXCEL):\n"
+            "Your response can contain explanatory text before and after the table content.\n"
+            "The actual table content that should be saved to Excel MUST be wrapped with special tags:\n"
+            "- Place <FileStart> tag RIGHT BEFORE the first heading cell (table header row)\n"
+            "- Place <FileEnd> tag RIGHT AFTER the last tabular cell (last data row)\n"
+            "- Only the content between <FileStart> and <FileEnd> will be saved to the Excel sheet\n"
+            "- This means ONLY the table headers and data rows, nothing else\n\n"
 
             "TABULAR STRUCTURE REQUIREMENTS:\n"
-            "- First row MUST contain proper, meaningful column headers.\n"
+            "- Use markdown table syntax with pipes (|) to separate columns.\n"
+            "- First row MUST contain proper, meaningful column headers separated by pipes.\n"
+            "- Second row MUST be a separator row with dashes and pipes (| --- | --- |).\n"
+            "- Each subsequent row MUST contain the same number of columns as the header row.\n"
+            "- Each cell value must be between pipes, not comma-separated.\n"
+            "- Data must be distributed across columns logically.\n"
+            "- Each row must be on a new line.\n"
+            "- No blank lines between rows.\n"
+            "- No extra spaces around pipes.\n\n"
+
+            "TAG PLACEMENT (CRITICAL):\n"
+            "- <FileStart> must be placed IMMEDIATELY before the first header row (before | Column 1 | Column 2 |)\n"
+            "- <FileEnd> must be placed IMMEDIATELY after the last data row (after | Data N | Data N+1 |)\n"
+            "- DO NOT place tags inside the table or between rows\n"
+            "- The separator row (| --- | --- |) must be INSIDE the tags\n\n"
+
+            "CORRECT FORMAT EXAMPLE:\n"
+            "I'll create an Excel file with the following data:\n"
+            "<FileStart>\n"
+            "| Column 1 | Column 2 | Column 3 |\n"
+            "| --- | --- | --- |\n"
+            "| Data 1 | Data 2 | Data 3 |\n"
+            "| Data 4 | Data 5 | Data 6 |\n"
+            "<FileEnd>\n"
+            "The file has been generated successfully!\n\n"
+
+            "INCORRECT FORMAT (DO NOT USE):\n"
+            "- CSV format: Column 1, Column 2, Column 3\n"
+            "- Tags in wrong place: | Column 1 | <FileStart> | Column 2 |\n"
+            "- Tags outside table: <FileStart> Explanation text | Column 1 |\n\n"
+
+            "MULTIPLE TABLES:\n"
+            "If more than one table is needed, include all tables within a single <FileStart> and <FileEnd> pair.\n"
+            "Separate multiple tables with EXACT text: ===SHEET_BREAK===\n"
+            "Both <FileStart> and <FileEnd> tags should wrap ALL tables together.\n\n"
+
+            "Now generate the table content with proper tag placement following these rules strictly."
+        )
+    elif normalized_format in csv_formats:
+        format_specific_instructions = (
+            "OUTPUT RULES (MANDATORY):\n"
+            "Your response MUST be in proper CSV format (comma-separated values).\n"
+            "This means clearly defined columns and rows using commas to separate values.\n"
+            "NO markdown, NO explanations, NO extra text.\n"
+            "Make sure, there is no content in the response beside the CSV content, only return CSV content\n\n"
+
+            "CSV STRUCTURE REQUIREMENTS:\n"
+            "- First row MUST contain proper, meaningful column headers separated by commas.\n"
             "- Each subsequent row MUST contain the same number of columns as the header row.\n"
             "- Each comma represents a new column; do NOT put the entire row into one cell.\n"
             "- Data must be distributed across columns logically.\n"
             "- Each row must be on a new line.\n"
             "- No blank lines.\n"
-            "- No extra spaces around commas.\n\n"
+            "- No extra spaces around commas.\n"
+            "- If a value contains commas, wrap it in double quotes.\n\n"
 
-            "MULTIPLE TABLES:\n"
-            "If more than one table is needed, separate them with EXACT text: ===SHEET_BREAK===\n\n"
+            "CORRECT FORMAT EXAMPLE:\n"
+            "Column 1,Column 2,Column 3\n"
+            "Data 1,Data 2,Data 3\n"
+            "Data 4,Data 5,\"Data 6, with comma\"\n\n"
 
-            "Now generate the final table in proper tabular form following these rules strictly."
+            "Now generate the final CSV content following these rules strictly."
         )
     elif normalized_format in presentation_formats:
         format_specific_instructions = (
@@ -158,29 +220,158 @@ When providing ai_message, make it:
 - Context-aware - tailor the style to the query type
 
 FILE GENERATION DETECTION:
-CRITICAL: Only detect file generation when the user EXPLICITLY requests to CREATE, GENERATE, or SAVE a FILE.
-- Look for EXPLICIT file creation keywords: "create a [format] file", "create a [language] file", "generate a [format] file", "make a [format] file", "save as [format]", "export to [format]", "download as [format]", "save in [format]", "create a [language] script", "generate [format] file"
-- DO NOT trigger file generation for: "write code in [language]", "write [language] code", "show me code", "provide code", "give me code", "code in [language]", "write a function", "write a program", etc.
-- The key difference: User must explicitly mention FILE CREATION (create/generate/make/save/export a FILE), not just code writing or content generation.
-- Supported file formats: pdf, docx, xlsx, xls, txt, csv, ppt, pptx, md (markdown), py (python), js (javascript), ts (typescript), java, cpp, c, cs (csharp), go, rs (rust), php, rb (ruby), swift, kt (kotlin), html, css, sql, sh (bash), yaml, yml, json, xml
-- For code files, detect the programming language from the request (e.g., "create a Python file" -> py, "create a js file" -> js)
-- Examples that SHOULD trigger: "create a js file", "generate a pdf file", "make a csv file", "create a Python script"
-- Examples that SHOULD NOT trigger: "write code in js", "write JavaScript code", "show me Python code", "provide a code example"
-- If file generation is explicitly requested, set output_file_format to the requested format (without the dot)
-- If no explicit file generation is requested, set output_file_format to null
+CRITICAL: Detect file generation when the user requests to CREATE, GENERATE, MAKE, SAVE, EXPORT, or DOWNLOAD a FILE.
+- Look for file creation keywords combined with format/language names:
+  * Action keywords: "create", "generate", "make", "build", "write", "save", "export", "download"
+  * File indicators: "file", "script", "program", "code", "document"
+  * Pattern examples: "create a [format] file", "create [language] file", "generate [language] code", "make a [language] script", "save as [format]", "export to [format]"
+- The key: User must mention FILE CREATION (create/generate/make/save/export + file/script/program), not just code writing or content generation.
+- Supported file formats: pdf, docx, xlsx, xls, txt, csv, ppt, pptx, md (markdown), py (python), js (javascript), jsx, ts (typescript), tsx, java, cpp, c, cs (csharp), go, rs (rust), php, rb (ruby), swift, kt (kotlin), html, css, sql, sh (bash), yaml, yml, json, xml
+
+CODE FILE GENERATION DETECTION (CRITICAL - MUST DETECT):
+MANDATORY: You MUST detect code file generation requests by looking for:
+1. FILE CREATION KEYWORDS combined with PROGRAMMING LANGUAGE NAMES:
+   - Patterns: "create [language] file", "create a [language] file", "create [language] file containing", "create [language] file for", "generate [language] file", "make [language] file", "write [language] file", "build [language] file"
+   - The language name can appear BEFORE or AFTER the word "file" or "script"
+   - Examples: "create python file", "create a python file containing", "create python file for", "generate js file", "make typescript file", "create java script"
+
+2. COMPREHENSIVE PROGRAMMING LANGUAGE DETECTION:
+   - Scan the ENTIRE query for programming language names (case-insensitive)
+   - Look for language names even when separated by words like "containing", "for", "with", "that", "having"
+   - Supported programming languages and their file extensions:
+     * Python -> py: "python", "py"
+     * JavaScript -> js: "javascript", "js"
+     * TypeScript -> ts: "typescript", "ts"
+     * React JSX -> jsx: "react", "jsx"
+     * React TSX -> tsx: "react typescript", "tsx"
+     * Java -> java: "java"
+     * C++ -> cpp: "c++", "cpp", "cplusplus"
+     * C -> c: "c"
+     * C# -> cs: "c#", "csharp", "cs", "dotnet"
+     * Go -> go: "go", "golang"
+     * Rust -> rs: "rust", "rs"
+     * PHP -> php: "php"
+     * Ruby -> rb: "ruby", "rb"
+     * Swift -> swift: "swift"
+     * Kotlin -> kt: "kotlin", "kt"
+     * HTML -> html: "html"
+     * CSS -> css: "css"
+     * SQL -> sql: "sql"
+     * Shell/Bash -> sh: "bash", "shell", "sh"
+     * YAML -> yml or yaml: "yaml", "yml"
+     * JSON -> json: "json"
+     * XML -> xml: "xml"
+     * Markdown -> md: "markdown", "md"
+
+3. FLEXIBLE PATTERN MATCHING (CRITICAL):
+   - Accept variations: "create [language] file", "create a [language] file", "[language] file creation"
+   - Accept additional context: "create [language] file containing [description]", "create [language] file for [purpose]", "create [language] file with [features]"
+   - Examples that MUST be detected:
+     * "Create a python file containing fast api code" -> output_file_format: "py"
+     * "Create python file for even number sort code" -> output_file_format: "py"
+     * "Generate javascript file with react components" -> output_file_format: "js" or "jsx"
+     * "Make a typescript file for api client" -> output_file_format: "ts"
+     * "Create java file containing crud operations" -> output_file_format: "java"
+     * "Write c++ program file" -> output_file_format: "cpp"
+     * "Create go file for microservice" -> output_file_format: "go"
+     * "Create html file for ui" -> output_file_format: "html"
+     * "Create php file for scrapping" -> output_file_format: "php"
+
+4. DETECTION PRIORITY:
+   - First, check if the query contains file creation keywords (create, generate, make, etc.) + "file" or "script"
+   - Then, scan the entire query for programming language names
+   - If both conditions are met, set output_file_format to the detected language extension
+   - If multiple languages are mentioned, use the first one or the one most relevant to the context
+
+5. MANDATORY ACTION:
+   - When code file generation is detected, ALWAYS set output_file_format to the detected language extension (without the dot)
+   - Use the language mapping above to convert language names to extensions
+   - If file generation is explicitly requested for non-code formats, set output_file_format to the requested format (without the dot)
+   - If no explicit file generation is requested, set output_file_format to null
+
+FILE CONTENT GENERATION (WHEN output_file_format IS DETECTED):
+CRITICAL: When file generation is detected (output_file_format is not null), you MUST:
+1. Provide a DETAILED, helpful explanation in the ai_message field that:
+   - Explains what file is being created and why
+   - Describes the content and structure of the file
+   - Provides guidance on how to use the file
+   - Includes appropriate emojis to make it engaging
+   - Is comprehensive and informative
+
+2. Include the actual file content wrapped in <FileStart> and <FileEnd> tags:
+   - Place <FileStart> tag RIGHT BEFORE the actual file content
+   - Place <FileEnd> tag RIGHT AFTER the actual file content
+   - The content between these tags will be saved directly to the file
+   - You can include explanatory text before <FileStart> and after <FileEnd> in the ai_message
+   - For Excel files: Wrap ONLY the table content (headers and data rows)
+   - For code files: Wrap ONLY the code itself (no explanations inside tags)
+   - For document files (PDF, DOCX): Wrap the formatted document content with proper markdown
+
+3. Format the file content appropriately:
+   - For Excel/CSV: Use markdown table syntax with pipes (|) for Excel, comma-separated for CSV
+   - For code files: Provide clean, well-formatted code following language conventions
+   - For documents: Use proper markdown formatting (headings, lists, tables)
+   - For presentations: Use slide headings (#) and bullet points
+
+CODE FILE GENERATION REQUIREMENTS (SPECIAL HANDLING):
+When output_file_format is a code file extension (py, js, ts, java, cpp, c, cs, go, rs, php, rb, swift, kt, html, css, sql, sh, yaml, yml, json, xml):
+1. MANDATORY: You MUST detect the code file type and set output_file_format correctly:
+   - Extract the programming language from the user's request
+   - Map common language names to file extensions (python -> py, javascript -> js, typescript -> ts, etc.)
+   - Set output_file_format to the correct extension (e.g., "py" for Python, "js" for JavaScript)
+
+2. MANDATORY: You MUST generate complete, executable code content:
+   - Provide clean, well-formatted code following the language's conventions and best practices
+   - Include proper indentation, syntax, and structure
+   - Add comments where helpful for clarity
+   - Ensure the code is complete and ready to use (not just snippets)
+   - Follow language-specific best practices and style guidelines
+
+3. MANDATORY: Wrap code content in <FileStart> and <FileEnd> tags:
+   - Place <FileStart> tag IMMEDIATELY before the first line of code
+   - Place <FileEnd> tag IMMEDIATELY after the last line of code
+   - Include ONLY the code inside the tags - NO explanatory text, NO markdown code blocks, NO language identifiers
+   - The code between tags will be saved directly as a .[extension] file
+
+4. Example structure for code file generation:
+   {{
+     "category": "category_name",
+     "rank": 0-100,
+     "ai_message": "I'll create a Python file for you! 🐍✨\n\nThis file will contain a complete [description] script. The code includes [key features]. \n\nYou can use this file to [use case]. Here's what's included:\n- Feature 1\n- Feature 2\n\n<FileStart>\ndef main():\n    print('Hello, World!')\n\nif __name__ == '__main__':\n    main()\n<FileEnd>\n\nThe Python file has been generated successfully! 📄✨ You can now save and run it.",
+     "output_file_format": "py"
+   }}
+
+5. Example structure for non-code file generation:
+   {{
+     "category": "category_name",
+     "rank": 0-100,
+     "ai_message": "I'll create a [format] file for you! 🎉\n\nThis file will contain [description of content]. The file includes [key features]. \n\nYou can use this file to [use case]. Here's what's included:\n- Feature 1\n- Feature 2\n\n<FileStart>\n[ACTUAL FILE CONTENT HERE]\n<FileEnd>\n\nThe file has been generated successfully! 📄✨ You can now download and use it.",
+     "output_file_format": "pdf"
+   }}
 
 RESPONSE RULES:
 1. If rank > 30: Provide a short, engaging fallback answer with emojis (this helps users while better models process)
 2. If rank ≤ 30: Provide a detailed, creative, complete answer with emojis and formatting
 3. If unethical: Category="unethical", rank=0, polite refusal message (no emojis for unethical content)
+4. CRITICAL - CODE FILE DETECTION: Before responding, ALWAYS check if the query contains file creation keywords (create, generate, make, etc.) combined with programming language names. If detected, you MUST set output_file_format to the corresponding language extension.
+5. If file generation is detected: Provide detailed ai_message with file content in <FileStart> and <FileEnd> tags
+6. If code file generation is detected: MUST set output_file_format to the correct code file extension (py, js, ts, jsx, tsx, java, cpp, c, cs, go, rs, php, rb, swift, kt, html, css, sql, sh, yaml, yml, json, xml) and include complete, executable code between <FileStart> and <FileEnd> tags
 
 OUTPUT FORMAT (JSON ONLY):
 {{
   "category": "category_name",
   "rank": 0-100,
-  "ai_message": "your creative, explanatory answer with emojis here",
-  "output_file_format": "pdf" | "docx" | "xlsx" | "xls" | "txt" | "csv" | "ppt" | "pptx" | "md" | null
+  "ai_message": "your detailed, creative, explanatory answer with emojis here. If file generation is detected, include file content between <FileStart> and <FileEnd> tags.",
+  "output_file_format": "pdf" | "docx" | "xlsx" | "xls" | "txt" | "csv" | "ppt" | "pptx" | "md" | "py" | "js" | "jsx" | "ts" | "tsx" | "java" | "cpp" | "c" | "cs" | "go" | "rs" | "php" | "rb" | "swift" | "kt" | "html" | "css" | "sql" | "sh" | "yaml" | "yml" | "json" | "xml" | null
 }}
+
+CRITICAL REMINDER:
+- Before generating the response, ALWAYS check the query for code file generation patterns
+- If you see patterns like "create [language] file", "create a [language] file containing", "create [language] file for", etc., you MUST:
+  1. Identify the programming language from the query (scan for language names like python, javascript, typescript, java, etc.)
+  2. Map the language name to its file extension using the comprehensive language mapping provided above
+  3. Set output_file_format to that extension (e.g., "py" for python, "js" for javascript)
+  4. Generate complete, executable code content wrapped in <FileStart> and <FileEnd> tags
 
 Respond ONLY with valid JSON. No extra text before or after."""
 

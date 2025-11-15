@@ -8,6 +8,10 @@ The AI File Generation feature enables users to automatically generate files in 
 
 January 2025
 
+## Latest Updates (FileStart/FileEnd Tags)
+
+Updated in January 2025 to support tag-based file content extraction, allowing AI responses to include explanatory text while ensuring only relevant content is saved to files.
+
 ## Features Implemented
 
 ### 1. File Generation Detection
@@ -16,17 +20,30 @@ January 2025
 - **Detection Keywords**: "save as", "generate file", "create file", "export to", "download as", "save in", "create a", "make a [format] file"
 - **Output**: Added `output_file_format` field to categorization response JSON
 
+### 1.1. File Content Tag Constants
+- **Location**: `app/constants/file_content_tags.py`
+- **New Constants**: 
+  - `FILE_START_TAG = "<FileStart>"`
+  - `FILE_END_TAG = "<FileEnd>"`
+- **Purpose**: Tags used by AI to mark actual file content within response
+
 ### 2. File Write Services
 - **Location**: `app/services/file_write/`
 - **Components**:
   - `base_file_writer.py`: Abstract base class for file writers
   - `text_file_writer.py`: Text and markdown files (.txt, .md)
-  - `pdf_file_writer.py`: PDF files (.pdf)
-  - `docx_file_writer.py`: Word documents (.docx)
-  - `xlsx_file_writer.py`: Excel spreadsheets (.xlsx, .xls)
+  - `pdf_file_writer.py`: PDF files (.pdf) - Updated with consistent formatting
+  - `docx_file_writer.py`: Word documents (.docx) - Updated with consistent formatting
+  - `xlsx_file_writer.py`: Excel spreadsheets (.xlsx, .xls) - Updated with consistent formatting
   - `csv_file_writer.py`: CSV files (.csv)
   - `ppt_file_writer.py`: PowerPoint presentations (.ppt, .pptx)
   - `file_write_service.py`: Main service coordinating file generation
+- **Formatting Updates**:
+  - Consistent font families (Helvetica for PDF, Calibri for DOCX/XLSX)
+  - Standardized font sizes (11pt for body, 14-18pt for headings)
+  - Improved table handling with proper borders and headers
+  - Enhanced list formatting with proper indentation
+  - Better markdown parsing for code blocks, links, and inline formatting
 
 ### 3. File Download API
 - **Location**: `app/routes/v1/file_routes.py`
@@ -41,10 +58,16 @@ January 2025
 ### 4. AI Streaming Integration
 - **Location**: `app/services/ai_content_streaming_service.py`
 - **Changes**:
+  - Added `_create_streaming_parser()` method for real-time tag parsing during streaming
+  - Added `_parse_file_content_tags()` method for post-stream content parsing
+  - Updated streaming handlers to parse and filter `<FileStart>` and `<FileEnd>` tags
+  - Tags are removed from stream output (not shown to user)
+  - Content is split into: before tags, file content, after tags
   - Added `_generate_and_save_file()` method
-  - Updated `_save_to_database()` to handle file generation
-  - Updated all handler methods to pass `output_file_format`
-  - Message content includes file download link when generation succeeds
+  - Updated `_save_to_database()` to handle file generation with tag parsing
+  - Updated all handler methods to pass `output_file_format` and use streaming parser
+  - Message content includes all text (before, file content, after) + file download link
+  - Only content between tags is saved to file
 
 ### 5. Query Categorization Service Updates
 - **Location**: `app/services/query_categorization_service.py`
@@ -93,25 +116,46 @@ January 2025
    ```
 
 3. **Content Generation**: AI generates content in markdown format via streaming
+   - AI response can include explanatory text before and after file content
+   - Actual file content is wrapped with `<FileStart>` and `<FileEnd>` tags
+   - Example response structure:
+     ```
+     Here's your file content explanation...
+     <FileStart>
+     # Document Title
+     Actual file content here
+     <FileEnd>
+     Additional notes or conclusion...
+     ```
 
-4. **File Creation**: 
+4. **Tag Parsing**: 
+   - System parses streaming response to detect `<FileStart>` and `<FileEnd>` tags
+   - Tags are removed from the stream and not saved
+   - Content before `<FileStart>` is shown to user but not saved to file
+   - Content between tags is saved to file and shown to user
+   - Content after `<FileEnd>` is shown to user but not saved to file
+
+5. **File Creation**: 
+   - Only content between `<FileStart>` and `<FileEnd>` tags is extracted
    - Appropriate file writer converts markdown to requested format
    - File is created in temporary directory (`FILE_WRITE_PATH`)
 
-5. **Storage Upload**: 
+6. **Storage Upload**: 
    - File is uploaded to configured storage (S3 or offline)
    - Temporary file is cleaned up
 
-6. **Database Record**: 
+7. **Database Record**: 
    - File record created in `files` table
    - File linked to AI response message via `message_files` table
+   - Message content includes all text (before tags, file content, after tags) + file download link
 
-7. **Download Link**: 
+8. **Download Link**: 
    - Download URL generated: `{APP_URL}/api/v1/files/download/{encoded_file_uuid}`
    - Link appended to message content
 
-8. **User Response**: 
-   - Message includes full AI response + file download link
+9. **User Response**: 
+   - Message includes full AI response (with explanatory text) + file download link
+   - File contains only the content between tags (clean, professional format)
    - User can click link to download file
 
 ## Authorization Flow
@@ -164,6 +208,9 @@ POST /api/v1/ai/generate-stream
 ```
 - Automatically detects file generation requests
 - Returns streaming response with file download link in message
+- Parses `<FileStart>` and `<FileEnd>` tags during streaming
+- Filters tags from stream output
+- Extracts file content from between tags
 
 ### 2. Download Generated File
 ```
@@ -215,6 +262,9 @@ GET /api/v1/files/download/{file_encoded_uuid}
 - Test each file writer with sample markdown content
 - Test file format validation
 - Test error handling scenarios
+- Test file content tag parsing (`test/unit/test_file_content_tags.py`)
+- Test streaming parser functionality
+- Test file writers with tag-extracted content (`test/unit/test_file_writers_with_tags.py`)
 
 ### Integration Tests
 - Test complete file generation flow
@@ -258,8 +308,12 @@ GET /api/v1/files/download/{file_encoded_uuid}
 
 ### Services
 - `app/services/file_write/` - File write services
-- `app/services/ai_content_streaming_service.py` - AI streaming with file generation
+- `app/services/ai_content_streaming_service.py` - AI streaming with file generation and tag parsing
 - `app/services/query_categorization_service.py` - Query categorization with file format detection
+
+### Constants
+- `app/constants/file_content_tags.py` - FileStart and FileEnd tag constants
+- `app/constants/prompts.py` - Updated prompts with tag instructions
 
 ### Routes
 - `app/routes/v1/ai_content.py` - AI streaming endpoints

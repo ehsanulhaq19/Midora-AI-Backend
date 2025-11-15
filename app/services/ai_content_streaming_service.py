@@ -27,8 +27,7 @@ from app.repositories.file_repository import FileRepository
 from app.repositories.message_file_repository import MessageFileRepository
 from app.core.config import settings
 from app.constants.prompts import build_file_export_system_prompt
-from app.constants.engaging_starting_messages import ENGAGING_STARTING_MESSAGES
-import random
+from app.constants.file_content_tags import FILE_START_TAG, FILE_END_TAG
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +75,8 @@ class AIContentStreamingService:
         categorization_output_tokens: int = 0,
         parent_message_id: int = None,
         output_file_format: str = None,
-        engaging_message: str = None
+        engaging_message: str = None,
+        parsed_file_content: Dict[str, Any] = None
     ) -> Dict[str, Any]:
         try:
             parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
@@ -100,8 +100,31 @@ class AIContentStreamingService:
                 logger.error("Bot user not found")
                 return {"success": False, "error": "Bot user not found"}
             
-            file_content_for_file = content
-            message_content = engaging_message + "\n\n" + content if engaging_message else content
+            if parsed_file_content and parsed_file_content.get("has_file_tags"):
+                parsed_content = parsed_file_content
+            else:
+                parsed_content = self._parse_file_content_tags(content)
+            
+            if parsed_content.get("has_file_tags"):
+                file_content_for_file = parsed_content.get("file_content", "")
+                before_file = parsed_content.get("before_file_start", "")
+                after_file = parsed_content.get("after_file_end", "")
+                
+                message_content_parts = []
+                if engaging_message:
+                    message_content_parts.append(engaging_message)
+                if before_file:
+                    message_content_parts.append(before_file)
+                if file_content_for_file:
+                    message_content_parts.append(file_content_for_file)
+                if after_file:
+                    message_content_parts.append(after_file)
+                
+                message_content = "\n\n".join(message_content_parts)
+            else:
+                file_content_for_file = content
+                message_content = engaging_message + "\n\n" + content if engaging_message else content
+            
             file_info = None
             
             if output_file_format:
@@ -113,8 +136,9 @@ class AIContentStreamingService:
                     'sql', 'sh', 'bash', 'yaml', 'yml', 'json', 'xml'
                 ]
                 if output_file_format.lower() in valid_formats:
+                    temp_content = message_content if parsed_content.get("has_file_tags") else content
                     temp_message_result = self.message_service.create_message(
-                        content=content,
+                        content=temp_content,
                         sender_id=bot_user_obj.id,
                         conversation_uuid=conversation_original_uuid,
                         parent_message_id=parent_message_id
@@ -128,13 +152,22 @@ class AIContentStreamingService:
                     temp_message_id = temp_message_data.get("id")
                     temp_message_uuid = temp_message_data.get("uuid")
                     
-                    file_result = await self._generate_and_save_file(
-                        content=file_content_for_file,
-                        file_format=output_file_format.lower(),
-                        user_id=user_id,
-                        ai_message_uuid=temp_message_uuid,
-                        ai_message_id=temp_message_id
-                    )
+                    if parsed_content.get("has_file_tags") and file_content_for_file:
+                        file_result = await self._generate_and_save_file(
+                            content=file_content_for_file,
+                            file_format=output_file_format.lower(),
+                            user_id=user_id,
+                            ai_message_uuid=temp_message_uuid,
+                            ai_message_id=temp_message_id
+                        )
+                    else:
+                        file_result = await self._generate_and_save_file(
+                            content=file_content_for_file,
+                            file_format=output_file_format.lower(),
+                            user_id=user_id,
+                            ai_message_uuid=temp_message_uuid,
+                            ai_message_id=temp_message_id
+                        )
                     
                     if file_result.get("success"):
                         file_info = file_result.get("data", {})
@@ -142,7 +175,10 @@ class AIContentStreamingService:
                         download_url = file_info.get("download_url", "")
                         
                         file_message = f"\n\n📎 **File Generated**: Your file has been created successfully!\n\n**[Download {filename}]({download_url})**\n\nClick the filename above to download your file."
-                        message_content = content + file_message
+                        if parsed_content.get("has_file_tags"):
+                            message_content = message_content + file_message
+                        else:
+                            message_content = content + file_message
                         
                         decoded_message_uuid = temp_message_data.get("uuid")
                         update_result = self.message_service.update_message(
@@ -167,7 +203,10 @@ class AIContentStreamingService:
                     else:
                         logger.warning(f"File generation failed: {file_result.get('error')}")
                         error_message = f"\n\n⚠️ Note: File generation failed. The requested format '{output_file_format}' is not supported or there was an error generating the file."
-                        message_content = content + error_message
+                        if parsed_content.get("has_file_tags"):
+                            message_content = message_content + error_message
+                        else:
+                            message_content = content + error_message
                         
                         decoded_message_uuid = temp_message_data.get("uuid")
                         update_result = self.message_service.update_message(
@@ -191,10 +230,13 @@ class AIContentStreamingService:
                         ai_message_result = temp_message_result
                 else:
                     error_message = f"\n\n⚠️ Note: The requested file format '{output_file_format}' is not supported. Supported formats: {', '.join(valid_formats)}."
-                    message_content = content + error_message
+                    if parsed_content.get("has_file_tags"):
+                        final_message_content = message_content + error_message
+                    else:
+                        final_message_content = content + error_message
                     
                     ai_message_result = self.message_service.create_message(
-                        content=message_content,
+                        content=final_message_content,
                         sender_id=bot_user_obj.id,
                         conversation_uuid=conversation_original_uuid,
                         parent_message_id=parent_message_id
@@ -593,6 +635,201 @@ class AIContentStreamingService:
             logger.error(f"Failed to build context prompt: {str(e)}")
             return user_query
     
+    
+    def _create_streaming_parser(self):
+        """
+        Create a streaming parser for handling FileStart/FileEnd tags during streaming.
+        Handles cases where tags are split across multiple chunks by accumulating
+        all content and parsing at the end.
+        
+        Returns:
+            Dict containing parser state and methods
+        """
+        # Accumulate all chunks for parsing at the end (handles split tags)
+        accumulated_content = ""
+        # Buffer to hold chunks until we can safely detect complete tags
+        streaming_buffer = ""
+        # Maximum tag length to determine buffer size for tag detection
+        max_tag_length = max(len(FILE_START_TAG), len(FILE_END_TAG))
+        
+        def add_chunk(chunk: str) -> None:
+            """
+            Add a chunk to the accumulated content for final parsing.
+            
+            Args:
+                chunk: Content chunk to add
+            """
+            nonlocal accumulated_content
+            accumulated_content += chunk
+        
+        def process_chunk_for_streaming(chunk: str) -> str:
+            """
+            Process a chunk for real-time streaming, maintaining a buffer
+            to detect split tags. Filters out tags before yielding.
+            
+            Args:
+                chunk: Content chunk to process
+                
+            Returns:
+                Content to yield (with tags filtered out)
+            """
+            nonlocal streaming_buffer
+            
+            # Add chunk to streaming buffer
+            streaming_buffer += chunk
+            
+            # Content to yield (without tags)
+            content_to_yield = ""
+            
+            # Process buffer to find and filter tags
+            # We need to check for tags that might be split across chunks
+            # Keep a buffer large enough to detect split tags
+            while True:
+                # If buffer is too small, wait for more content
+                if len(streaming_buffer) < max_tag_length:
+                    break
+                
+                # Check if buffer starts with a complete tag
+                if streaming_buffer.startswith(FILE_START_TAG):
+                    # Remove tag from buffer, don't yield it
+                    streaming_buffer = streaming_buffer[len(FILE_START_TAG):]
+                    continue
+                elif streaming_buffer.startswith(FILE_END_TAG):
+                    # Remove tag from buffer, don't yield it
+                    streaming_buffer = streaming_buffer[len(FILE_END_TAG):]
+                    continue
+                
+                # Check if first character(s) could be start of a split tag
+                # Look for potential tag start at beginning of buffer
+                could_be_tag_start = False
+                buffer_len = len(streaming_buffer)
+                for tag in [FILE_START_TAG, FILE_END_TAG]:
+                    if buffer_len <= len(tag):
+                        # Check if buffer is a prefix of a tag
+                        if streaming_buffer == tag[:buffer_len]:
+                            # Buffer content matches start of a tag, might be split
+                            could_be_tag_start = True
+                            break
+                
+                if could_be_tag_start:
+                    # Might be a split tag, keep in buffer and wait for more content
+                    break
+                
+                # Safe to yield first character
+                content_to_yield += streaming_buffer[0]
+                streaming_buffer = streaming_buffer[1:]
+            
+            return content_to_yield
+        
+        def flush_streaming_buffer() -> str:
+            """
+            Flush remaining streaming buffer content after streaming completes.
+            Filters out any tags that might remain.
+            
+            Returns:
+                Remaining content to yield (with tags filtered out)
+            """
+            nonlocal streaming_buffer
+            
+            # Check if remaining buffer starts with a tag
+            if streaming_buffer.startswith(FILE_START_TAG):
+                streaming_buffer = streaming_buffer[len(FILE_START_TAG):]
+            elif streaming_buffer.startswith(FILE_END_TAG):
+                streaming_buffer = streaming_buffer[len(FILE_END_TAG):]
+            
+            # Also check for partial tags (in case stream ended mid-tag)
+            # Remove any characters that look like tag parts
+            remaining = ""
+            i = 0
+            while i < len(streaming_buffer):
+                # Check if from this position, we have a potential tag start
+                if streaming_buffer[i:].startswith("<File"):
+                    # Skip characters that are part of a tag
+                    # Check how many characters match
+                    if streaming_buffer[i:].startswith(FILE_START_TAG[:min(len(streaming_buffer[i:]), len(FILE_START_TAG))]):
+                        # Skip potential tag
+                        i += len(streaming_buffer[i:]) if len(streaming_buffer[i:]) < len(FILE_START_TAG) else len(FILE_START_TAG)
+                        continue
+                    elif streaming_buffer[i:].startswith(FILE_END_TAG[:min(len(streaming_buffer[i:]), len(FILE_END_TAG))]):
+                        # Skip potential tag
+                        i += len(streaming_buffer[i:]) if len(streaming_buffer[i:]) < len(FILE_END_TAG) else len(FILE_END_TAG)
+                        continue
+                
+                remaining += streaming_buffer[i]
+                i += 1
+            
+            streaming_buffer = ""
+            return remaining
+        
+        def get_parsed_content() -> Dict[str, Any]:
+            """
+            Get the final parsed content after streaming is complete.
+            Parses the full accumulated content to handle split tags correctly.
+            
+            Returns:
+                Dict containing parsed content parts
+            """
+            nonlocal accumulated_content
+            
+            # Parse the full accumulated content (handles split tags)
+            parsed = self._parse_file_content_tags(accumulated_content)
+            
+            return parsed
+        
+        return {
+            "add_chunk": add_chunk,
+            "process_chunk_for_streaming": process_chunk_for_streaming,
+            "flush_streaming_buffer": flush_streaming_buffer,
+            "get_parsed_content": get_parsed_content
+        }
+    
+    def _parse_file_content_tags(self, content: str) -> Dict[str, Any]:
+        """
+        Parse content to extract file content between FileStart and FileEnd tags.
+        
+        Args:
+            content: Full content string that may contain FileStart/FileEnd tags
+            
+        Returns:
+            Dict containing:
+                - before_file_start: Content before <FileStart> tag
+                - file_content: Content between <FileStart> and <FileEnd> tags
+                - after_file_end: Content after <FileEnd> tag
+                - has_file_tags: Boolean indicating if tags were found
+        """
+        has_file_tags = FILE_START_TAG in content or FILE_END_TAG in content
+        
+        if not has_file_tags:
+            return {
+                "before_file_start": content,
+                "file_content": "",
+                "after_file_end": "",
+                "has_file_tags": False
+            }
+        
+        file_start_index = content.find(FILE_START_TAG)
+        file_end_index = content.find(FILE_END_TAG)
+        
+        if file_start_index == -1:
+            file_content = ""
+            before_file_start = content
+            after_file_end = ""
+        elif file_end_index == -1:
+            file_content = content[file_start_index + len(FILE_START_TAG):].strip()
+            before_file_start = content[:file_start_index].strip()
+            after_file_end = ""
+        else:
+            before_file_start = content[:file_start_index].strip()
+            file_content = content[file_start_index + len(FILE_START_TAG):file_end_index].strip()
+            after_file_end = content[file_end_index + len(FILE_END_TAG):].strip()
+        
+        return {
+            "before_file_start": before_file_start,
+            "file_content": file_content,
+            "after_file_end": after_file_end,
+            "has_file_tags": True
+        }
+    
     def _is_similar_query(self, context_content: str, current_query: str) -> bool:
         """
         Check if the context content is too similar to the current query.
@@ -746,11 +983,6 @@ class AIContentStreamingService:
         engaging_message = None
         if output_file_format:
             file_system_prompt = build_file_export_system_prompt(output_file_format)
-            engaging_template = random.choice(ENGAGING_STARTING_MESSAGES)
-            engaging_message = engaging_template.format(query=user_query[:100])
-            engaging_data = {"type": "content", "chunk": engaging_message + "\n\n"}
-            yield f"data: {json.dumps(engaging_data)}\n\n"
-            await asyncio.sleep(0.1)
         
         metadata_data = {
             "type": "metadata",
@@ -849,17 +1081,53 @@ class AIContentStreamingService:
         
         full_content = ""
         stream = result.get("stream")
+        streaming_parser = None
+        
+        if output_file_format:
+            streaming_parser = self._create_streaming_parser()
+        
         if stream:
             async for chunk in stream:
                 if chunk:
                     chunk_str = str(chunk) if not isinstance(chunk, str) else chunk
-                    full_content += chunk_str
-                    chunk_data = {"type": "content", "chunk": chunk_str}
-                    yield f"data: {json.dumps(chunk_data)}\n\n"
+                    
+                    if streaming_parser:
+                        # Accumulate chunk for final parsing (handles split tags)
+                        streaming_parser["add_chunk"](chunk_str)
+                        # Process chunk for streaming (filters tags)
+                        content_to_yield = streaming_parser["process_chunk_for_streaming"](chunk_str)
+                        if content_to_yield:
+                            full_content += content_to_yield
+                            chunk_data = {"type": "content", "chunk": content_to_yield}
+                            yield f"data: {json.dumps(chunk_data)}\n\n"
+                    else:
+                        full_content += chunk_str
+                        chunk_data = {"type": "content", "chunk": chunk_str}
+                        yield f"data: {json.dumps(chunk_data)}\n\n"
+                    
                     await asyncio.sleep(0.01)
+            
+            # Flush remaining streaming buffer after stream completes
+            if streaming_parser:
+                remaining_content = streaming_parser["flush_streaming_buffer"]()
+                if remaining_content:
+                    full_content += remaining_content
+                    chunk_data = {"type": "content", "chunk": remaining_content}
+                    yield f"data: {json.dumps(chunk_data)}\n\n"
+        
+        parsed_file_content = None
+        if streaming_parser:
+            # Parse full accumulated content (handles split tags)
+            parsed_file_content = streaming_parser["get_parsed_content"]()
+            if parsed_file_content.get("has_file_tags"):
+                # Reconstruct message content without tags
+                full_content = parsed_file_content.get("before_file_start", "") + \
+                              parsed_file_content.get("file_content", "") + \
+                              parsed_file_content.get("after_file_end", "")
         
         save_result = await self._save_to_database(
             content=full_content,
+            parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
@@ -964,11 +1232,6 @@ class AIContentStreamingService:
         output_file_format_hint = categorization_result.get("output_file_format")
         if output_file_format_hint:
             file_system_prompt = build_file_export_system_prompt(output_file_format_hint)
-            engaging_template = random.choice(ENGAGING_STARTING_MESSAGES)
-            engaging_message = engaging_template.format(query=user_query[:100])
-            engaging_data = {"type": "content", "chunk": engaging_message + "\n\n"}
-            yield f"data: {json.dumps(engaging_data)}\n\n"
-            await asyncio.sleep(0.1)
         
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
@@ -991,9 +1254,18 @@ class AIContentStreamingService:
         categorization_input_tokens = result.get("input_tokens", 0)
         categorization_output_tokens = result.get("output_tokens", 0)
         output_file_format = result.get("output_file_format")
+        print("--------------output_file_format----------", output_file_format)
         deepseek_info = self.query_categorization_service.get_default_deepseek_model()
         default_provider = deepseek_info.get("provider_name", "DeepSeek")
         default_model = deepseek_info.get("model_name", "deepseek-chat")
+        
+        parsed_file_content_auto = None
+        streaming_parser_auto = None
+        
+        if output_file_format:
+            streaming_parser_auto = self._create_streaming_parser()
+        
+        full_content_auto = ""
         
         if result_type == "error_unethical":
             async for chunk in self._handle_unethical_query(
@@ -1002,7 +1274,38 @@ class AIContentStreamingService:
                 categorization_input_tokens, categorization_output_tokens,
                 file_contents, skip_file_embedding, output_file_format
             ):
+                if streaming_parser_auto and chunk.startswith("data: "):
+                    try:
+                        chunk_data = json.loads(chunk[6:].strip())
+                        if chunk_data.get("type") == "content" and "chunk" in chunk_data:
+                            original_chunk = chunk_data["chunk"]
+                            # Accumulate chunk for final parsing (handles split tags)
+                            streaming_parser_auto["add_chunk"](original_chunk)
+                            # Process chunk for streaming (filters tags)
+                            content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
+                            if content_to_yield:
+                                full_content_auto += content_to_yield
+                                chunk_data["chunk"] = content_to_yield
+                                yield f"data: {json.dumps(chunk_data)}\n\n"
+                            continue
+                    except (json.JSONDecodeError, KeyError):
+                        pass
                 yield chunk
+            
+            # Flush remaining streaming buffer after stream completes
+            if streaming_parser_auto:
+                remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
+                if remaining_content:
+                    full_content_auto += remaining_content
+                    chunk_data = {"type": "content", "chunk": remaining_content}
+                    yield f"data: {json.dumps(chunk_data)}\n\n"
+                # Parse full accumulated content (handles split tags)
+                parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
+                if parsed_file_content_auto.get("has_file_tags"):
+                    # Reconstruct message content without tags
+                    full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
+                                      parsed_file_content_auto.get("file_content", "") + \
+                                      parsed_file_content_auto.get("after_file_end", "")
             return
         
         if result_type == "low_rank_direct_answer":
@@ -1012,7 +1315,38 @@ class AIContentStreamingService:
                 categorization_input_tokens, categorization_output_tokens,
                 file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
             ):
+                if streaming_parser_auto and chunk.startswith("data: "):
+                    try:
+                        chunk_data = json.loads(chunk[6:].strip())
+                        if chunk_data.get("type") == "content" and "chunk" in chunk_data:
+                            original_chunk = chunk_data["chunk"]
+                            # Accumulate chunk for final parsing (handles split tags)
+                            streaming_parser_auto["add_chunk"](original_chunk)
+                            # Process chunk for streaming (filters tags)
+                            content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
+                            if content_to_yield:
+                                full_content_auto += content_to_yield
+                                chunk_data["chunk"] = content_to_yield
+                                yield f"data: {json.dumps(chunk_data)}\n\n"
+                            continue
+                    except (json.JSONDecodeError, KeyError):
+                        pass
                 yield chunk
+            
+            # Flush remaining streaming buffer after stream completes
+            if streaming_parser_auto:
+                remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
+                if remaining_content:
+                    full_content_auto += remaining_content
+                    chunk_data = {"type": "content", "chunk": remaining_content}
+                    yield f"data: {json.dumps(chunk_data)}\n\n"
+                # Parse full accumulated content (handles split tags)
+                parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
+                if parsed_file_content_auto.get("has_file_tags"):
+                    # Reconstruct message content without tags
+                    full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
+                                      parsed_file_content_auto.get("file_content", "") + \
+                                      parsed_file_content_auto.get("after_file_end", "")
             return
         
         if result_type == "model_list":
@@ -1022,7 +1356,38 @@ class AIContentStreamingService:
                 categorization_input_tokens, categorization_output_tokens,
                 file_contents, skip_file_embedding, output_file_format, system_prompt=file_system_prompt, engaging_message=engaging_message
             ):
+                if streaming_parser_auto and chunk.startswith("data: "):
+                    try:
+                        chunk_data = json.loads(chunk[6:].strip())
+                        if chunk_data.get("type") == "content" and "chunk" in chunk_data:
+                            original_chunk = chunk_data["chunk"]
+                            # Accumulate chunk for final parsing (handles split tags)
+                            streaming_parser_auto["add_chunk"](original_chunk)
+                            # Process chunk for streaming (filters tags)
+                            content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
+                            if content_to_yield:
+                                full_content_auto += content_to_yield
+                                chunk_data["chunk"] = content_to_yield
+                                yield f"data: {json.dumps(chunk_data)}\n\n"
+                            continue
+                    except (json.JSONDecodeError, KeyError):
+                        pass
                 yield chunk
+            
+            # Flush remaining streaming buffer after stream completes
+            if streaming_parser_auto:
+                remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
+                if remaining_content:
+                    full_content_auto += remaining_content
+                    chunk_data = {"type": "content", "chunk": remaining_content}
+                    yield f"data: {json.dumps(chunk_data)}\n\n"
+                # Parse full accumulated content (handles split tags)
+                parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
+                if parsed_file_content_auto.get("has_file_tags"):
+                    # Reconstruct message content without tags
+                    full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
+                                      parsed_file_content_auto.get("file_content", "") + \
+                                      parsed_file_content_auto.get("after_file_end", "")
             return
         
         if result_type == "fallback":
@@ -1032,7 +1397,38 @@ class AIContentStreamingService:
                 categorization_input_tokens, categorization_output_tokens,
                 file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
             ):
+                if streaming_parser_auto and chunk.startswith("data: "):
+                    try:
+                        chunk_data = json.loads(chunk[6:].strip())
+                        if chunk_data.get("type") == "content" and "chunk" in chunk_data:
+                            original_chunk = chunk_data["chunk"]
+                            # Accumulate chunk for final parsing (handles split tags)
+                            streaming_parser_auto["add_chunk"](original_chunk)
+                            # Process chunk for streaming (filters tags)
+                            content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
+                            if content_to_yield:
+                                full_content_auto += content_to_yield
+                                chunk_data["chunk"] = content_to_yield
+                                yield f"data: {json.dumps(chunk_data)}\n\n"
+                            continue
+                    except (json.JSONDecodeError, KeyError):
+                        pass
                 yield chunk
+            
+            # Flush remaining streaming buffer after stream completes
+            if streaming_parser_auto:
+                remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
+                if remaining_content:
+                    full_content_auto += remaining_content
+                    chunk_data = {"type": "content", "chunk": remaining_content}
+                    yield f"data: {json.dumps(chunk_data)}\n\n"
+                # Parse full accumulated content (handles split tags)
+                parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
+                if parsed_file_content_auto.get("has_file_tags"):
+                    # Reconstruct message content without tags
+                    full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
+                                      parsed_file_content_auto.get("file_content", "") + \
+                                      parsed_file_content_auto.get("after_file_end", "")
             return
         
         logger.warning(f"Unexpected result_type: {result_type}. Using default fallback.")
@@ -1047,7 +1443,38 @@ class AIContentStreamingService:
             categorization_input_tokens, categorization_output_tokens,
             file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
         ):
+            if streaming_parser_auto and chunk.startswith("data: "):
+                try:
+                    chunk_data = json.loads(chunk[6:].strip())
+                    if chunk_data.get("type") == "content" and "chunk" in chunk_data:
+                        original_chunk = chunk_data["chunk"]
+                        # Accumulate chunk for final parsing (handles split tags)
+                        streaming_parser_auto["add_chunk"](original_chunk)
+                        # Process chunk for streaming (filters tags)
+                        content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
+                        if content_to_yield:
+                            full_content_auto += content_to_yield
+                            chunk_data["chunk"] = content_to_yield
+                            yield f"data: {json.dumps(chunk_data)}\n\n"
+                        continue
+                except (json.JSONDecodeError, KeyError):
+                    pass
             yield chunk
+        
+        # Flush remaining streaming buffer after stream completes
+        if streaming_parser_auto:
+            remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
+            if remaining_content:
+                full_content_auto += remaining_content
+                chunk_data = {"type": "content", "chunk": remaining_content}
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+            # Parse full accumulated content (handles split tags)
+            parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
+            if parsed_file_content_auto.get("has_file_tags"):
+                # Reconstruct message content without tags
+                full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
+                                  parsed_file_content_auto.get("file_content", "") + \
+                                  parsed_file_content_auto.get("after_file_end", "")
 
     async def _handle_unethical_query(
         self,
@@ -1158,15 +1585,43 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(selection_data)}\n\n"
         
-        direct_content = result.get("content", "")
-        for i in range(0, len(direct_content), 50):
-            chunk = direct_content[i:i+50]
-            chunk_data = {"type": "content", "chunk": chunk}
-            yield f"data: {json.dumps(chunk_data)}\n\n"
-            await asyncio.sleep(0.01)
+        # Get content from ai_message (preferred) or content field
+        direct_content = result.get("ai_message", result.get("content", ""))
+        
+        # Check if content contains file tags and parse if needed
+        parsed_file_content = None
+        if direct_content:
+            parsed_file_content = self._parse_file_content_tags(direct_content)
+            
+            # If file tags are found but output_file_format is not set, try to detect from result
+            if parsed_file_content.get("has_file_tags") and not output_file_format:
+                output_file_format = result.get("output_file_format")
+        
+        # Stream content to user (filtering out tags if present)
+        if parsed_file_content and parsed_file_content.get("has_file_tags"):
+            # Stream content without tags
+            before_file = parsed_file_content.get("before_file_start", "")
+            file_content = parsed_file_content.get("file_content", "")
+            after_file = parsed_file_content.get("after_file_end", "")
+            
+            content_to_stream = before_file + file_content + after_file
+            
+            for i in range(0, len(content_to_stream), 50):
+                chunk = content_to_stream[i:i+50]
+                chunk_data = {"type": "content", "chunk": chunk}
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+                await asyncio.sleep(0.01)
+        else:
+            # Stream content as-is (no tags to filter)
+            for i in range(0, len(direct_content), 50):
+                chunk = direct_content[i:i+50]
+                chunk_data = {"type": "content", "chunk": chunk}
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+                await asyncio.sleep(0.01)
         
         save_result = await self._save_to_database(
             content=direct_content,
+            parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
@@ -1177,7 +1632,7 @@ class AIContentStreamingService:
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
-            output_file_format=output_file_format,
+            output_file_format=output_file_format or result.get("output_file_format"),
             engaging_message=engaging_message
         )
         
@@ -1203,8 +1658,15 @@ class AIContentStreamingService:
         yield f"data: {json.dumps(completion_data)}\n\n"
         
         if save_result.get("success"):
+            # Use reconstructed content without tags for vector DB
+            vector_content = direct_content
+            if parsed_file_content and parsed_file_content.get("has_file_tags"):
+                vector_content = parsed_file_content.get("before_file_start", "") + \
+                               parsed_file_content.get("file_content", "") + \
+                               parsed_file_content.get("after_file_end", "")
+            
             await self._save_to_vector_db(
-                content=direct_content,
+                content=vector_content,
                 user_query="[Query answered directly]",
                 conversation_original_uuid=conversation_original_uuid,
                 parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
@@ -1298,6 +1760,7 @@ class AIContentStreamingService:
                     await asyncio.sleep(0.1)
                     
                     stream = generate_result.get("stream")
+                    
                     if stream:
                         async for chunk in stream:
                             if chunk:
@@ -1336,6 +1799,7 @@ class AIContentStreamingService:
         
         save_result = await self._save_to_database(
             content=full_content,
+            parsed_file_content=None,
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
@@ -1424,7 +1888,17 @@ class AIContentStreamingService:
         Yields:
             SSE formatted stream messages
         """
-        fallback_content = result.get("content", "")
+        # Get content from ai_message (preferred) or content field
+        fallback_content = result.get("ai_message", result.get("content", ""))
+        
+        # Check if content contains file tags and parse if needed
+        parsed_file_content = None
+        if fallback_content:
+            parsed_file_content = self._parse_file_content_tags(fallback_content)
+            
+            # If file tags are found but output_file_format is not set, try to detect from result
+            if parsed_file_content.get("has_file_tags") and not output_file_format:
+                output_file_format = result.get("output_file_format")
         
         model_selection_msg = self.status_message_service.create_model_selection_stream_message(conversation_uuid)
         yield f"data: {json.dumps(model_selection_msg)}\n\n"
@@ -1438,14 +1912,31 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(selection_data)}\n\n"
         
-        for i in range(0, len(fallback_content), 50):
-            chunk = fallback_content[i:i+50]
-            chunk_data = {"type": "content", "chunk": chunk}
-            yield f"data: {json.dumps(chunk_data)}\n\n"
-            await asyncio.sleep(0.01)
+        # Stream content to user (filtering out tags if present)
+        if parsed_file_content and parsed_file_content.get("has_file_tags"):
+            # Stream content without tags
+            before_file = parsed_file_content.get("before_file_start", "")
+            file_content = parsed_file_content.get("file_content", "")
+            after_file = parsed_file_content.get("after_file_end", "")
+            
+            content_to_stream = before_file + file_content + after_file
+            
+            for i in range(0, len(content_to_stream), 50):
+                chunk = content_to_stream[i:i+50]
+                chunk_data = {"type": "content", "chunk": chunk}
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+                await asyncio.sleep(0.01)
+        else:
+            # Stream content as-is (no tags to filter)
+            for i in range(0, len(fallback_content), 50):
+                chunk = fallback_content[i:i+50]
+                chunk_data = {"type": "content", "chunk": chunk}
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+                await asyncio.sleep(0.01)
         
         save_result = await self._save_to_database(
             content=fallback_content,
+            parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
@@ -1456,7 +1947,7 @@ class AIContentStreamingService:
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
-            output_file_format=output_file_format,
+            output_file_format=output_file_format or result.get("output_file_format"),
             engaging_message=engaging_message
         )
         
@@ -1482,8 +1973,15 @@ class AIContentStreamingService:
         yield f"data: {json.dumps(completion_data)}\n\n"
         
         if save_result.get("success"):
+            # Use reconstructed content without tags for vector DB
+            vector_content = fallback_content
+            if parsed_file_content and parsed_file_content.get("has_file_tags"):
+                vector_content = parsed_file_content.get("before_file_start", "") + \
+                               parsed_file_content.get("file_content", "") + \
+                               parsed_file_content.get("after_file_end", "")
+            
             await self._save_to_vector_db(
-                content=fallback_content,
+                content=vector_content,
                 user_query="[Query fallback]",
                 conversation_original_uuid=conversation_original_uuid,
                 parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),

@@ -254,7 +254,7 @@ class QueryCategorizationService:
                 max_tokens=500,
                 model_name=model_name
             )
-            
+            print("-----------------categorization_result---------", categorization_result)
             logger.info(f"DeepSeek categorization result: {categorization_result}")
             if categorization_result.get("error"):
                 logger.error(f"DeepSeek categorization failed: {categorization_result.get('error')}")
