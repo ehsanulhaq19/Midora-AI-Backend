@@ -6,6 +6,7 @@ Writer for Microsoft Excel files.
 
 import os
 import logging
+import re
 from typing import Dict, Any
 from .base_file_writer import BaseFileWriter
 
@@ -63,49 +64,134 @@ class XLSXFileWriter(BaseFileWriter):
             ws = wb.active
             ws.title = "Content"
             
+            # Set default font
+            default_font = Font(name='Calibri', size=11)
+            header_font = Font(name='Calibri', size=11, bold=True)
+            title_font = Font(name='Calibri', size=14, bold=True)
+            heading1_font = Font(name='Calibri', size=12, bold=True)
+            
             # Parse content into rows
+            # For Excel files, we only process table rows (markdown tables)
+            # Non-table content should not be included as per tag parsing
             lines = content.split('\n')
             row_num = 1
+            in_table = False
+            table_data = []
+            sheet_break_found = False
             
             for line in lines:
+                original_line = line
                 line = line.strip()
                 
                 # Skip empty lines
                 if not line:
-                    row_num += 1
+                    if not in_table:
+                        continue
                     continue
                 
-                # Handle headers
-                if line.startswith('# '):
-                    cell = ws.cell(row=row_num, column=1, value=line[2:])
-                    cell.font = Font(bold=True, size=14)
-                    row_num += 1
-                elif line.startswith('## '):
-                    cell = ws.cell(row=row_num, column=1, value=line[3:])
-                    cell.font = Font(bold=True, size=12)
-                    row_num += 1
-                # Handle lists
-                elif line.startswith('- ') or line.startswith('* '):
-                    ws.cell(row=row_num, column=1, value=line[2:])
-                    row_num += 1
-                elif line.startswith('1. ') or (line[0].isdigit() and '. ' in line[:5]):
-                    ws.cell(row=row_num, column=1, value=line.split('. ', 1)[1] if '. ' in line else line)
-                    row_num += 1
-                # Handle tables (simple CSV-like)
-                elif '|' in line and line.count('|') >= 2:
-                    # Parse markdown table
-                    cells = [cell.strip() for cell in line.split('|') if cell.strip()]
-                    for col_num, cell_value in enumerate(cells, start=1):
-                        if cell_value and not all(c == '-' for c in cell_value):  # Skip separator rows
-                            ws.cell(row=row_num, column=col_num, value=cell_value)
-                    row_num += 1
-                # Regular text
-                else:
-                    ws.cell(row=row_num, column=1, value=line)
-                    row_num += 1
+                # Handle sheet breaks for multiple tables
+                if line.strip() == "===SHEET_BREAK===":
+                    if in_table and table_data:
+                        # Flush current table
+                        for i, row_data in enumerate(table_data):
+                            for col_num, cell_value in enumerate(row_data, start=1):
+                                cell = ws.cell(row=row_num, column=col_num, value=cell_value)
+                                cell.font = header_font if i == 0 else default_font
+                                cell.alignment = Alignment(horizontal='left', vertical='top', wrap_text=True)
+                            row_num += 1
+                        # Auto-adjust column widths
+                        if table_data and len(table_data[0]) > 0:
+                            for col_num in range(1, len(table_data[0]) + 1):
+                                max_length = 0
+                                for row_data in table_data:
+                                    if col_num <= len(row_data):
+                                        cell_value = str(row_data[col_num - 1])
+                                        if len(cell_value) > max_length:
+                                            max_length = len(cell_value)
+                                adjusted_width = min(max(max_length + 2, 10), 50)
+                                col_letter = ws.cell(row=row_num - len(table_data), column=col_num).column_letter
+                                ws.column_dimensions[col_letter].width = adjusted_width
+                        table_data = []
+                        in_table = False
+                    
+                    # Create new sheet for next table
+                    if not sheet_break_found:
+                        ws.title = "Sheet1"
+                        sheet_break_found = True
+                    
+                    ws = wb.create_sheet(title=f"Sheet{len(wb.sheetnames) + 1}")
+                    row_num = 1
+                    continue
+                
+                # Handle markdown tables - ONLY process table rows
+                if '|' in line and line.count('|') >= 2:
+                    cells = [cell.strip() for cell in original_line.split('|') if cell.strip()]
+                    # Skip separator rows (| --- | --- |)
+                    if cells and all(c == '-' for c in ''.join(cells)):
+                        continue
+                    # Add table row
+                    if cells:
+                        table_data.append(cells)
+                        in_table = True
+                        continue
+                
+                # If not a table row, skip it (for Excel, we only want tabular data)
+                # This ensures only content between FileStart and FileEnd (which should be table rows) is processed
+                if not in_table:
+                    continue
+                
+                # If we were in a table and now have non-table content, flush the table
+                if in_table and table_data:
+                    # Write table
+                    for i, row_data in enumerate(table_data):
+                        for col_num, cell_value in enumerate(row_data, start=1):
+                            cell = ws.cell(row=row_num, column=col_num, value=cell_value)
+                            cell.font = header_font if i == 0 else default_font
+                            cell.alignment = Alignment(horizontal='left', vertical='top', wrap_text=True)
+                        row_num += 1
+                    # Auto-adjust column widths for table
+                    if table_data and len(table_data[0]) > 0:
+                        for col_num in range(1, len(table_data[0]) + 1):
+                            max_length = 0
+                            for row_data in table_data:
+                                if col_num <= len(row_data):
+                                    cell_value = str(row_data[col_num - 1])
+                                    if len(cell_value) > max_length:
+                                        max_length = len(cell_value)
+                            adjusted_width = min(max(max_length + 2, 10), 50)
+                            col_letter = ws.cell(row=row_num - len(table_data), column=col_num).column_letter
+                            ws.column_dimensions[col_letter].width = adjusted_width
+                    
+                    table_data = []
+                    in_table = False
             
-            # Adjust column widths
-            ws.column_dimensions['A'].width = 100
+            # Handle any remaining table
+            if in_table and table_data:
+                for i, row_data in enumerate(table_data):
+                    for col_num, cell_value in enumerate(row_data, start=1):
+                        cell = ws.cell(row=row_num, column=col_num, value=cell_value)
+                        cell.font = header_font if i == 0 else default_font
+                        cell.alignment = Alignment(horizontal='left', vertical='top', wrap_text=True)
+                    row_num += 1
+                # Auto-adjust column widths
+                if table_data and len(table_data[0]) > 0:
+                    for col_num in range(1, len(table_data[0]) + 1):
+                        max_length = 0
+                        for row_data in table_data:
+                            if col_num <= len(row_data):
+                                cell_value = str(row_data[col_num - 1])
+                                if len(cell_value) > max_length:
+                                    max_length = len(cell_value)
+                        adjusted_width = min(max(max_length + 2, 10), 50)
+                        col_letter = ws.cell(row=row_num - len(table_data), column=col_num).column_letter
+                        ws.column_dimensions[col_letter].width = adjusted_width
+            
+            # Remove default sheet if empty and we created other sheets
+            if len(wb.sheetnames) > 1 and wb.sheetnames[0] == "Content":
+                default_sheet = wb["Content"]
+                if default_sheet.max_row == 1 and default_sheet.max_column == 1:
+                    if not default_sheet.cell(1, 1).value:
+                        wb.remove(default_sheet)
             
             # Save workbook
             wb.save(file_path)

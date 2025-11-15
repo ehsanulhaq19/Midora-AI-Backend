@@ -292,7 +292,7 @@ async def generate_content_stream(
                     "chunk": word + " "
                 }
                 yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.02)  # Small delay between words for readability
+                await asyncio.sleep(0.1)  # Small delay between words for readability
         
         status_msg_service = AIStatusMessageService()
         analyzing_msg = status_msg_service.create_analyzing_stream_message(conversation_uuid)
@@ -606,7 +606,7 @@ async def regenerate_content_stream(
                     "chunk": word + " "
                 }
                 yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.02)  # Small delay between words for readability
+                await asyncio.sleep(0.1)  # Small delay between words for readability
         
         status_msg_service = AIStatusMessageService()
         analyzing_msg = status_msg_service.create_analyzing_stream_message(conversation_uuid)
