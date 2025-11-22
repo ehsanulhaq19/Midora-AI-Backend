@@ -935,7 +935,7 @@ class AIContentStreamingService:
                 for i, chunk in enumerate(project_chunks[:5], 1):
                     content = chunk.get("content", "")
                     metadata = chunk.get("metadata", {})
-                    context_parts.append(f"{i}. Project File Content: {content[:500]}...")
+                    context_parts.append(f"{i}. Project File Content: {content}...")
                     if metadata.get("created_at"):
                         context_parts.append(f"   (from {metadata.get('created_at')})")
                 context_parts.append("")
@@ -947,7 +947,7 @@ class AIContentStreamingService:
                     content = chunk.get("content", "")
                     content_type = chunk.get("type", "unknown")
                     sender_type = "User" if content_type in ["user_message", "file_attachment"] else "Assistant"
-                    context_parts.append(f"{i}. {sender_type}: {content[:500]}...")
+                    context_parts.append(f"{i}. {sender_type}: {content}...")
                 context_parts.append("")
             
             # Format recent messages (limit to most recent 3-4)
@@ -960,7 +960,7 @@ class AIContentStreamingService:
                     content = chunk.get("content", "")
                     metadata = chunk.get("metadata", {})
                     sender_type = metadata.get("sender_type", "User")
-                    context_parts.append(f"{sender_type}: {content[:300]}...")
+                    context_parts.append(f"{sender_type}: {content}...")
                 context_parts.append("")
             
             # Format file contents
@@ -974,7 +974,7 @@ class AIContentStreamingService:
                     
                     if content and content.strip():
                         context_parts.append(f"{i}. {filename} ({content_type}):")
-                        context_parts.append(f"   {content[:500]}...")
+                        context_parts.append(f"   {content}...")
                     else:
                         context_parts.append(f"{i}. {filename} ({content_type}): [No readable content]")
                 context_parts.append("")
