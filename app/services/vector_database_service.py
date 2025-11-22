@@ -1,50 +1,20 @@
 """
 Vector Database Service
-Handles vector database operations with support for local ChromaDB and future Pinecone integration
+Handles vector database operations with Qdrant for local and cloud deployments
 """
 
 import os
 import json
 import logging
-import shutil
+import uuid
+import hashlib
 from typing import List, Dict, Any, Optional, Tuple
 from abc import ABC, abstractmethod
 import numpy as np
 from openai import OpenAI
 from app.core.config import settings
 
-# Disable ChromaDB telemetry before any imports
-os.environ["ANONYMIZED_TELEMETRY"] = "False"
-os.environ["CHROMA_TELEMETRY"] = "False"
-
 logger = logging.getLogger(__name__)
-
-# Suppress ChromaDB telemetry warnings
-import warnings
-warnings.filterwarnings("ignore", message=".*telemetry.*")
-warnings.filterwarnings("ignore", message=".*posthog.*")
-
-# Suppress ChromaDB telemetry logging
-import logging
-
-class ChromaDBTelemetryFilter(logging.Filter):
-    """Filter to suppress ChromaDB telemetry errors"""
-    def filter(self, record):
-        return not (
-            "telemetry" in record.getMessage().lower() or
-            "posthog" in record.getMessage().lower() or
-            "CollectionAddEvent" in record.getMessage()
-        )
-
-# Apply filter to ChromaDB loggers
-chromadb_logger = logging.getLogger("chromadb.telemetry.product.posthog")
-chromadb_logger.setLevel(logging.CRITICAL)
-chromadb_logger.disabled = True
-chromadb_logger.addFilter(ChromaDBTelemetryFilter())
-
-# Also apply to root logger to catch any missed telemetry messages
-root_logger = logging.getLogger()
-root_logger.addFilter(ChromaDBTelemetryFilter())
 
 
 class VectorDatabaseInterface(ABC):
@@ -113,62 +83,108 @@ class VectorDatabaseInterface(ABC):
         pass
 
 
-class ChromaDBVectorDatabase(VectorDatabaseInterface):
+class QdrantVectorDatabase(VectorDatabaseInterface):
     """
-    ChromaDB implementation of vector database interface.
-    Uses local ChromaDB for vector storage and retrieval.
+    Qdrant implementation of vector database interface.
+    Uses local Qdrant or Qdrant Cloud for vector storage and retrieval.
     """
+    
+    # UUID namespace for generating consistent UUIDs from string IDs
+    UUID_NAMESPACE = uuid.UUID('6ba7b810-9dad-11d1-80b4-00c04fd430c8')
     
     def __init__(self):
         """
-        Initialize ChromaDB vector database with lazy initialization.
+        Initialize Qdrant vector database with lazy initialization.
         """
         self._client = None
+        self._collections = {}
         self._initialized = False
+        self._init_error = None
+    
+    def _string_to_uuid(self, string_id: str) -> uuid.UUID:
+        """
+        Convert a string ID to a UUID using UUID5 (SHA-1 based).
+        This ensures consistent UUID generation from the same string.
+        
+        Args:
+            string_id: String identifier to convert
+            
+        Returns:
+            UUID: Valid UUID generated from the string
+        """
+        return uuid.uuid5(self.UUID_NAMESPACE, string_id)
         
     def _ensure_client(self):
         """
-        Ensure ChromaDB client is initialized (lazy initialization).
+        Ensure Qdrant client is initialized (lazy initialization).
         """
         if self._client is None and not self._initialized:
             try:
-                from chromadb import PersistentClient
+                from qdrant_client import QdrantClient
+                from qdrant_client.models import Distance, VectorParams
                 
-                # Disable ChromaDB telemetry completely
-                os.environ["ANONYMIZED_TELEMETRY"] = "False"
-                os.environ["CHROMA_TELEMETRY"] = "False"
+                # Check if using Qdrant Cloud or local Qdrant
+                if settings.qdrant_url and settings.qdrant_api_key:
+                    logger.info(f"Connecting to Qdrant Cloud at {settings.qdrant_url}")
+                    self._client = QdrantClient(
+                        url=settings.qdrant_url,
+                        api_key=settings.qdrant_api_key,
+                    )
+                else:
+                    # Use local Qdrant
+                    logger.info(f"Initializing local Qdrant at {settings.vector_db_path}")
+                    os.makedirs(settings.vector_db_path, exist_ok=True)
+                    self._client = QdrantClient(
+                        path=settings.vector_db_path
+                    )
                 
-                # Ensure data directory exists
-                os.makedirs(settings.vector_db_path, exist_ok=True)
-                
-                # Create ChromaDB client with new configuration (ChromaDB 0.4.0+)
-                # Use PersistentClient for local persistence
-                self._client = PersistentClient(path=settings.vector_db_path)
                 self._initialized = True
+                logger.info(f"✓ Qdrant initialized successfully")
                 
-                logger.info(f"ChromaDB initialized at {settings.vector_db_path}")
-            except ImportError:
-                logger.error("ChromaDB not installed. Please install with: pip install chromadb")
-                self._initialized = True  # Mark as initialized to avoid retry loops
-                self._client = None
+                # Test the connection
+                try:
+                    collections_response = self._client.get_collections()
+                    collections_list = collections_response.collections if hasattr(collections_response, 'collections') else []
+                    logger.info(f"✓ Qdrant connection verified. Found {len(collections_list)} collections.")
+                except Exception as test_error:
+                    logger.warning(f"Qdrant initialized but connection test failed: {str(test_error)}")
+                
+                return self._client
+                
+            except ImportError as ie:
+                error_msg = "Qdrant client not installed. Please install with: pip install qdrant-client"
+                logger.error(error_msg)
+                self._initialized = True
+                self._init_error = error_msg
+                return None
             except Exception as e:
-                logger.error(f"Failed to initialize ChromaDB: {str(e)}")
-                self._initialized = True  # Mark as initialized to avoid retry loops
-                self._client = None
+                error_msg = f"Failed to initialize Qdrant: {str(e)}"
+                logger.error(error_msg)
+                import traceback
+                logger.error(f"Full traceback:\n{traceback.format_exc()}")
+                
+                logger.error("\nDiagnostic Information:")
+                logger.error(f"- Qdrant URL: {settings.qdrant_url or 'Not set (using local)'}")
+                logger.error(f"- Data path: {settings.vector_db_path}")
+                logger.error(f"- Path exists: {os.path.exists(settings.vector_db_path)}")
+                
+                self._initialized = True
+                self._init_error = error_msg
+                return None
+        
+        if self._client is None and self._init_error:
+            logger.error(f"Qdrant initialization failed: {self._init_error}")
         
         return self._client
     
     @property
     def client(self):
-        """Get ChromaDB client with lazy initialization."""
-        client = self._ensure_client()
-        if client is None:
-            logger.error("ChromaDB client is not available. Vector database operations will fail.")
-        return client
+        """Get Qdrant client with lazy initialization."""
+        return self._ensure_client()
     
     async def create_collection(self, collection_name: str, dimension: int) -> bool:
         """
-        Create a new collection in ChromaDB.
+        Create a new collection in Qdrant.
         
         Args:
             collection_name: Name of the collection to create
@@ -178,16 +194,32 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
             bool: True if successful, False otherwise
         """
         try:
+            from qdrant_client.models import Distance, VectorParams
+            
             client = self.client
             if client is None:
-                logger.error(f"Cannot create collection {collection_name}: ChromaDB client is not available")
+                logger.error(f"Cannot create collection {collection_name}: Qdrant client is not available")
                 return False
-            # Use get_or_create_collection for the new API
-            collection = client.get_or_create_collection(
-                name=collection_name,
-                metadata={"dimension": dimension}
+            
+            # Check if collection already exists
+            try:
+                existing_collection = client.get_collection(collection_name)
+                if existing_collection:
+                    logger.info(f"Collection {collection_name} already exists with dimension {existing_collection.config.params.vectors.size}")
+                    return True
+            except Exception:
+                pass
+            
+            # Create new collection
+            client.create_collection(
+                collection_name=collection_name,
+                vectors_config=VectorParams(
+                    size=dimension,
+                    distance=Distance.COSINE
+                )
             )
-            logger.info(f"Collection {collection_name} ready with dimension {dimension}")
+            
+            logger.info(f"Collection {collection_name} created successfully with dimension {dimension}")
             return True
         except Exception as e:
             logger.error(f"Failed to create collection {collection_name}: {str(e)}")
@@ -195,7 +227,7 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
     
     async def add_embeddings(self, collection_name: str, embeddings: List[Dict[str, Any]]) -> bool:
         """
-        Add embeddings to a ChromaDB collection.
+        Add embeddings to a Qdrant collection.
         
         Args:
             collection_name: Name of the collection
@@ -205,37 +237,63 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
             bool: True if successful, False otherwise
         """
         try:
+            from qdrant_client.models import PointStruct
+            
             client = self.client
-            print("--------client-----------", client)
             if client is None:
-                logger.error(f"Cannot add embeddings to collection {collection_name}: ChromaDB client is not available")
+                logger.error(f"Cannot add embeddings to collection {collection_name}: Qdrant client is not available")
                 return False
-            collection = client.get_or_create_collection(collection_name)
             
-            # Prepare data for ChromaDB
-            ids = [emb["id"] for emb in embeddings]
-            vectors = [emb["vector"] for emb in embeddings]
-            metadatas = [emb.get("metadata", {}) for emb in embeddings]
-            documents = [emb.get("document", "") for emb in embeddings]
+            # Ensure collection exists
+            await self.create_collection(collection_name, len(embeddings[0]["vector"]) if embeddings else 1536)
             
-            collection.add(
-                ids=ids,
-                embeddings=vectors,
-                metadatas=metadatas,
-                documents=documents
+            # Prepare points for Qdrant
+            points = []
+            for emb in embeddings:
+                # Store document content in metadata
+                metadata = emb.get("metadata", {}).copy()
+                if "document" in emb:
+                    metadata["document"] = emb["document"]
+                
+                # Store original ID in metadata for reference
+                original_id = emb["id"]
+                metadata["original_id"] = original_id
+                
+                # Convert string ID to UUID for Qdrant
+                # Qdrant requires valid UUID format for point IDs
+                try:
+                    # Try to parse as UUID first
+                    point_id = uuid.UUID(original_id)
+                except (ValueError, AttributeError):
+                    # If not a valid UUID, generate one from the string
+                    point_id = self._string_to_uuid(original_id)
+                
+                points.append(
+                    PointStruct(
+                        id=str(point_id),
+                        vector=emb["vector"],
+                        payload=metadata
+                    )
+                )
+            
+            # Upsert points to Qdrant
+            client.upsert(
+                collection_name=collection_name,
+                points=points
             )
             
             logger.info(f"Added {len(embeddings)} embeddings to collection {collection_name}")
             return True
         except Exception as e:
             logger.error(f"Failed to add embeddings to collection {collection_name}: {str(e)}")
-            print("-------error adding embeddings------", str(e))
+            import traceback
+            logger.error(f"Traceback: {traceback.format_exc()}")
             return False
     
     async def search_similar(self, collection_name: str, query_vector: List[float], 
                            top_k: int = 5, filter_metadata: Optional[Dict] = None) -> List[Dict[str, Any]]:
         """
-        Search for similar vectors in ChromaDB collection.
+        Search for similar vectors in Qdrant collection.
         
         Args:
             collection_name: Name of the collection to search
@@ -247,34 +305,44 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
             List of similar vectors with metadata
         """
         try:
+            from qdrant_client.models import Filter, FieldCondition, MatchValue
+            
             client = self.client
-            print("--------client in search-----------", client)
             if client is None:
-                logger.error(f"Cannot search in collection {collection_name}: ChromaDB client is not available")
+                logger.error(f"Cannot search in collection {collection_name}: Qdrant client is not available")
                 return []
-            collection = client.get_or_create_collection(collection_name)
             
-            # Prepare where clause for metadata filtering
-            where_clause = None
+            # Build filter if metadata filter is provided
+            query_filter = None
             if filter_metadata:
-                where_clause = filter_metadata
+                conditions = []
+                for key, value in filter_metadata.items():
+                    conditions.append(
+                        FieldCondition(key=key, match=MatchValue(value=value))
+                    )
+                if conditions:
+                    query_filter = Filter(must=conditions)
             
-            results = collection.query(
-                query_embeddings=[query_vector],
-                n_results=top_k,
-                where=where_clause
+            # Search in Qdrant
+            search_results = client.search(
+                collection_name=collection_name,
+                query_vector=query_vector,
+                limit=top_k,
+                query_filter=query_filter
             )
             
             # Format results
             similar_vectors = []
-            if results["ids"] and results["ids"][0]:
-                for i in range(len(results["ids"][0])):
-                    similar_vectors.append({
-                        "id": results["ids"][0][i],
-                        "distance": results["distances"][0][i] if "distances" in results else None,
-                        "metadata": results["metadatas"][0][i] if "metadatas" in results else {},
-                        "document": results["documents"][0][i] if "documents" in results else ""
-                    })
+            for result in search_results:
+                payload = result.payload or {}
+                # Use original_id if available, otherwise use the Qdrant UUID
+                original_id = payload.get("original_id", result.id)
+                similar_vectors.append({
+                    "id": original_id,
+                    "distance": result.score if hasattr(result, 'score') else None,
+                    "metadata": {k: v for k, v in payload.items() if k not in ["document", "original_id"]},
+                    "document": payload.get("document", "")
+                })
             
             logger.info(f"Found {len(similar_vectors)} similar vectors in collection {collection_name}")
             return similar_vectors
@@ -284,22 +352,42 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
     
     async def delete_embeddings(self, collection_name: str, ids: List[str]) -> bool:
         """
-        Delete embeddings by IDs from ChromaDB collection.
+        Delete embeddings by IDs from Qdrant collection.
         
         Args:
             collection_name: Name of the collection
-            ids: List of IDs to delete
+            ids: List of IDs to delete (can be original string IDs or UUIDs)
             
         Returns:
             bool: True if successful, False otherwise
         """
         try:
+            from qdrant_client.models import PointIdsList, Filter, FieldCondition, MatchAny
+            
             client = self.client
             if client is None:
-                logger.error(f"Cannot delete embeddings from collection {collection_name}: ChromaDB client is not available")
+                logger.error(f"Cannot delete embeddings from collection {collection_name}: Qdrant client is not available")
                 return False
-            collection = client.get_or_create_collection(collection_name)
-            collection.delete(ids=ids)
+            
+            # Convert string IDs to UUIDs
+            uuid_ids = []
+            for original_id in ids:
+                try:
+                    # Try to parse as UUID first
+                    uuid_id = uuid.UUID(original_id)
+                except (ValueError, AttributeError):
+                    # If not a valid UUID, generate one from the string
+                    uuid_id = self._string_to_uuid(original_id)
+                uuid_ids.append(str(uuid_id))
+            
+            # Delete points from Qdrant using PointIdsList
+            client.delete(
+                collection_name=collection_name,
+                points_selector=PointIdsList(
+                    points=uuid_ids
+                )
+            )
+            
             logger.info(f"Deleted {len(ids)} embeddings from collection {collection_name}")
             return True
         except Exception as e:
@@ -483,7 +571,7 @@ class VectorDatabaseService:
                 if settings.vector_db_type == "pinecone":
                     self._vector_db = PineconeVectorDatabase()
                 else:
-                    self._vector_db = ChromaDBVectorDatabase()
+                    self._vector_db = QdrantVectorDatabase()
                 
                 self._vector_db_initialized = True
                 logger.info(f"Vector database service initialized with {settings.vector_db_type}")
@@ -680,13 +768,11 @@ class VectorDatabaseService:
                 collection_name=project_uuid,
                 embeddings=[embedding_data]
             )
-            print("-------store project embedding result success------", success)
             if success:
                 logger.info(f"Stored embedding for file {file_uuid} in project {project_uuid}")
             
             return success
         except Exception as e:
-            print("-------error storing project embedding------", str(e))
             logger.error(f"Failed to store project embedding: {str(e)}")
             return False
     

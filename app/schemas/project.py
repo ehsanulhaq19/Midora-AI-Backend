@@ -2,6 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
 from app.schemas.base import BaseResponseSchema, PaginatedResponse
+from app.schemas.file import FileResponse
 
 class ProjectBase(BaseModel):
     """
@@ -25,8 +26,7 @@ class ProjectResponse(ProjectBase, BaseResponseSchema):
     """
     Project response model with automatic UUID encoding.
     """
-    uuid: str  # This will automatically contain the encoded UUID
-    created_by: int
+    uuid: str
     deleted_at: Optional[datetime] = None
     created_at: Optional[datetime]
     updated_at: Optional[datetime]
@@ -37,7 +37,7 @@ class ProjectListResponse(PaginatedResponse):
     """
     items: List[ProjectResponse]
 
-class ConversationInfo(BaseModel):
+class ConversationInfo(BaseResponseSchema):
     """
     Conversation information for project conversations list.
     """
@@ -50,4 +50,21 @@ class ProjectConversationsResponse(PaginatedResponse):
     Project conversations response model with pagination.
     """
     items: List[ConversationInfo]
+
+class ProjectFileResponse(BaseResponseSchema):
+    """
+    Project file response model.
+    
+    Represents a file that belongs to a project.
+    Excludes integer id field to prevent exposing internal IDs.
+    """
+    uuid: str
+    filename: str
+    file_extension: str
+    file_type: str
+    file_size: int
+    file_path: str
+    storage_type: str
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 

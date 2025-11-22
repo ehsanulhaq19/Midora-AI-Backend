@@ -10,7 +10,8 @@ from app.schemas.project import (
     ProjectUpdate,
     ProjectResponse,
     ProjectListResponse,
-    ProjectConversationsResponse
+    ConversationInfo,
+    ProjectFileResponse
 )
 from app.schemas.response import SuccessResponse, PaginatedSuccessResponse, SimpleSuccessResponse
 from app.utils.response_handler import raise_http_exception, handle_service_response
@@ -280,7 +281,7 @@ async def delete_project(
         }
     }
 
-@router.get("/{project_uuid}/conversations", response_model=PaginatedSuccessResponse[dict])
+@router.get("/{project_uuid}/conversations", response_model=PaginatedSuccessResponse[ConversationInfo])
 async def get_project_conversations(
     project_uuid: str,
     page: int = Query(1, ge=1, description="Page number"),
@@ -337,7 +338,7 @@ async def get_project_conversations(
         "data": conversations_data
     }
 
-@router.post("/{project_uuid}/files/{file_uuid}", response_model=SuccessResponse[dict])
+@router.post("/{project_uuid}/files/{file_uuid}", response_model=SuccessResponse[ProjectFileResponse])
 async def add_project_file(
     project_uuid: str,
     file_uuid: str,
@@ -392,7 +393,7 @@ async def add_project_file(
         "data": project_file_data
     }
 
-@router.get("/{project_uuid}/files", response_model=PaginatedSuccessResponse[dict])
+@router.get("/{project_uuid}/files", response_model=PaginatedSuccessResponse[ProjectFileResponse])
 async def get_project_files(
     project_uuid: str,
     page: int = Query(1, ge=1, description="Page number"),

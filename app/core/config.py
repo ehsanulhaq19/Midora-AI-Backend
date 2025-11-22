@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     # Vector Database Configuration
     VECTOR_DB_PATH: str = "data/vector_db"
     VECTOR_DB_TYPE: str = "local"  # local, pinecone
+    QDRANT_URL: Optional[str] = None
+    QDRANT_API_KEY: Optional[str] = None
     PINECONE_API_KEY: Optional[str] = None
     PINECONE_ENVIRONMENT: Optional[str] = None
     PINECONE_INDEX_NAME: Optional[str] = None
@@ -179,6 +181,14 @@ class Settings(BaseSettings):
     @property
     def vector_db_type(self):
         return self.VECTOR_DB_TYPE
+    
+    @property
+    def qdrant_url(self):
+        return self.QDRANT_URL
+    
+    @property
+    def qdrant_api_key(self):
+        return self.QDRANT_API_KEY
     
     @property
     def pinecone_api_key(self):
