@@ -68,18 +68,8 @@ class FileReadService:
             Dict containing file content and metadata
         """
         try:
-            # Decode the file UUID
-            try:
-                decoded_uuid = uuid_service.decode_uuid(file_uuid)
-            except ValueError:
-                return create_error_response(
-                    ERROR_FILE_NOT_FOUND,
-                    "Invalid file UUID format",
-                    error_id="FILE_READ_001"
-                )
-            
             # Get file information from database
-            file_result = self.file_repository.get_file_by_uuid(decoded_uuid)
+            file_result = self.file_repository.get_file_by_uuid(file_uuid)
             if not file_result.get("success"):
                 return create_error_response(
                     ERROR_FILE_NOT_FOUND,

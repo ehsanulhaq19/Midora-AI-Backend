@@ -6,6 +6,7 @@ Handles vector database operations with support for local ChromaDB and future Pi
 import os
 import json
 import logging
+import shutil
 from typing import List, Dict, Any, Optional, Tuple
 from abc import ABC, abstractmethod
 import numpy as np
@@ -205,6 +206,7 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
         """
         try:
             client = self.client
+            print("--------client-----------", client)
             if client is None:
                 logger.error(f"Cannot add embeddings to collection {collection_name}: ChromaDB client is not available")
                 return False
@@ -227,6 +229,7 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
             return True
         except Exception as e:
             logger.error(f"Failed to add embeddings to collection {collection_name}: {str(e)}")
+            print("-------error adding embeddings------", str(e))
             return False
     
     async def search_similar(self, collection_name: str, query_vector: List[float], 
@@ -245,6 +248,7 @@ class ChromaDBVectorDatabase(VectorDatabaseInterface):
         """
         try:
             client = self.client
+            print("--------client in search-----------", client)
             if client is None:
                 logger.error(f"Cannot search in collection {collection_name}: ChromaDB client is not available")
                 return []
@@ -634,6 +638,128 @@ class VectorDatabaseService:
             )
         except Exception as e:
             logger.error(f"Failed to delete conversation embeddings: {str(e)}")
+            return False
+    
+    async def store_project_embedding(self, project_uuid: str, file_uuid: str, 
+                                     content: str, content_type: str, 
+                                     metadata: Optional[Dict] = None) -> bool:
+        """
+        Store project embedding in vector database.
+        
+        Args:
+            project_uuid: UUID of the project
+            file_uuid: UUID of the file
+            content: Content to embed
+            content_type: Type of content ('file_content')
+            metadata: Optional metadata
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        try:
+            # Generate embedding
+            embedding_vector = await self.generate_embedding(content)
+            
+            # Prepare embedding data
+            embedding_id = f"{project_uuid}_{file_uuid}"
+            embedding_data = {
+                "id": embedding_id,
+                "vector": embedding_vector,
+                "document": content,
+                "metadata": {
+                    "project_uuid": project_uuid,
+                    "file_uuid": file_uuid,
+                    "content_type": content_type,
+                    "embedding_model": self.embedding_model,
+                    **(metadata or {})
+                }
+            }
+            
+            # Store in vector database
+            success = await self.vector_db.add_embeddings(
+                collection_name=project_uuid,
+                embeddings=[embedding_data]
+            )
+            print("-------store project embedding result success------", success)
+            if success:
+                logger.info(f"Stored embedding for file {file_uuid} in project {project_uuid}")
+            
+            return success
+        except Exception as e:
+            print("-------error storing project embedding------", str(e))
+            logger.error(f"Failed to store project embedding: {str(e)}")
+            return False
+    
+    async def search_project_context(self, project_uuid: str, query: str, 
+                                    top_k: Optional[int] = None) -> List[Dict[str, Any]]:
+        """
+        Search for relevant context in a project.
+        
+        Args:
+            project_uuid: UUID of the project to search
+            query: Query text to search for
+            top_k: Number of results to return (defaults to configured value)
+            
+        Returns:
+            List of relevant context with metadata
+        """
+        try:
+            # Generate query embedding
+            query_embedding = await self.generate_embedding(query)
+            
+            # Search for similar vectors
+            similar_vectors = await self.vector_db.search_similar(
+                collection_name=project_uuid,
+                query_vector=query_embedding,
+                top_k=top_k or self.top_k
+            )
+            
+            logger.info(f"Found {len(similar_vectors)} relevant contexts for query in project {project_uuid}")
+            return similar_vectors
+        except Exception as e:
+            logger.error(f"Failed to search project context: {str(e)}")
+            return []
+    
+    async def ensure_project_collection(self, project_uuid: str) -> bool:
+        """
+        Ensure that a collection exists for the given project.
+        
+        Args:
+            project_uuid: UUID of the project
+            
+        Returns:
+            bool: True if collection exists or was created successfully
+        """
+        try:
+            return await self.vector_db.create_collection(
+                collection_name=project_uuid,
+                dimension=self.embedding_dimension
+            )
+        except Exception as e:
+            logger.error(f"Failed to ensure project collection {project_uuid}: {str(e)}")
+            return False
+    
+    async def delete_project_embeddings(self, project_uuid: str, file_uuids: List[str]) -> bool:
+        """
+        Delete specific file embeddings from a project.
+        
+        Args:
+            project_uuid: UUID of the project
+            file_uuids: List of file UUIDs to delete
+            
+        Returns:
+            bool: True if successful, False otherwise
+        """
+        try:
+            # Prepare IDs for deletion
+            ids_to_delete = [f"{project_uuid}_{file_uuid}" for file_uuid in file_uuids]
+            
+            return await self.vector_db.delete_embeddings(
+                collection_name=project_uuid,
+                ids=ids_to_delete
+            )
+        except Exception as e:
+            logger.error(f"Failed to delete project embeddings: {str(e)}")
             return False
 
 

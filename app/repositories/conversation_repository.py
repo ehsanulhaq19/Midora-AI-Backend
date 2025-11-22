@@ -85,6 +85,7 @@ class ConversationRepository:
     def get_conversations_for_user(self, user_id: int, page: int = 1, per_page: int = 10, order_by: str = "created_at") -> Dict[str, Any]:
         """
         Get conversations for a specific user with pagination and ordering.
+        Excludes conversations that are linked to any project.
         
         Args:
             user_id: ID of the user
@@ -95,12 +96,26 @@ class ConversationRepository:
         Returns:
             Dict containing conversations data with pagination info
         """
+        from app.models.project_conversation import ProjectConversation
+        from sqlalchemy import not_
+        
         offset = (page - 1) * per_page
+        
+        # Subquery to get conversation IDs linked to projects (excluding soft deleted)
+        project_linked_subquery = self.db.query(ProjectConversation.conversation_id).filter(
+            ProjectConversation.deleted_at.is_(None)
+        ).distinct().subquery()
         
         conversations_query = self.db.query(Conversation).join(
             ConversationUser,
             Conversation.id == ConversationUser.conversation_id
-        ).filter(ConversationUser.user_id == user_id)
+        ).outerjoin(
+            project_linked_subquery,
+            Conversation.id == project_linked_subquery.c.conversation_id
+        ).filter(
+            ConversationUser.user_id == user_id,
+            project_linked_subquery.c.conversation_id.is_(None)
+        )
         
         # Apply ordering
         conversations_query = self._apply_ordering(conversations_query, order_by)
