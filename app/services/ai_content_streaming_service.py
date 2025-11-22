@@ -19,6 +19,7 @@ from app.services.query_categorization_service import QueryCategorizationService
 from app.services.conversation_embedding_service import ConversationEmbeddingService
 from app.services.project_embedding_service import ProjectEmbeddingService
 from app.services.project_service import ProjectService
+from app.services.vector_database_service import VectorDatabaseService
 from app.repositories.user_repository import UserRepository
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.utils.response_handler import make_json_serializable
@@ -59,6 +60,7 @@ class AIContentStreamingService:
         self.conversation_embedding_service = ConversationEmbeddingService(db)
         self.project_embedding_service = ProjectEmbeddingService(db)
         self.project_service = ProjectService(db)
+        self.vector_db_service = VectorDatabaseService()
         self.user_repo = UserRepository(db)
         self.file_write_service = FileWriteService(db)
         self.file_repository = FileRepository(db)
@@ -615,6 +617,7 @@ class AIContentStreamingService:
                     ctx["source"] = "project_file"
             
             logger.info(f"Retrieved {len(file_contexts)} contexts from project files and {len(all_contexts) - len(file_contexts)} contexts from project conversations for query")
+            
             return all_contexts
             
         except Exception as e:
@@ -678,6 +681,203 @@ class AIContentStreamingService:
                 formatted.append(f"   (from {created_at})")
         return formatted
 
+    async def _collect_all_context_chunks(
+        self,
+        recent_messages: List[Dict[str, Any]],
+        conversation_contexts: List[Dict[str, Any]] = None,
+        project_contexts: List[Dict[str, Any]] = None,
+        file_contents: List[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        """
+        Collect all context chunks with metadata for vector similarity search.
+        
+        Args:
+            recent_messages: Recent conversation messages
+            conversation_contexts: Relevant contexts from conversation vector search
+            project_contexts: Relevant contexts from project vector search
+            file_contents: List of file contents with metadata
+            
+        Returns:
+            List of context chunks with metadata
+        """
+        chunks = []
+        
+        bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
+        bot_user_id = bot_user_obj.id if bot_user_obj else None
+        
+        # Collect project contexts
+        if project_contexts:
+            filtered_project_contexts = self._filter_similar_contexts(project_contexts, "")
+            for context in filtered_project_contexts:
+                content = context.get("content", "")
+                if content and content.strip():
+                    chunks.append({
+                        "content": content,
+                        "type": "project_file",
+                        "metadata": {
+                            "created_at": context.get("created_at", ""),
+                            "file_id": context.get("file_id"),
+                            "source": context.get("source", "project_file")
+                        }
+                    })
+        
+        # Collect conversation contexts
+        if conversation_contexts:
+            filtered_conversation_contexts = self._filter_similar_contexts(conversation_contexts, "")
+            for context in filtered_conversation_contexts:
+                content = context.get("content", "")
+
+                if content and content.strip():
+                    chunks.append({
+                        "content": content,
+                        "type": context.get("content_type", "conversation"),
+                        "metadata": {
+                            "created_at": context.get("created_at", ""),
+                            "source": "conversation"
+                        }
+                    })
+        
+        # Collect recent messages
+        if recent_messages:
+            for message in reversed(recent_messages):
+                sender_id = message.get("sender_id")
+                if bot_user_id is not None:
+                    sender_type = "Assistant" if sender_id == bot_user_id else "User"
+                else:
+                    sender_type = "Assistant" if sender_id == 1 else "User"
+                
+                content = message.get("content", "")
+                if content and content.strip():
+                    chunks.append({
+                        "content": content,
+                        "type": f"recent_{sender_type.lower()}",
+                        "metadata": {
+                            "sender_type": sender_type,
+                            "source": "recent_messages"
+                        }
+                    })
+        
+        # Collect file contents
+        if file_contents:
+            for file_content in file_contents:
+                if file_content.get("success") or "content" in file_content:
+                    filename = file_content.get("filename", "unknown")
+                    content_type = file_content.get("content_type", "unknown")
+                    content = file_content.get("content", "")
+                    
+                    if content and content.strip():
+                        chunks.append({
+                            "content": content,
+                            "type": "file_attachment",
+                            "metadata": {
+                                "filename": filename,
+                                "content_type": content_type,
+                                "source": "attached_files"
+                            }
+                        })
+        
+        return chunks
+    
+    async def _select_relevant_chunks(
+        self,
+        chunks: List[Dict[str, Any]],
+        user_query: str,
+        max_chunks: int = 10,
+        max_process: int = 30
+    ) -> List[Dict[str, Any]]:
+        """
+        Select the most relevant chunks using vector similarity search.
+        
+        Args:
+            chunks: List of context chunks
+            user_query: User query to match against
+            max_chunks: Maximum number of chunks to return
+            max_process: Maximum number of chunks to process (for performance)
+            
+        Returns:
+            List of most relevant chunks sorted by relevance
+        """
+        if not chunks or not user_query:
+            return chunks[:max_chunks] if chunks else []
+        
+        # Limit the number of chunks to process for performance
+        chunks_to_process = chunks[:max_process] if len(chunks) > max_process else chunks
+        
+        try:
+            # Generate embedding for user query
+            query_embedding = await self.vector_db_service.generate_embedding(user_query)
+            
+            # Generate embeddings for chunks and calculate similarity
+            chunk_scores = []
+            for chunk in chunks_to_process:
+                try:
+                    chunk_content = chunk.get("content", "")
+                    if not chunk_content or not chunk_content.strip():
+                        continue
+                    
+                    # Truncate very long chunks for embedding computation only (preserve original for result)
+                    embedding_content = chunk_content[:2000] if len(chunk_content) > 2000 else chunk_content
+                    
+                    chunk_embedding = await self.vector_db_service.generate_embedding(embedding_content)
+                    
+                    # Calculate cosine similarity
+                    similarity = self._cosine_similarity(query_embedding, chunk_embedding)
+                    chunk_scores.append({
+                        "chunk": chunk,
+                        "similarity": similarity
+                    })
+                except Exception as e:
+                    logger.warning(f"Failed to generate embedding for chunk: {str(e)}")
+                    # Include chunk with low similarity if embedding fails
+                    chunk_scores.append({
+                        "chunk": chunk,
+                        "similarity": 0.0
+                    })
+            
+            # Sort by similarity (descending) and select top chunks
+            chunk_scores.sort(key=lambda x: x["similarity"], reverse=True)
+            selected_chunks = [item["chunk"] for item in chunk_scores[:max_chunks]]
+            
+            logger.debug(f"Selected {len(selected_chunks)} most relevant chunks from {len(chunks_to_process)} processed chunks (out of {len(chunks)} total)")
+            return selected_chunks
+            
+        except Exception as e:
+            logger.error(f"Failed to select relevant chunks using vector similarity: {str(e)}")
+            # Fallback: return first max_chunks chunks
+            return chunks[:max_chunks]
+    
+    def _cosine_similarity(self, vec1: List[float], vec2: List[float]) -> float:
+        """
+        Calculate cosine similarity between two vectors.
+        
+        Args:
+            vec1: First vector
+            vec2: Second vector
+            
+        Returns:
+            Cosine similarity score between 0 and 1
+        """
+        try:
+            if len(vec1) != len(vec2):
+                logger.warning(f"Vector length mismatch: {len(vec1)} vs {len(vec2)}")
+                return 0.0
+            
+            # Calculate dot product
+            dot_product = sum(a * b for a, b in zip(vec1, vec2))
+            
+            # Calculate norms
+            norm1 = sum(a * a for a in vec1) ** 0.5
+            norm2 = sum(b * b for b in vec2) ** 0.5
+            
+            if norm1 == 0 or norm2 == 0:
+                return 0.0
+            
+            similarity = dot_product / (norm1 * norm2)
+            return float(similarity)
+        except Exception as e:
+            logger.warning(f"Failed to calculate cosine similarity: {str(e)}")
+            return 0.0
+    
     async def _build_context_prompt(
         self,
         user_query: str,
@@ -688,7 +888,7 @@ class AIContentStreamingService:
         file_contents: List[Dict[str, Any]] = None
     ) -> str:
         """
-        Build a context-aware prompt combining recent messages, relevant contexts, project contexts, system instructions, and file contents.
+        Build a context-aware prompt by collecting all contexts and selecting the most relevant ones using vector similarity.
         
         Args:
             user_query: Current user query
@@ -699,105 +899,96 @@ class AIContentStreamingService:
             file_contents: List of file contents with metadata (optional)
             
         Returns:
-            Formatted context prompt
+            Formatted context prompt with only the most relevant contexts
         """
         try:
             context_parts = []
             
-            bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
-            bot_user_id = bot_user_obj.id if bot_user_obj else None
-            
+            # Always include system instructions if provided
             if system_instructions:
                 context_parts.append(f"System Instructions:\n{system_instructions}\n")
             
-            # Add project contexts if available
-            if project_contexts:
-                filtered_project_contexts = self._filter_similar_contexts(project_contexts, user_query)
-                if filtered_project_contexts:
-                    context_parts.append("Relevant Context from Project Files:")
-                    
-                    # Format project contexts (all are file content type)
-                    for i, context in enumerate(filtered_project_contexts[:5], 1):
-                        content = context.get("content", "")
-                        created_at = context.get("created_at", "")
-                        file_id = context.get("file_id")
-                        context_parts.append(f"{i}. Project File Content: {content[:500]}..." if len(content) > 500 else f"{i}. Project File Content: {content}")
-                        if created_at or file_id:
-                            metadata_parts = []
-                            if created_at:
-                                metadata_parts.append(f"from {created_at}")
-                            if file_id:
-                                metadata_parts.append(f"file_id: {file_id}")
-                            if metadata_parts:
-                                context_parts.append(f"   ({', '.join(metadata_parts)})")
-                    
-                    context_parts.append("")
+            # Collect all context chunks
+            all_chunks = await self._collect_all_context_chunks(
+                recent_messages=recent_messages,
+                conversation_contexts=conversation_contexts,
+                project_contexts=project_contexts,
+                file_contents=file_contents
+            )
             
-            # Add conversation contexts if available
-            if conversation_contexts:
-                filtered_conversation_contexts = self._filter_similar_contexts(conversation_contexts, user_query)
-                if filtered_conversation_contexts:
-                    context_parts.append("Relevant Context from Previous Conversations:")
-                    
-                    user_contexts = [ctx for ctx in filtered_conversation_contexts if ctx.get("content_type") in ["user_message", "file_attachment"]]
-                    ai_contexts = [ctx for ctx in filtered_conversation_contexts if ctx.get("content_type") == "ai_response"]
-                    
-                    start_idx = 1
-                    if user_contexts:
-                        context_parts.extend(self._format_context_section(user_contexts[:3], "User", start_idx))
-                        start_idx += len(user_contexts[:3])
-                    
-                    if ai_contexts:
-                        context_parts.extend(self._format_context_section(ai_contexts[:2], "Assistant", start_idx))
-                    
-                    context_parts.append("")
+            # Select most relevant chunks using vector similarity
+            relevant_chunks = await self._select_relevant_chunks(
+                chunks=all_chunks,
+                user_query=user_query,
+                max_chunks=10
+            )
             
-            # Add recent messages
-            if recent_messages:
+            # Group chunks by type for better formatting
+            project_chunks = [c for c in relevant_chunks if c.get("type") == "project_file"]
+            conversation_chunks = [c for c in relevant_chunks if c.get("type") in ["user_message", "file_attachment", "ai_response"]]
+            recent_chunks = [c for c in relevant_chunks if c.get("type", "").startswith("recent_")]
+            file_chunks = [c for c in relevant_chunks if c.get("type") == "file_attachment" and c.get("metadata", {}).get("source") == "attached_files"]
+            
+            # Format project contexts
+            if project_chunks:
+                context_parts.append("Relevant Context from Project Files:")
+                for i, chunk in enumerate(project_chunks[:5], 1):
+                    content = chunk.get("content", "")
+                    metadata = chunk.get("metadata", {})
+                    context_parts.append(f"{i}. Project File Content: {content[:500]}...")
+                    if metadata.get("created_at"):
+                        context_parts.append(f"   (from {metadata.get('created_at')})")
+                context_parts.append("")
+            
+            # Format conversation contexts
+            if conversation_chunks:
+                context_parts.append("Relevant Context from Previous Conversations:")
+                for i, chunk in enumerate(conversation_chunks[:5], 1):
+                    content = chunk.get("content", "")
+                    content_type = chunk.get("type", "unknown")
+                    sender_type = "User" if content_type in ["user_message", "file_attachment"] else "Assistant"
+                    context_parts.append(f"{i}. {sender_type}: {content[:500]}...")
+                context_parts.append("")
+            
+            # Format recent messages (limit to most recent 3-4)
+            if recent_chunks:
                 context_parts.append("Recent Conversation History:")
+                bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
+                bot_user_id = bot_user_obj.id if bot_user_obj else None
                 
-                for message in reversed(recent_messages):
-                    sender_id = message.get("sender_id")
-                    if bot_user_id is not None:
-                        sender_type = "Assistant" if sender_id == bot_user_id else "User"
-                    else:
-                        sender_type = "Assistant" if sender_id == 1 else "User"
-                        logger.warning("Bot user not found, using fallback sender type detection")
-                    
-                    content = message.get("content", "")
-                    context_parts.append(f"{sender_type}: {content}")
+                for chunk in recent_chunks[:4]:
+                    content = chunk.get("content", "")
+                    metadata = chunk.get("metadata", {})
+                    sender_type = metadata.get("sender_type", "User")
+                    context_parts.append(f"{sender_type}: {content[:300]}...")
                 context_parts.append("")
             
-            # Add file contents
-            if file_contents:
+            # Format file contents
+            if file_chunks:
                 context_parts.append("Attached Files:")
-                for i, file_content in enumerate(file_contents, 1):
-                    if file_content.get("success") or "content" in file_content:
-                        filename = file_content.get("filename", f"File {i}")
-                        content_type = file_content.get("content_type", "unknown")
-                        content = file_content.get("content", "")
-                        
-                        if content and content.strip():
-                            context_parts.append(f"{i}. {filename} ({content_type}):")
-                            context_parts.append(f"   {content.strip()}")
-                        else:
-                            context_parts.append(f"{i}. {filename} ({content_type}): [No readable content]")
+                for i, chunk in enumerate(file_chunks, 1):
+                    content = chunk.get("content", "")
+                    metadata = chunk.get("metadata", {})
+                    filename = metadata.get("filename", f"File {i}")
+                    content_type = metadata.get("content_type", "unknown")
+                    
+                    if content and content.strip():
+                        context_parts.append(f"{i}. {filename} ({content_type}):")
+                        context_parts.append(f"   {content[:500]}...")
                     else:
-                        filename = file_content.get("filename", f"File {i}")
-                        error = file_content.get("error", "Unknown error")
-                        context_parts.append(f"{i}. {filename}: [Error reading file: {error}]")
+                        context_parts.append(f"{i}. {filename} ({content_type}): [No readable content]")
                 context_parts.append("")
-                
+            
             context_parts.append(f"Current User Query: {user_query}")
             
-            total_contexts = len(conversation_contexts or []) + len(project_contexts or [])
+            total_chunks = len(relevant_chunks)
+            logger.debug(f"Context built with {total_chunks} relevant chunks selected from {len(all_chunks)} total chunks")
             
-            print("-----context parts----", context_parts)
-            logger.debug(f"Context built with {len(recent_messages)} recent messages, {len(conversation_contexts or [])} conversation contexts, and {len(project_contexts or [])} project contexts")
             return "\n".join(context_parts)
             
         except Exception as e:
             logger.error(f"Failed to build context prompt: {str(e)}")
+            # Fallback to simple query if context building fails
             return user_query
     
     
@@ -1203,15 +1394,15 @@ class AIContentStreamingService:
         try:
             context_lower = context_content.strip().lower()
             query_lower = current_query.strip().lower()
-            
             if context_lower == query_lower:
                 return True
             
-            if context_lower.startswith(query_lower) or query_lower.startswith(context_lower):
-                return True
+            # if context_lower.startswith(query_lower) or query_lower.startswith(context_lower):
+            #     return True
             
             context_words = set(context_lower.split())
             query_words = set(query_lower.split())
+            
             
             if len(query_words) > 0:
                 overlap_ratio = len(context_words.intersection(query_words)) / len(query_words)

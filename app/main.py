@@ -10,10 +10,6 @@ from app.commands.startup.run_startup_commands import run_startup_commands
 from app.middleware.logging_middleware import LoggingMiddleware
 from app.middleware.token_refresh_middleware import TokenRefreshMiddleware
 
-# Disable ChromaDB telemetry early in startup
-from app.commands.startup.disable_chromadb_telemetry import disable_chromadb_telemetry
-disable_chromadb_telemetry()
-
 init_database()
 
 logger = __import__('logging').getLogger(__name__)

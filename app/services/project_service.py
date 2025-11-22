@@ -312,7 +312,8 @@ class ProjectService:
                 conversations_data.append({
                     "name": conv.name,
                     "created_at": conv.created_at.isoformat() if conv.created_at else None,
-                    "uuid": conv.to_dict().get("encoded_uuid")
+                    "encoded_uuid": conv.to_dict().get("encoded_uuid"),
+                    "uuid": conv.to_dict().get("uuid")
                 })
             
             return {
@@ -376,7 +377,7 @@ class ProjectService:
                 return {
                     "success": True,
                     "message": "File already exists in project",
-                    "data": existing_project_file.to_dict()
+                    "data": file_data
                 }
             
             # Create project file relationship
@@ -417,7 +418,7 @@ class ProjectService:
             
             return {
                 "success": True,
-                "data": project_file.to_dict()
+                "data": file_data
             }
             
         except Exception as e:
