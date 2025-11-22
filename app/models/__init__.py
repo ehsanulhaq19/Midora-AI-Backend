@@ -22,6 +22,10 @@ from app.models.ai_model_query_category import AiModelQueryCategory
 from app.models.conversation_embedding import ConversationEmbedding
 from app.models.file import File
 from app.models.message_file import MessageFile
+from app.models.project import Project
+from app.models.project_file import ProjectFile
+from app.models.project_conversation import ProjectConversation
+from app.models.project_embedding import ProjectEmbedding
 
 __all__ = [
     "User", "VerifyToken", "VERIFY_TOKEN_TYPES", "Conversation", "ConversationUser", 
@@ -30,5 +34,6 @@ __all__ = [
     "STATUS_SUCCESS", "STATUS_FAILURE", "STATUS_DECLINED", "MODEL_SELECTION_AUTO", 
     "MODEL_SELECTION_MANUAL", "Role", "UserRole", "MarketingEmail",     "SSOProvider",
     "SSO_PROVIDER_GOOGLE", "SSO_PROVIDER_MICROSOFT",
-    "AiServiceProvider", "AiModel", "QueryCategory", "AiModelQueryCategory", "ConversationEmbedding", "File", "MessageFile"
+    "AiServiceProvider", "AiModel", "QueryCategory", "AiModelQueryCategory", "ConversationEmbedding", "File", "MessageFile",
+    "Project", "ProjectFile", "ProjectConversation", "ProjectEmbedding"
 ]

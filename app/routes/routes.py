@@ -18,6 +18,7 @@ from app.routes.v1.marketing_email_routes import router as marketing_email_route
 from app.routes.v1.ai_service_provider_routes import router as ai_service_provider_router
 from app.routes.v1.ai_model_routes import router as ai_model_router
 from app.routes.v1.file_routes import router as file_router
+from app.routes.v1.project_routes import router as project_router
 from app.websocket.routes import router as websocket_router
 
 router = APIRouter()
@@ -48,6 +49,9 @@ router.include_router(ai_model_router, prefix="/ai-models", tags=["AI Model Mana
 
 # File Management Routes
 router.include_router(file_router, prefix="/files", tags=["File Management"])
+
+# Project Management Routes
+router.include_router(project_router, prefix="/projects", tags=["Project Management"])
 
 # # Query Usage Routes
 # router.include_router(query_usage_router, prefix="/v1", tags=["Query Usage Management"])

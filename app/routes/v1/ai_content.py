@@ -62,11 +62,13 @@ class ContentGenerationRequest(BaseModel):
     stream: Optional[bool] = False
     ai_model_uuid: Optional[str] = None
     file_uuids: Optional[List[str]] = None
+    project_uuid: Optional[str] = None
 
 class RegenerateRequest(BaseModel):
     """Request model for message regeneration"""
     message_uuid: str
     ai_model_uuid: Optional[str] = None
+    project_uuid: Optional[str] = None
 
 class LocalModelRequest(BaseModel):
     """Request model for local model content generation"""
@@ -134,6 +136,18 @@ async def generate_content_stream(
     
     conversation_uuid = request.conversation_uuid
     conversation_original_uuid = None
+    project_original_uuid = None
+    
+    # Decode project UUID if provided
+    if request.project_uuid:
+        try:
+            project_original_uuid = uuid_service.decode_uuid(request.project_uuid)
+        except ValueError:
+            raise_http_exception(
+                error_type=ERROR_INVALID_CONVERSATION_UUID,
+                custom_message="Invalid project UUID format",
+                error_id="AI_GEN_STREAM_005"
+            )
     
     if not conversation_uuid:
         conversation_result = conversation_service.create_conversation(
@@ -164,6 +178,19 @@ async def generate_content_stream(
             error_id="AI_GEN_STREAM_004"
         )
     conv_repo.add_conversation_users(conversation.id, [current_user["id"], bot_user_obj.id])
+    
+    # Link conversation to project if project_uuid is provided
+    if project_original_uuid:
+        from app.services.project_service import ProjectService
+        project_service = ProjectService(db)
+        link_result = project_service.link_conversation_to_project(
+            project_uuid=project_original_uuid,
+            conversation_id=conversation.id,
+            user_id=current_user["id"]
+        )
+        if not link_result.get("success"):
+            logger.warning(f"Failed to link conversation to project: {link_result.get('error_message', 'Unknown error')}")
+            # Don't fail the request if linking fails, just log a warning
     
     user_message_result = message_service.create_message(
         content=request.query,
@@ -238,7 +265,15 @@ async def generate_content_stream(
             # Read file contents for local model
             try:
                 file_read_service = FileReadService(db)
-                files_result = await file_read_service.read_multiple_files_content(request.file_uuids)
+                decoded_file_uuids = []
+                for file_uuid in request.file_uuids:
+                    try:
+                        decoded_file_uuid = uuid_service.decode_uuid(file_uuid)
+                        decoded_file_uuids.append(file_uuid)
+                    except ValueError:
+                        logger.warning(f"Invalid file UUID format for reading: {file_uuid}")
+                        
+                files_result = await file_read_service.read_multiple_files_content(decoded_file_uuids)
                 if files_result.get("success"):
                     file_contents = files_result.get("data", {}).get("files", [])
             except Exception as e:
@@ -347,6 +382,15 @@ async def generate_content_stream(
         async def ai_producer():
             nonlocal actual_ai_started, ai_done, initial_metadata_sent
             try:
+                decoded_file_uuids = []
+                if request.file_uuids:
+                    for file_uuid in request.file_uuids:
+                        try:
+                            decoded_file_uuid = uuid_service.decode_uuid(file_uuid)
+                            decoded_file_uuids.append(decoded_file_uuid)
+                        except ValueError:
+                            logger.warning(f"Invalid file UUID format for AI producer: {file_uuid}")
+                            
                 async for chunk in streaming_service.generate_stream(
                     user_query=request.query,
                     user_id=current_user["id"],
@@ -355,7 +399,8 @@ async def generate_content_stream(
                     user_message_uuid=user_message_data.get("uuid"),
                     user_message_data=user_message_data,
                     ai_model_uuid=request.ai_model_uuid,
-                    file_uuids=request.file_uuids
+                    file_uuids=decoded_file_uuids,
+                    project_uuid=project_original_uuid
                 ):
                     chunk_str = chunk.strip()
                     if chunk_str.startswith("data: "):
@@ -535,6 +580,36 @@ async def regenerate_content_stream(
     conversation_original_uuid = conversation_result.uuid
     conversation_uuid = uuid_service.encode_uuid(conversation_original_uuid)
     
+    # Get conversation object for linking
+    from app.repositories.conversation_repository import ConversationRepository
+    conv_repo = ConversationRepository(db)
+    conversation = conv_repo.get_conversation_by_uuid(conversation_original_uuid)
+    
+    # Decode project UUID if provided
+    project_original_uuid = None
+    if request.project_uuid:
+        try:
+            project_original_uuid = uuid_service.decode_uuid(request.project_uuid)
+        except ValueError:
+            raise_http_exception(
+                error_type=ERROR_INVALID_CONVERSATION_UUID,
+                custom_message="Invalid project UUID format",
+                error_id="AI_REGENERATE_STREAM_006"
+            )
+    
+    # Link conversation to project if project_uuid is provided
+    if project_original_uuid and conversation:
+        from app.services.project_service import ProjectService
+        project_service = ProjectService(db)
+        link_result = project_service.link_conversation_to_project(
+            project_uuid=project_original_uuid,
+            conversation_id=conversation.id,
+            user_id=current_user["id"]
+        )
+        if not link_result.get("success"):
+            logger.warning(f"Failed to link conversation to project: {link_result.get('error_message', 'Unknown error')}")
+            # Don't fail the request if linking fails, just log a warning
+    
     # Get file attachments from the parent message
     file_uuids = []
     file_contents = []
@@ -552,7 +627,15 @@ async def regenerate_content_stream(
                     # Read file contents for local model
                     try:
                         file_read_service = FileReadService(db)
-                        files_result_read = await file_read_service.read_multiple_files_content(file_uuids)
+                        decoded_file_uuids = []
+                        for file_uuid in file_uuids:
+                            try:
+                                decoded_file_uuid = uuid_service.decode_uuid(file_uuid)
+                                decoded_file_uuids.append(decoded_file_uuid)
+                            except ValueError:
+                                logger.warning(f"Invalid file UUID format for reading: {file_uuid}")
+                                
+                        files_result_read = await file_read_service.read_multiple_files_content(decoded_file_uuids)
                         if files_result_read.get("success"):
                             file_contents = files_result_read.get("data", {}).get("files", [])
                     except Exception as e:
@@ -669,6 +752,7 @@ async def regenerate_content_stream(
                     user_message_data=parent_message_data,
                     ai_model_uuid=request.ai_model_uuid,
                     file_uuids=file_uuids,
+                    project_uuid=project_original_uuid,
                     skip_file_embedding=True  # Skip file embedding for regeneration
                 ):
                     chunk_str = chunk.strip()

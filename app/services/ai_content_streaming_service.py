@@ -17,6 +17,8 @@ from app.services.query_usage_service import QueryUsageService
 from app.services.ai_status_message_service import AIStatusMessageService
 from app.services.query_categorization_service import QueryCategorizationService
 from app.services.conversation_embedding_service import ConversationEmbeddingService
+from app.services.project_embedding_service import ProjectEmbeddingService
+from app.services.project_service import ProjectService
 from app.repositories.user_repository import UserRepository
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.utils.response_handler import make_json_serializable
@@ -55,6 +57,8 @@ class AIContentStreamingService:
         self.status_message_service = AIStatusMessageService()
         self.query_categorization_service = QueryCategorizationService(db)
         self.conversation_embedding_service = ConversationEmbeddingService(db)
+        self.project_embedding_service = ProjectEmbeddingService(db)
+        self.project_service = ProjectService(db)
         self.user_repo = UserRepository(db)
         self.file_write_service = FileWriteService(db)
         self.file_repository = FileRepository(db)
@@ -529,22 +533,168 @@ class AIContentStreamingService:
         except Exception as e:
             logger.error(f"Failed to retrieve conversation context: {str(e)}")
             return []
+    
+    async def _retrieve_project_context(
+        self,
+        project_uuid: str,
+        user_query: str,
+        user_id: int,
+        top_k: int = 5
+    ) -> List[Dict[str, Any]]:
+        """
+        Retrieve relevant context from project files and project conversations using vector similarity.
+        
+        Args:
+            project_uuid: Original project UUID
+            user_query: User query to search for similar context
+            user_id: ID of the user requesting access
+            top_k: Number of relevant contexts to retrieve per source (files and conversations)
+            
+        Returns:
+            List of relevant context dictionaries from both project files and conversations
+        """
+        try:
+            project_result = self.project_service.get_project_by_uuid(project_uuid, user_id)
+            if not project_result.get("success"):
+                logger.warning(f"Failed to get project {project_uuid} for context retrieval")
+                return []
+            
+            all_contexts = []
+            
+            # Retrieve contexts from project files
+            file_contexts = await self.project_embedding_service.search_project_context(
+                project_uuid=project_uuid,
+                query=user_query,
+                top_k=top_k
+            )
+            all_contexts.extend(file_contexts)
+            
+            # Retrieve project conversations
+            conversations_result = self.project_service.get_project_conversations(
+                project_uuid=project_uuid,
+                user_id=user_id,
+                page=1,
+                per_page=50  # Get up to 50 conversations to search
+            )
+            
+            if conversations_result.get("success"):
+                conversations_data = conversations_result.get("data", {}).get("items", [])
+                
+                # Retrieve contexts from each project conversation
+                for conv_data in conversations_data:
+                    conv_original_uuid = conv_data.get("uuid")
+                    if not conv_original_uuid:
+                        continue
+                    
+                    try:
+                        # Search for relevant contexts in this conversation
+                        conv_contexts = await self.conversation_embedding_service.search_conversation_context(
+                            conversation_uuid=conv_original_uuid,
+                            query=user_query,
+                            top_k=top_k
+                        )
+                        
+                        # Add metadata to indicate these are from project conversations
+                        for ctx in conv_contexts:
+                            ctx["source"] = "project_conversation"
+                            ctx["conversation_uuid"] = conv_original_uuid
+                            ctx["conversation_name"] = conv_data.get("name", "Unknown")
+                        
+                        all_contexts.extend(conv_contexts)
+                        
+                    except ValueError:
+                        logger.warning(f"Failed to decode conversation UUID {conv_original_uuid}")
+                        continue
+                    except Exception as e:
+                        logger.warning(f"Failed to retrieve context from conversation {conv_original_uuid}: {str(e)}")
+                        continue
+            
+            # Mark file contexts with source
+            for ctx in file_contexts:
+                if "source" not in ctx:
+                    ctx["source"] = "project_file"
+            
+            logger.info(f"Retrieved {len(file_contexts)} contexts from project files and {len(all_contexts) - len(file_contexts)} contexts from project conversations for query")
+            return all_contexts
+            
+        except Exception as e:
+            logger.error(f"Failed to retrieve project context: {str(e)}")
+            return []
+    
+    def _filter_similar_contexts(
+        self,
+        contexts: List[Dict[str, Any]],
+        user_query: str
+    ) -> List[Dict[str, Any]]:
+        """
+        Filter out contexts that are too similar to the current query.
+        
+        Args:
+            contexts: List of context dictionaries
+            user_query: Current user query
+            
+        Returns:
+            Filtered list of contexts
+        """
+        filtered_contexts = []
+        filtered_count = 0
+        
+        for context in contexts:
+            context_content = context.get("content", "")
+            if not self._is_similar_query(context_content, user_query):
+                filtered_contexts.append(context)
+            else:
+                filtered_count += 1
+                logger.debug(f"Filtered out similar context: '{context_content[:50]}...' (similar to current query)")
+        
+        if filtered_count > 0:
+            logger.info(f"Filtered out {filtered_count} contexts that were too similar to current query")
+        
+        return filtered_contexts
+    
+    def _format_context_section(
+        self,
+        contexts: List[Dict[str, Any]],
+        context_type: str,
+        start_index: int = 1
+    ) -> List[str]:
+        """
+        Format contexts into readable text sections.
+        
+        Args:
+            contexts: List of context dictionaries
+            context_type: Type of context section (e.g., "User", "Assistant", "Project")
+            start_index: Starting index for numbering
+            
+        Returns:
+            List of formatted context strings
+        """
+        formatted = []
+        for i, context in enumerate(contexts, start_index):
+            content = context.get("content", "")
+            created_at = context.get("created_at", "")
+            formatted.append(f"{i}. {context_type}: {content}")
+            if created_at:
+                formatted.append(f"   (from {created_at})")
+        return formatted
 
     async def _build_context_prompt(
         self,
         user_query: str,
         recent_messages: List[Dict[str, Any]],
-        relevant_contexts: List[Dict[str, Any]],
+        conversation_contexts: List[Dict[str, Any]] = None,
+        project_contexts: List[Dict[str, Any]] = None,
         system_instructions: str = None,
         file_contents: List[Dict[str, Any]] = None
     ) -> str:
         """
-        Build a context-aware prompt combining recent messages, relevant contexts, system instructions, and file contents.
+        Build a context-aware prompt combining recent messages, relevant contexts, project contexts, system instructions, and file contents.
         
         Args:
             user_query: Current user query
             recent_messages: Recent conversation messages (excluding current query)
-            relevant_contexts: Relevant contexts from vector search
+            conversation_contexts: Relevant contexts from conversation vector search (optional)
+            project_contexts: Relevant contexts from project vector search (optional)
             system_instructions: System instructions (optional)
             file_contents: List of file contents with metadata (optional)
             
@@ -560,39 +710,49 @@ class AIContentStreamingService:
             if system_instructions:
                 context_parts.append(f"System Instructions:\n{system_instructions}\n")
             
-            if relevant_contexts:
-                context_parts.append("Relevant Context from Previous Conversations:")
-                
-                filtered_contexts = []
-                filtered_count = 0
-                for context in relevant_contexts:
-                    context_content = context.get("content", "")
-                    if not self._is_similar_query(context_content, user_query):
-                        filtered_contexts.append(context)
-                    else:
-                        filtered_count += 1
-                        logger.debug(f"Filtered out similar context: '{context_content[:50]}...' (similar to current query)")
-                
-                if filtered_count > 0:
-                    logger.info(f"Filtered out {filtered_count} contexts that were too similar to current query")
-                
-                user_contexts = [ctx for ctx in filtered_contexts if ctx.get("content_type") == "user_message" or ctx.get("content_type") == "file_attachment"]
-                ai_contexts = [ctx for ctx in filtered_contexts if ctx.get("content_type") == "ai_response"]
-                for i, context in enumerate(user_contexts[:3], 1):
-                    content = context.get("content", "")
-                    created_at = context.get("created_at", "")
-                    context_parts.append(f"{i}. User: {content}")
-                    if created_at:
-                        context_parts.append(f"   (from {created_at})")
-                for i, context in enumerate(ai_contexts[:2], len(user_contexts[:3]) + 1):
-                    content = context.get("content", "")
-                    created_at = context.get("created_at", "")
-                    context_parts.append(f"{i}. Assistant: {content}")
-                    if created_at:
-                        context_parts.append(f"   (from {created_at})")
-                        
-                context_parts.append("")
-                
+            # Add project contexts if available
+            if project_contexts:
+                filtered_project_contexts = self._filter_similar_contexts(project_contexts, user_query)
+                if filtered_project_contexts:
+                    context_parts.append("Relevant Context from Project Files:")
+                    
+                    # Format project contexts (all are file content type)
+                    for i, context in enumerate(filtered_project_contexts[:5], 1):
+                        content = context.get("content", "")
+                        created_at = context.get("created_at", "")
+                        file_id = context.get("file_id")
+                        context_parts.append(f"{i}. Project File Content: {content[:500]}..." if len(content) > 500 else f"{i}. Project File Content: {content}")
+                        if created_at or file_id:
+                            metadata_parts = []
+                            if created_at:
+                                metadata_parts.append(f"from {created_at}")
+                            if file_id:
+                                metadata_parts.append(f"file_id: {file_id}")
+                            if metadata_parts:
+                                context_parts.append(f"   ({', '.join(metadata_parts)})")
+                    
+                    context_parts.append("")
+            
+            # Add conversation contexts if available
+            if conversation_contexts:
+                filtered_conversation_contexts = self._filter_similar_contexts(conversation_contexts, user_query)
+                if filtered_conversation_contexts:
+                    context_parts.append("Relevant Context from Previous Conversations:")
+                    
+                    user_contexts = [ctx for ctx in filtered_conversation_contexts if ctx.get("content_type") in ["user_message", "file_attachment"]]
+                    ai_contexts = [ctx for ctx in filtered_conversation_contexts if ctx.get("content_type") == "ai_response"]
+                    
+                    start_idx = 1
+                    if user_contexts:
+                        context_parts.extend(self._format_context_section(user_contexts[:3], "User", start_idx))
+                        start_idx += len(user_contexts[:3])
+                    
+                    if ai_contexts:
+                        context_parts.extend(self._format_context_section(ai_contexts[:2], "Assistant", start_idx))
+                    
+                    context_parts.append("")
+            
+            # Add recent messages
             if recent_messages:
                 context_parts.append("Recent Conversation History:")
                 
@@ -608,6 +768,7 @@ class AIContentStreamingService:
                     context_parts.append(f"{sender_type}: {content}")
                 context_parts.append("")
             
+            # Add file contents
             if file_contents:
                 context_parts.append("Attached Files:")
                 for i, file_content in enumerate(file_contents, 1):
@@ -628,7 +789,11 @@ class AIContentStreamingService:
                 context_parts.append("")
                 
             context_parts.append(f"Current User Query: {user_query}")
-            logger.debug(f"Context built with {len(recent_messages)} recent messages and {len(relevant_contexts)} relevant contexts")
+            
+            total_contexts = len(conversation_contexts or []) + len(project_contexts or [])
+            
+            print("-----context parts----", context_parts)
+            logger.debug(f"Context built with {len(recent_messages)} recent messages, {len(conversation_contexts or [])} conversation contexts, and {len(project_contexts or [])} project contexts")
             return "\n".join(context_parts)
             
         except Exception as e:
@@ -830,6 +995,200 @@ class AIContentStreamingService:
             "has_file_tags": True
         }
     
+    async def _stream_content_with_parser(
+        self,
+        content: str,
+        streaming_parser: Dict[str, Any] = None
+    ) -> AsyncGenerator[str, None]:
+        """
+        Stream content with optional file tag parsing and filtering.
+        
+        Args:
+            content: Content to stream
+            streaming_parser: Optional streaming parser for file tag handling
+            
+        Yields:
+            SSE formatted content chunks
+        """
+        if streaming_parser:
+            for i in range(0, len(content), 50):
+                chunk = content[i:i+50]
+                content_to_yield = streaming_parser["process_chunk_for_streaming"](chunk)
+                if content_to_yield:
+                    chunk_data = {"type": "content", "chunk": content_to_yield}
+                    yield f"data: {json.dumps(chunk_data)}\n\n"
+                    streaming_parser["add_chunk"](chunk)
+                await asyncio.sleep(0.01)
+            
+            remaining_content = streaming_parser["flush_streaming_buffer"]()
+            if remaining_content:
+                chunk_data = {"type": "content", "chunk": remaining_content}
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+        else:
+            for i in range(0, len(content), 50):
+                chunk = content[i:i+50]
+                chunk_data = {"type": "content", "chunk": chunk}
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+                await asyncio.sleep(0.01)
+    
+    async def _stream_additional_message(
+        self,
+        additional_message: str
+    ) -> AsyncGenerator[str, None]:
+        """
+        Stream additional message word by word.
+        
+        Args:
+            additional_message: Additional message to stream
+            
+        Yields:
+            SSE formatted content chunks
+        """
+        if not additional_message:
+            return
+        
+        words = additional_message.split()
+        for word in words:
+            if word:
+                chunk_data = {"type": "content", "chunk": word + " "}
+                yield f"data: {json.dumps(chunk_data)}\n\n"
+                await asyncio.sleep(0.02)
+    
+    async def _finalize_stream_with_save(
+        self,
+        full_content: str,
+        parsed_file_content: Dict[str, Any],
+        user_query: str,
+        user_id: int,
+        conversation_original_uuid: str,
+        user_message_uuid: str,
+        selected_model: str,
+        selected_provider: str,
+        query_category: str,
+        rank: int,
+        model_selection_type: int,
+        categorization_input_tokens: int,
+        categorization_output_tokens: int,
+        output_file_format: str,
+        engaging_message: str,
+        file_contents: List[Dict[str, Any]],
+        skip_file_embedding: bool,
+        conversation_uuid: str
+    ) -> AsyncGenerator[str, None]:
+        """
+        Save content to database and vector DB, then yield completion message.
+        
+        Args:
+            full_content: Full content to save
+            parsed_file_content: Parsed file content (if file tags present)
+            user_query: Original user query
+            user_id: User ID
+            conversation_original_uuid: Original conversation UUID
+            user_message_uuid: User message UUID
+            selected_model: Selected AI model
+            selected_provider: Selected AI provider
+            query_category: Query category
+            rank: Complexity rank
+            model_selection_type: Model selection type (0=auto, 1=manual)
+            categorization_input_tokens: Input tokens from categorization
+            categorization_output_tokens: Output tokens from categorization
+            output_file_format: Output file format (if applicable)
+            engaging_message: Engaging message (if applicable)
+            file_contents: List of file contents
+            skip_file_embedding: Whether to skip file embeddings
+            conversation_uuid: Encoded conversation UUID
+            
+        Yields:
+            SSE formatted completion message
+        """
+        save_result = await self._save_to_database(
+            content=full_content,
+            parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
+            user_id=user_id,
+            conversation_original_uuid=conversation_original_uuid,
+            user_message_uuid=user_message_uuid,
+            user_query=user_query,
+            selected_model=selected_model,
+            selected_provider=selected_provider,
+            query_category=query_category,
+            model_selection_type=model_selection_type,
+            categorization_input_tokens=categorization_input_tokens,
+            categorization_output_tokens=categorization_output_tokens,
+            output_file_format=output_file_format,
+            engaging_message=engaging_message
+        )
+        
+        if save_result.get("success"):
+            additional_message = save_result.get("data", {}).get("additional_message")
+            if additional_message:
+                async for chunk in self._stream_additional_message(additional_message):
+                    yield chunk
+        
+        completion_data = {
+            "type": "completion",
+            "model_used": selected_model,
+            "query_category": query_category,
+            "selected_provider": selected_provider,
+            "selected_model": selected_model,
+            "rank": rank,
+            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
+        }
+        yield f"data: {json.dumps(completion_data)}\n\n"
+        
+        if save_result.get("success"):
+            vector_content = full_content
+            if parsed_file_content and parsed_file_content.get("has_file_tags"):
+                vector_content = parsed_file_content.get("before_file_start", "") + \
+                               parsed_file_content.get("file_content", "") + \
+                               parsed_file_content.get("after_file_end", "")
+            
+            await self._save_to_vector_db(
+                content=vector_content,
+                user_query=user_query,
+                conversation_original_uuid=conversation_original_uuid,
+                parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
+                ai_message_uuid=save_result.get("data", {}).get("ai_message_uuid"),
+                selected_model=selected_model,
+                selected_provider=selected_provider,
+                query_category=query_category,
+                model_selection_type=model_selection_type,
+                file_contents=file_contents,
+                skip_file_embedding=skip_file_embedding
+            )
+    
+    def _get_content_from_result(
+        self,
+        result: Dict[str, Any],
+        streaming_parser: Dict[str, Any] = None
+    ) -> tuple[str, Dict[str, Any]]:
+        """
+        Extract and parse content from result, handling file tags if present.
+        
+        Args:
+            result: Result dictionary
+            streaming_parser: Optional streaming parser for file tag handling
+            
+        Returns:
+            Tuple of (content, parsed_file_content)
+        """
+        content = result.get("ai_message", result.get("content", ""))
+        parsed_file_content = None
+        
+        if content and streaming_parser:
+            parsed_file_content = streaming_parser["get_parsed_content"]()
+            if parsed_file_content.get("has_file_tags"):
+                content = parsed_file_content.get("before_file_start", "") + \
+                         parsed_file_content.get("file_content", "") + \
+                         parsed_file_content.get("after_file_end", "")
+        elif content:
+            parsed_file_content = self._parse_file_content_tags(content)
+            if parsed_file_content.get("has_file_tags"):
+                content = parsed_file_content.get("before_file_start", "") + \
+                         parsed_file_content.get("file_content", "") + \
+                         parsed_file_content.get("after_file_end", "")
+        
+        return content, parsed_file_content
+    
     def _is_similar_query(self, context_content: str, current_query: str) -> bool:
         """
         Check if the context content is too similar to the current query.
@@ -865,6 +1224,81 @@ class AIContentStreamingService:
             logger.warning(f"Error in similarity check: {str(e)}")
             return False
 
+    async def _retrieve_all_contexts(
+        self,
+        conversation_original_uuid: str,
+        project_uuid: str,
+        user_query: str,
+        user_id: int,
+        conversation_top_k: int = 5,
+        project_top_k: int = 5
+    ) -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        """
+        Retrieve contexts from both conversation and project.
+        
+        Args:
+            conversation_original_uuid: Original conversation UUID
+            project_uuid: Original project UUID (optional)
+            user_query: User query to search for similar context
+            user_id: ID of the user requesting access
+            conversation_top_k: Number of conversation contexts to retrieve
+            project_top_k: Number of project contexts to retrieve
+            
+        Returns:
+            Tuple of (conversation_contexts, project_contexts)
+        """
+        conversation_contexts = []
+        project_contexts = []
+        
+        # Retrieve conversation contexts
+        if conversation_original_uuid:
+            conversation_contexts = await self._retrieve_conversation_context(
+                conversation_original_uuid=conversation_original_uuid,
+                user_query=user_query,
+                user_id=user_id,
+                top_k=conversation_top_k
+            )
+        
+        # Retrieve project contexts if project_uuid is provided
+        if project_uuid:
+            project_contexts = await self._retrieve_project_context(
+                project_uuid=project_uuid,
+                user_query=user_query,
+                user_id=user_id,
+                top_k=project_top_k
+            )
+        
+        return conversation_contexts, project_contexts
+    
+    async def _read_file_contents(
+        self,
+        file_uuids: List[str]
+    ) -> List[Dict[str, Any]]:
+        """
+        Read contents of multiple files.
+        
+        Args:
+            file_uuids: List of encoded file UUIDs
+            
+        Returns:
+            List of file content dictionaries
+        """
+        try:
+            if not file_uuids:
+                return []
+            
+            from app.services.file_read.file_read_service import FileReadService
+            file_read_service = FileReadService(self.db)
+            files_result = await file_read_service.read_multiple_files_content(file_uuids)
+            
+            if files_result.get("success"):
+                return files_result.get("data", {}).get("files", [])
+            
+            return []
+        except Exception as e:
+            logger.error(f"Failed to read file contents: {str(e)}")
+            return []
+
     async def generate_stream(
         self,
         user_query: str,
@@ -875,6 +1309,7 @@ class AIContentStreamingService:
         user_message_data: Dict[str, Any],
         ai_model_uuid: str = None,
         file_uuids: List[str] = None,
+        project_uuid: str = None,
         skip_file_embedding: bool = False
     ) -> AsyncGenerator[str, None]:
         """
@@ -889,23 +1324,14 @@ class AIContentStreamingService:
             user_message_data: User message data
             ai_model_uuid: Optional encoded AI model UUID (manual mode)
             file_uuids: List of encoded file UUIDs to process
+            project_uuid: Optional original project UUID for project context
             skip_file_embedding: Whether to skip creating file embeddings
             
         Yields:
             SSE formatted stream messages
         """
         try:
-            file_contents = []
-            if file_uuids:
-                try:
-                    from app.services.file_read.file_read_service import FileReadService
-                    file_read_service = FileReadService(self.db)
-                    files_result = await file_read_service.read_multiple_files_content(file_uuids)
-                    
-                    if files_result.get("success"):
-                        file_contents = files_result.get("data", {}).get("files", [])
-                except Exception as e:
-                    logger.error(f"Failed to read file contents: {str(e)}")
+            file_contents = await self._read_file_contents(file_uuids)
             
             metadata = {
                 "type": "initial_metadata",
@@ -921,13 +1347,14 @@ class AIContentStreamingService:
             if ai_model_uuid:
                 async for chunk in self._handle_manual_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_uuid, user_message_data, ai_model_uuid, file_contents, skip_file_embedding
+                    user_message_uuid, user_message_data, ai_model_uuid, file_contents, 
+                    project_uuid, skip_file_embedding
                 ):
                     yield chunk
             else:
                 async for chunk in self._handle_auto_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_uuid, user_message_data, file_contents, skip_file_embedding
+                    user_message_uuid, user_message_data, file_contents, project_uuid, skip_file_embedding
                 ):
                     yield chunk
                     
@@ -946,6 +1373,7 @@ class AIContentStreamingService:
         user_message_data: Dict[str, Any],
         ai_model_uuid: str,
         file_contents: List[Dict[str, Any]] = None,
+        project_uuid: str = None,
         skip_file_embedding: bool = False
     ) -> AsyncGenerator[str, None]:
         """
@@ -993,11 +1421,14 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(metadata_data)}\n\n"
         
-        relevant_contexts = await self._retrieve_conversation_context(
+        # Retrieve contexts from conversation and project
+        conversation_contexts, project_contexts = await self._retrieve_all_contexts(
             conversation_original_uuid=conversation_original_uuid,
+            project_uuid=project_uuid,
             user_query=user_query,
             user_id=user_id,
-            top_k=10
+            conversation_top_k=10,
+            project_top_k=5
         )
         
         recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
@@ -1012,7 +1443,8 @@ class AIContentStreamingService:
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
             recent_messages=recent_messages,
-            relevant_contexts=relevant_contexts,
+            conversation_contexts=conversation_contexts,
+            project_contexts=project_contexts,
             file_contents=file_contents
         )
         
@@ -1187,6 +1619,7 @@ class AIContentStreamingService:
         user_message_uuid: str,
         user_message_data: Dict[str, Any],
         file_contents: List[Dict[str, Any]] = None,
+        project_uuid: str = None,
         skip_file_embedding: bool = False
     ) -> AsyncGenerator[str, None]:
         """
@@ -1203,11 +1636,14 @@ class AIContentStreamingService:
         Yields:
             SSE formatted stream messages
         """
-        relevant_contexts = await self._retrieve_conversation_context(
+        # Retrieve contexts from conversation and project
+        conversation_contexts, project_contexts = await self._retrieve_all_contexts(
             conversation_original_uuid=conversation_original_uuid,
+            project_uuid=project_uuid,
             user_query=user_query,
             user_id=user_id,
-            top_k=10
+            conversation_top_k=10,
+            project_top_k=5
         )
         
         recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=15)
@@ -1222,7 +1658,8 @@ class AIContentStreamingService:
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
             recent_messages=recent_messages,
-            relevant_contexts=relevant_contexts,
+            conversation_contexts=conversation_contexts,
+            project_contexts=project_contexts,
             file_contents=file_contents
         )
         
@@ -1254,7 +1691,7 @@ class AIContentStreamingService:
         categorization_input_tokens = result.get("input_tokens", 0)
         categorization_output_tokens = result.get("output_tokens", 0)
         output_file_format = result.get("output_file_format")
-        print("--------------output_file_format----------", output_file_format)
+        
         deepseek_info = self.query_categorization_service.get_default_deepseek_model()
         default_provider = deepseek_info.get("provider_name", "DeepSeek")
         default_model = deepseek_info.get("model_name", "deepseek-chat")
@@ -1272,7 +1709,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, user_message_uuid, user_message_data,
                 default_provider, default_model, query_category,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format
+                file_contents, skip_file_embedding, output_file_format, None, project_uuid
             ):
                 if streaming_parser_auto and chunk.startswith("data: "):
                     try:
@@ -1313,7 +1750,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
+                file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid
             ):
                 if streaming_parser_auto and chunk.startswith("data: "):
                     try:
@@ -1354,7 +1791,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, system_prompt=file_system_prompt, engaging_message=engaging_message
+                file_contents, skip_file_embedding, output_file_format, file_system_prompt, engaging_message, project_uuid
             ):
                 if streaming_parser_auto and chunk.startswith("data: "):
                     try:
@@ -1395,7 +1832,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
+                file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid
             ):
                 if streaming_parser_auto and chunk.startswith("data: "):
                     try:
@@ -1441,7 +1878,7 @@ class AIContentStreamingService:
             fallback_result, user_id, conversation_uuid, conversation_original_uuid,
             user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
             categorization_input_tokens, categorization_output_tokens,
-            file_contents, skip_file_embedding, output_file_format, engaging_message=engaging_message
+            file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid
         ):
             if streaming_parser_auto and chunk.startswith("data: "):
                 try:
@@ -1491,7 +1928,8 @@ class AIContentStreamingService:
         file_contents: List[Dict[str, Any]] = None,
         skip_file_embedding: bool = False,
         output_file_format: str = None,
-        system_prompt: str = None
+        system_prompt: str = None,
+        project_uuid: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle unethical query response.
@@ -1551,7 +1989,8 @@ class AIContentStreamingService:
         file_contents: List[Dict[str, Any]] = None,
         skip_file_embedding: bool = False,
         output_file_format: str = None,
-        engaging_message: str = None
+        engaging_message: str = None,
+        project_uuid: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle low rank query (≤ 30) with direct DeepSeek answer.
@@ -1585,99 +2024,39 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(selection_data)}\n\n"
         
-        # Get content from ai_message (preferred) or content field
-        direct_content = result.get("ai_message", result.get("content", ""))
+        # Get content from result and parse if needed
+        direct_content, parsed_file_content = self._get_content_from_result(result)
         
-        # Check if content contains file tags and parse if needed
-        parsed_file_content = None
-        if direct_content:
-            parsed_file_content = self._parse_file_content_tags(direct_content)
-            
-            # If file tags are found but output_file_format is not set, try to detect from result
-            if parsed_file_content.get("has_file_tags") and not output_file_format:
-                output_file_format = result.get("output_file_format")
+        # If file tags are found but output_file_format is not set, try to detect from result
+        if parsed_file_content and parsed_file_content.get("has_file_tags") and not output_file_format:
+            output_file_format = result.get("output_file_format")
         
-        # Stream content to user (filtering out tags if present)
-        if parsed_file_content and parsed_file_content.get("has_file_tags"):
-            # Stream content without tags
-            before_file = parsed_file_content.get("before_file_start", "")
-            file_content = parsed_file_content.get("file_content", "")
-            after_file = parsed_file_content.get("after_file_end", "")
-            
-            content_to_stream = before_file + file_content + after_file
-            
-            for i in range(0, len(content_to_stream), 50):
-                chunk = content_to_stream[i:i+50]
-                chunk_data = {"type": "content", "chunk": chunk}
-                yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.01)
-        else:
-            # Stream content as-is (no tags to filter)
-            for i in range(0, len(direct_content), 50):
-                chunk = direct_content[i:i+50]
-                chunk_data = {"type": "content", "chunk": chunk}
-                yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.01)
+        # Stream content to user
+        async for chunk in self._stream_content_with_parser(direct_content):
+            yield chunk
         
-        save_result = await self._save_to_database(
-            content=direct_content,
-            parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
+        # Finalize with save
+        async for chunk in self._finalize_stream_with_save(
+            full_content=direct_content,
+            parsed_file_content=parsed_file_content,
+            user_query="[Query answered directly]",
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
-            user_query="[Query answered directly]",
             selected_model=selected_model,
             selected_provider=selected_provider,
             query_category=query_category,
+            rank=rank,
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format or result.get("output_file_format"),
-            engaging_message=engaging_message
-        )
-        
-        if save_result.get("success"):
-            additional_message = save_result.get("data", {}).get("additional_message")
-            if additional_message:
-                words = additional_message.split()
-                for word in words:
-                    if word:
-                        chunk_data = {"type": "content", "chunk": word + " "}
-                        yield f"data: {json.dumps(chunk_data)}\n\n"
-                        await asyncio.sleep(0.02)
-        
-        completion_data = {
-            "type": "completion",
-            "model_used": selected_model,
-            "query_category": query_category,
-            "selected_provider": selected_provider,
-            "selected_model": selected_model,
-            "rank": rank,
-            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
-        }
-        yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        if save_result.get("success"):
-            # Use reconstructed content without tags for vector DB
-            vector_content = direct_content
-            if parsed_file_content and parsed_file_content.get("has_file_tags"):
-                vector_content = parsed_file_content.get("before_file_start", "") + \
-                               parsed_file_content.get("file_content", "") + \
-                               parsed_file_content.get("after_file_end", "")
-            
-            await self._save_to_vector_db(
-                content=vector_content,
-                user_query="[Query answered directly]",
-                conversation_original_uuid=conversation_original_uuid,
-                parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
-                ai_message_uuid=save_result.get("data", {}).get("ai_message_uuid"),
-                selected_model=selected_model,
-                selected_provider=selected_provider,
-                query_category=query_category,
-                model_selection_type=0,
-                file_contents=file_contents,
-                skip_file_embedding=skip_file_embedding
-            )
+            engaging_message=engaging_message,
+            file_contents=file_contents,
+            skip_file_embedding=skip_file_embedding,
+            conversation_uuid=conversation_uuid
+        ):
+            yield chunk
 
     async def _handle_high_rank_query(
         self,
@@ -1695,7 +2074,8 @@ class AIContentStreamingService:
         skip_file_embedding: bool = False,
         output_file_format: str = None,
         system_prompt: str = None,
-        engaging_message: str = None
+        engaging_message: str = None,
+        project_uuid: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle high rank query (> 30) by trying models in ranking order.
@@ -1867,7 +2247,8 @@ class AIContentStreamingService:
         file_contents: List[Dict[str, Any]] = None,
         skip_file_embedding: bool = False,
         output_file_format: str = None,
-        engaging_message: str = None
+        engaging_message: str = None,
+        project_uuid: str = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle fallback scenario when no suitable models found.
@@ -1888,17 +2269,12 @@ class AIContentStreamingService:
         Yields:
             SSE formatted stream messages
         """
-        # Get content from ai_message (preferred) or content field
-        fallback_content = result.get("ai_message", result.get("content", ""))
+        # Get content from result and parse if needed
+        fallback_content, parsed_file_content = self._get_content_from_result(result)
         
-        # Check if content contains file tags and parse if needed
-        parsed_file_content = None
-        if fallback_content:
-            parsed_file_content = self._parse_file_content_tags(fallback_content)
-            
-            # If file tags are found but output_file_format is not set, try to detect from result
-            if parsed_file_content.get("has_file_tags") and not output_file_format:
-                output_file_format = result.get("output_file_format")
+        # If file tags are found but output_file_format is not set, try to detect from result
+        if parsed_file_content and parsed_file_content.get("has_file_tags") and not output_file_format:
+            output_file_format = result.get("output_file_format")
         
         model_selection_msg = self.status_message_service.create_model_selection_stream_message(conversation_uuid)
         yield f"data: {json.dumps(model_selection_msg)}\n\n"
@@ -1912,87 +2288,32 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(selection_data)}\n\n"
         
-        # Stream content to user (filtering out tags if present)
-        if parsed_file_content and parsed_file_content.get("has_file_tags"):
-            # Stream content without tags
-            before_file = parsed_file_content.get("before_file_start", "")
-            file_content = parsed_file_content.get("file_content", "")
-            after_file = parsed_file_content.get("after_file_end", "")
-            
-            content_to_stream = before_file + file_content + after_file
-            
-            for i in range(0, len(content_to_stream), 50):
-                chunk = content_to_stream[i:i+50]
-                chunk_data = {"type": "content", "chunk": chunk}
-                yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.01)
-        else:
-            # Stream content as-is (no tags to filter)
-            for i in range(0, len(fallback_content), 50):
-                chunk = fallback_content[i:i+50]
-                chunk_data = {"type": "content", "chunk": chunk}
-                yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.01)
+        # Stream content to user
+        async for chunk in self._stream_content_with_parser(fallback_content):
+            yield chunk
         
-        save_result = await self._save_to_database(
-            content=fallback_content,
-            parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
+        # Finalize with save
+        async for chunk in self._finalize_stream_with_save(
+            full_content=fallback_content,
+            parsed_file_content=parsed_file_content,
+            user_query="[Query fallback]",
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
-            user_query="[Query fallback]",
             selected_model=selected_model,
             selected_provider=selected_provider,
             query_category=query_category,
+            rank=rank,
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format or result.get("output_file_format"),
-            engaging_message=engaging_message
-        )
-        
-        if save_result.get("success"):
-            additional_message = save_result.get("data", {}).get("additional_message")
-            if additional_message:
-                words = additional_message.split()
-                for word in words:
-                    if word:
-                        chunk_data = {"type": "content", "chunk": word + " "}
-                        yield f"data: {json.dumps(chunk_data)}\n\n"
-                        await asyncio.sleep(0.02)
-        
-        completion_data = {
-            "type": "completion",
-            "model_used": selected_model,
-            "query_category": query_category,
-            "selected_provider": selected_provider,
-            "selected_model": selected_model,
-            "rank": rank,
-            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
-        }
-        yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        if save_result.get("success"):
-            # Use reconstructed content without tags for vector DB
-            vector_content = fallback_content
-            if parsed_file_content and parsed_file_content.get("has_file_tags"):
-                vector_content = parsed_file_content.get("before_file_start", "") + \
-                               parsed_file_content.get("file_content", "") + \
-                               parsed_file_content.get("after_file_end", "")
-            
-            await self._save_to_vector_db(
-                content=vector_content,
-                user_query="[Query fallback]",
-                conversation_original_uuid=conversation_original_uuid,
-                parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
-                ai_message_uuid=save_result.get("data", {}).get("ai_message_uuid"),
-                selected_model=selected_model,
-                selected_provider=selected_provider,
-                query_category=query_category,
-                model_selection_type=0,
-                file_contents=file_contents,
-                skip_file_embedding=skip_file_embedding
-            )
+            engaging_message=engaging_message,
+            file_contents=file_contents,
+            skip_file_embedding=skip_file_embedding,
+            conversation_uuid=conversation_uuid
+        ):
+            yield chunk
 
 def get_stream_message(message_data: Dict[str, Any]) -> str:
     """
