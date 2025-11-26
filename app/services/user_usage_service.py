@@ -1,11 +1,10 @@
 from sqlalchemy.orm import Session
 from typing import Dict, Any
 from app.repositories.user_usage_repository import UserUsageRepository
-from app.repositories.plan_repository import PlanRepository
 from app.schemas.user_usage import UserUsageCreate, UserUsageUpdate, UserUsageResponse
 from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
-    ERROR_USER_USAGE_NOT_FOUND, ERROR_PLAN_NOT_FOUND
+    ERROR_USER_USAGE_NOT_FOUND
 )
 
 class UserUsageService:
@@ -25,7 +24,6 @@ class UserUsageService:
         """
         self.db = db
         self.usage_repo = UserUsageRepository(db)
-        self.plan_repo = PlanRepository(db)
 
     def create_user_usage(self, usage_data: UserUsageCreate) -> Dict[str, Any]:
         """
@@ -38,11 +36,6 @@ class UserUsageService:
             Dict containing success status and usage data or error information
         """
         try:
-            # Check if plan exists
-            plan = self.plan_repo.get_plan_by_id(usage_data.plan_id)
-            if not plan:
-                return create_error_response(ERROR_PLAN_NOT_FOUND)
-            
             usage = self.usage_repo.create_user_usage(usage_data)
             return {
                 "success": True,

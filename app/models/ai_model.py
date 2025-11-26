@@ -30,6 +30,7 @@ class AiModel(BaseModel):
     
     # Relationship with AI service provider
     service_provider = relationship("AiServiceProvider", back_populates="ai_models")
+    ai_model_estimates = relationship("AiModelEstimate", back_populates="ai_model")
 
     def __repr__(self):
         """

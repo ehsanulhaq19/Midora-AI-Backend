@@ -12,7 +12,6 @@ class UserUsage(BaseModel):
     __tablename__ = "user_usage"
 
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    plan_id = Column(Integer, ForeignKey("plans.id"), nullable=False)
     sm_used = Column(Integer, nullable=False, default=0)
     upm_used = Column(Integer, nullable=False, default=0)
     images_used = Column(Integer, nullable=False, default=0)
@@ -23,16 +22,15 @@ class UserUsage(BaseModel):
 
     # Relationships
     user = relationship("User")
-    plan = relationship("Plan")
 
     def __repr__(self):
         """
         String representation of the UserUsage instance.
         
         Returns:
-            str: String representation with class name, id, user_id, and plan_id
+            str: String representation with class name, id, user_id
         """
-        return f"<UserUsage(id={self.id}, user_id={self.user_id}, plan_id={self.plan_id})>"
+        return f"<UserUsage(id={self.id}, user_id={self.user_id})>"
 
     def to_dict(self):
         """
@@ -49,7 +47,6 @@ class UserUsage(BaseModel):
             "uuid": base_dict["uuid"],
             "encoded_uuid": base_dict["encoded_uuid"],
             "user_id": self.user_id,
-            "plan_id": self.plan_id,
             "sm_used": self.sm_used,
             "upm_used": self.upm_used,
             "images_used": self.images_used,
