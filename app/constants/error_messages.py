@@ -39,7 +39,6 @@ ERROR_MESSAGES = {
     ERROR_INVALID_ENCODED_UUID: "Invalid encoded UUID provided.",
     ERROR_INVALID_ENCODED_USER_ID: "Invalid encoded user ID provided.",
     
-    ERROR_PLAN_LIMIT_EXCEEDED: "You have exceeded your monthly plan limit. Please upgrade your plan.",
     ERROR_DAILY_QUOTA_EXCEEDED: "You have exceeded your daily quota. Please try again tomorrow.",
     ERROR_MONTHLY_QUOTA_EXCEEDED: "You have exceeded your monthly quota. Please upgrade your plan.",
     ERROR_INSUFFICIENT_TOKENS: "The query is too long for the selected model.",
@@ -132,11 +131,6 @@ ERROR_MESSAGES = {
     
     ERROR_SUBSCRIPTION_EXPIRED: "Your subscription has expired. Please renew to continue.",
     ERROR_SUBSCRIPTION_NOT_FOUND: "Subscription not found.",
-    ERROR_PLAN_NOT_FOUND: "Plan not found.",
-    ERROR_PLAN_ALREADY_EXISTS: "A plan with this name already exists.",
-    ERROR_PLAN_ALLOWANCE_NOT_FOUND: "Plan allowance not found.",
-    ERROR_CUSTOM_PLAN_PRICING_NOT_FOUND: "Custom plan pricing not found.",
-    
     # WebSocket Error Messages
     ERROR_WEBSOCKET_CONNECTION_FAILED: "WebSocket connection failed. Please try again.",
     ERROR_WEBSOCKET_AUTHENTICATION_FAILED: "WebSocket authentication failed. Please provide a valid token.",
@@ -144,11 +138,7 @@ ERROR_MESSAGES = {
     ERROR_WEBSOCKET_BROADCAST_FAILED: "Failed to broadcast WebSocket message. Please try again.",
     ERROR_WEBSOCKET_INVALID_TOKEN: "Invalid WebSocket authentication token.",
     ERROR_WEBSOCKET_USER_NOT_FOUND: "WebSocket user not found.",
-    ERROR_CUSTOM_PLAN_RULE_NOT_FOUND: "Custom plan rule not found.",
-    ERROR_USER_SUBSCRIPTION_NOT_FOUND: "User subscription not found.",
     ERROR_USER_USAGE_NOT_FOUND: "User usage record not found.",
-    ERROR_INSUFFICIENT_ALLOWANCE: "Insufficient allowance for this operation. Please upgrade your plan.",
-    ERROR_CUSTOM_PLAN_ABUSE_DETECTED: "Custom plan usage suggests upgrading to a higher tier plan.",
     ERROR_PAYMENT_FAILED: "Payment failed. Please try again or contact support.",
     ERROR_PAYMENT_METHOD_INVALID: "Invalid payment method.",
     ERROR_BILLING_CYCLE_ERROR: "Billing cycle error. Please contact support.",

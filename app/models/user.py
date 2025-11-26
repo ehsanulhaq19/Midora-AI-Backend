@@ -35,6 +35,9 @@ class User(BaseModel):
     query_usages = relationship("QueryUsage", back_populates="user")
     sso_providers = relationship("SSOProvider", back_populates="user")
     files = relationship("File", back_populates="user")
+    subscriptions = relationship("Subscription", back_populates="user")
+    payments = relationship("Payment", back_populates="user")
+    subscription_history = relationship("SubscriptionHistory", back_populates="user")
 
     def __repr__(self):
         """

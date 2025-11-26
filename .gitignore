@@ -4,3 +4,4 @@ data/
 .env
 uploads/
 ai-models/
+test-app/
