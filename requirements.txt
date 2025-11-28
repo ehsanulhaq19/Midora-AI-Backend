@@ -24,6 +24,7 @@ openai==1.12.0
 google-generativeai==0.3.2
 anthropic==0.18.1
 sendgrid==6.12.4
+stripe==10.8.0
 llm==0.13.0
 jinja2==3.1.2
 cryptography==41.0.7

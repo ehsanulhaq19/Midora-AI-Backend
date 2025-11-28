@@ -131,6 +131,13 @@ ERROR_MESSAGES = {
     
     ERROR_SUBSCRIPTION_EXPIRED: "Your subscription has expired. Please renew to continue.",
     ERROR_SUBSCRIPTION_NOT_FOUND: "Subscription not found.",
+    ERROR_SUBSCRIPTION_ALREADY_EXISTS: "User already has an active subscription.",
+    ERROR_SUBSCRIPTION_CANCEL_FAILED: "Failed to cancel subscription.",
+    ERROR_SUBSCRIPTION_PAUSE_FAILED: "Failed to pause subscription.",
+    ERROR_SUBSCRIPTION_RESUME_FAILED: "Failed to resume subscription.",
+    ERROR_SUBSCRIPTION_UPGRADE_FAILED: "Failed to upgrade subscription.",
+    ERROR_SUBSCRIPTION_DOWNGRADE_FAILED: "Failed to downgrade subscription.",
+    ERROR_INVALID_SUBSCRIPTION_STATUS: "Invalid subscription status for this operation.",
     # WebSocket Error Messages
     ERROR_WEBSOCKET_CONNECTION_FAILED: "WebSocket connection failed. Please try again.",
     ERROR_WEBSOCKET_AUTHENTICATION_FAILED: "WebSocket authentication failed. Please provide a valid token.",
@@ -142,6 +149,7 @@ ERROR_MESSAGES = {
     ERROR_PAYMENT_FAILED: "Payment failed. Please try again or contact support.",
     ERROR_PAYMENT_METHOD_INVALID: "Invalid payment method.",
     ERROR_BILLING_CYCLE_ERROR: "Billing cycle error. Please contact support.",
+    ERROR_STRIPE_WEBHOOK_FAILED: "Stripe webhook processing failed.",
     
     ERROR_FEATURE_NOT_AVAILABLE: "This feature is not available in your current plan.",
     ERROR_PERMISSION_DENIED: "Permission denied for this action.",

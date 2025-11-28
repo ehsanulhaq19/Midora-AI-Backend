@@ -4,11 +4,13 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.staticfiles import StaticFiles
 from app.routes.routes import router
+from app.webhooks.stripe_webhook import router as stripe_webhook_router
 from app.core.database import init_database
 from app.core.migrations import run_database_migrations, check_migration_status
 from app.commands.startup.run_startup_commands import run_startup_commands
 from app.middleware.logging_middleware import LoggingMiddleware
 from app.middleware.token_refresh_middleware import TokenRefreshMiddleware
+from app.scheduler.cron_scheduler import cron_scheduler
 
 init_database()
 
@@ -44,8 +46,11 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api/v1")
+app.include_router(stripe_webhook_router, prefix="/api/v1/webhooks", tags=["Webhooks"])
 
 app.mount("/public", StaticFiles(directory="public"), name="public")
+
+cron_scheduler.start()
 
 # Health check endpoint
 @app.get("/")

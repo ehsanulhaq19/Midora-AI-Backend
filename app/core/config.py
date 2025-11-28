@@ -66,6 +66,14 @@ class Settings(BaseSettings):
     OLLAMA_NUM_BATCH: Optional[int] = 512
     OLLAMA_NUM_PREDICT_CAP: Optional[int] = 2048
     
+    # Stripe Configuration
+    STRIPE_SECRET_KEY: str
+    STRIPE_PUBLISHABLE_KEY: str
+    STRIPE_WEBHOOK_SECRET: Optional[str] = None
+    
+    # Cron Job Configuration
+    CRON_JOB_INTERVAL_MINUTES: int = 60
+    
     @classmethod
     def load_from_env(cls):
         return cls()
@@ -287,6 +295,22 @@ class Settings(BaseSettings):
     @property
     def ollama_num_predict_cap(self) -> Optional[int]:
         return self.OLLAMA_NUM_PREDICT_CAP
+    
+    @property
+    def stripe_secret_key(self):
+        return self.STRIPE_SECRET_KEY
+    
+    @property
+    def stripe_publishable_key(self):
+        return self.STRIPE_PUBLISHABLE_KEY
+    
+    @property
+    def stripe_webhook_secret(self):
+        return self.STRIPE_WEBHOOK_SECRET
+    
+    @property
+    def cron_job_interval_minutes(self):
+        return self.CRON_JOB_INTERVAL_MINUTES
 
     class Config:
         env_file = ".env"
