@@ -270,4 +270,35 @@ class SubscriptionRepository:
         return self.db.query(Subscription).filter(
             Subscription.user_id == user_id
         ).order_by(Subscription.created_at.desc()).first()
+    
+    def get_free_plan_subscription_by_user_id(self, user_id: int) -> Optional[Subscription]:
+        """
+        Get free plan subscription for a specific user.
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            Optional[Subscription]: Free plan subscription if found, None otherwise
+        """
+        from app.models.subscription_plan import SubscriptionPlan
+        return self.db.query(Subscription).join(SubscriptionPlan).filter(
+            Subscription.user_id == user_id,
+            SubscriptionPlan.name.ilike('Free')
+        ).first()
+    
+    def get_subscriptions_by_plan_name(self, plan_name: str) -> List[Subscription]:
+        """
+        Get all subscriptions for a specific plan name.
+        
+        Args:
+            plan_name: Plan name to filter by
+            
+        Returns:
+            List[Subscription]: List of subscriptions for the plan
+        """
+        from app.models.subscription_plan import SubscriptionPlan
+        return self.db.query(Subscription).join(SubscriptionPlan).filter(
+            SubscriptionPlan.name.ilike(plan_name)
+        ).all()
 

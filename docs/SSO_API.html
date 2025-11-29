@@ -668,10 +668,10 @@ async function handleGoogleCallback() {
         const data = await response.json();
         
         if (data.success) {
-            // Store tokens and redirect to dashboard
+            // Store tokens and redirect to chat
             localStorage.setItem('access_token', data.data.access_token);
             localStorage.setItem('refresh_token', data.data.refresh_token);
-            window.location.href = '/dashboard';
+            window.location.href = '/chat';
         }
     }
 }
@@ -689,10 +689,10 @@ async function handleGitHubCallback() {
         const data = await response.json();
         
         if (data.success) {
-            // Store tokens and redirect to dashboard
+            // Store tokens and redirect to chat
             localStorage.setItem('access_token', data.data.access_token);
             localStorage.setItem('refresh_token', data.data.refresh_token);
-            window.location.href = '/dashboard';
+            window.location.href = '/chat';
         }
     }
 }</code></pre>

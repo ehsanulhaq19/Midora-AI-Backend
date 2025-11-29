@@ -156,4 +156,18 @@ class SubscriptionPlanRepository:
             query = query.filter(SubscriptionPlan.id != exclude_id)
         plan = query.first()
         return plan is not None
+    
+    def get_plan_by_name(self, name: str) -> Optional[SubscriptionPlan]:
+        """
+        Get subscription plan by name (case-insensitive).
+        
+        Args:
+            name: Plan name
+            
+        Returns:
+            Optional[SubscriptionPlan]: Plan object if found, None otherwise
+        """
+        return self.db.query(SubscriptionPlan).filter(
+            SubscriptionPlan.name.ilike(name)
+        ).first()
 

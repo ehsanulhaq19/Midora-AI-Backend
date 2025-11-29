@@ -174,6 +174,33 @@ class AuthService:
         user_data.last_name = user_data.last_name.title() if user_data.last_name else ""
         user = self.user_repository.create_user(user_data)
         
+        # Create free plan subscription for new user
+        from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
+        from app.repositories.subscription_repository import SubscriptionRepository
+        from app.models.subscription import SubscriptionStatus, BillingCycle
+        from app.schemas.subscription import SubscriptionCreate
+        from datetime import datetime, timedelta
+        
+        plan_repo = SubscriptionPlanRepository(self.db)
+        subscription_repo = SubscriptionRepository(self.db)
+        
+        free_plan = plan_repo.get_plan_by_name("Free")
+        if free_plan:
+            current_time = datetime.utcnow()
+            free_subscription_data = SubscriptionCreate(
+                user_id=user.id,
+                plan_id=free_plan.id,
+                status=SubscriptionStatus.ACTIVE.value,
+                billing_cycle=BillingCycle.MONTHLY.value,
+                current_period_start=current_time,
+                current_period_end=current_time + timedelta(days=365),  # Free plan can be long term
+                cancel_at_period_end=False,
+                canceled_at=None,
+                stripe_subscription_id=None,
+                stripe_customer_id=None
+            )
+            subscription_repo.create_subscription(free_subscription_data)
+        
         otp_sent = self.otp_service.generate_and_send_otp(
             user_email=user.email,
             user_id=user.id,

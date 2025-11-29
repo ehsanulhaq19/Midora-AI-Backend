@@ -69,21 +69,18 @@ async def user_subscription_checkout(
         stripe_customer_id=checkout_data.stripe_customer_id,
         metadata=metadata
     )
-    
     if not result.get("success"):
-        print("--------result--------", result)
-        error = result.get("error", {})
         raise_http_exception(
-            error_type=error.get("type", ERROR_INVALID_INPUT),
-            custom_message=error.get("message", "Failed to create subscription"),
-            error_id=error.get("error_id", "CHECKOUT_002")
+            error_type=result.get("error_type", ERROR_INVALID_INPUT),
+            custom_message=result.get("error_message", "Failed to create subscription"),
+            error_id=result.get("error_id", "CHECKOUT_002")
         )
     
     subscription_data = result["data"]
     response_data = SubscriptionCheckoutResponse(
         success=True,
         message=result.get("message", "Subscription created successfully"),
-        subscription=SubscriptionResponse(**subscription_data)
+        subscription=subscription_data
     )
     
     return response_data
@@ -165,7 +162,7 @@ async def get_active_subscription(
     checkout_service = SubscriptionCheckoutService(db)
     
     result = checkout_service.get_active_subscription(user_id=user_info.get("user_id") or user_info.get("id"))
-    
+
     if not result.get("success"):
         error = result.get("error", {})
         raise_http_exception(

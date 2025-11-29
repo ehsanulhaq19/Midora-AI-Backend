@@ -10,7 +10,8 @@ from app.repositories.subscription_history_repository import SubscriptionHistory
 from app.services.payment_gateway.payment_service import PaymentService
 from app.services.email_service import EmailService
 from app.services.uuid_service import uuid_service
-from app.schemas.subscription import SubscriptionCreate, SubscriptionUpdate
+from app.schemas.subscription import SubscriptionCreate, SubscriptionUpdate, SubscriptionResponse
+from app.schemas.subscription_plan import SubscriptionPlanResponse
 from app.schemas.payment import PaymentCreate
 from app.schemas.subscription_history import SubscriptionHistoryCreate
 from app.models.subscription import SubscriptionStatus, BillingCycle
@@ -97,26 +98,36 @@ class SubscriptionCheckoutService:
                 )
             
             existing_subscription = self.subscription_repo.get_active_subscription_by_user_id(user_id)
+            
+            # Check if existing subscription is free plan
             if existing_subscription:
-                return create_error_response(
-                    "SUBSCRIPTION_ALREADY_EXISTS",
-                    "User already has an active subscription",
-                    status_code=400,
-                    data={
-                        "subscription": existing_subscription.to_dict()
-                    }
-                )
+                # If active subscription is free plan, mark it as PAUSED
+                if existing_subscription.plan and existing_subscription.plan.name.lower() == "free":
+                    existing_subscription.status = SubscriptionStatus.PAUSED.value
+                    self.db.commit()
+                    self.db.refresh(existing_subscription)
+                else:
+                    # For paid subscriptions, cancel the existing subscription to activate the new one
+                    existing_subscription.status = SubscriptionStatus.CANCELED.value
+                    existing_subscription.canceled_at = datetime.utcnow()
+                    existing_subscription.cancel_at_period_end = True
+                    self.db.commit()
+                    self.db.refresh(existing_subscription)
+                    
+                    # Create history entry for cancellation
+                    history_data = SubscriptionHistoryCreate(
+                        user_id=existing_subscription.user_id,
+                        subscription_id=existing_subscription.id,
+                        plan_id=existing_subscription.plan_id,
+                        action=SubscriptionAction.CANCELED.value,
+                        old_plan_id=None,
+                        billing_cycle=BillingCycle(existing_subscription.billing_cycle),
+                        amount_paid=None
+                    )
+                    self.history_repo.create_history(history_data)
             
             most_recent = self.subscription_repo.get_most_recent_subscription_by_user_id(user_id)
-            if most_recent and most_recent.status != SubscriptionStatus.CANCELED.value:
-                return create_error_response(
-                    "SUBSCRIPTION_ALREADY_EXISTS",
-                    "User already has a subscription that is not canceled",
-                    status_code=400,
-                    data={
-                        "subscription": most_recent.to_dict()
-                    }
-                )
+            # Skip checking most_recent since we're handling active subscription cancellation above
             
             price = float(plan.monthly_price) if billing_cycle == BillingCycle.MONTHLY.value else float(plan.annual_price)
             
@@ -267,7 +278,7 @@ class SubscriptionCheckoutService:
             
             return {
                 "success": True,
-                "data": db_subscription.to_dict(),
+                "data": SubscriptionResponse(**db_subscription.to_dict()),
                 "message": "Subscription created successfully"
             }
             
@@ -311,8 +322,7 @@ class SubscriptionCheckoutService:
                 return create_error_response(
                     "INVALID_SUBSCRIPTION_STATUS",
                     f"Cannot cancel subscription with status: {subscription.status}",
-                    status_code=400,
-                    data={
+                    additional_data={
                         "subscription": subscription.to_dict()
                     }
                 )
@@ -347,6 +357,32 @@ class SubscriptionCheckoutService:
             
             self.history_repo.create_history(history_data)
             
+            # Activate free plan subscription after canceling paid subscription
+            free_plan = self.plan_repo.get_plan_by_name("Free")
+            if free_plan:
+                free_subscription = self.subscription_repo.get_free_plan_subscription_by_user_id(subscription.user_id)
+                if free_subscription:
+                    # Activate existing free plan subscription
+                    free_subscription.status = SubscriptionStatus.ACTIVE.value
+                    self.db.commit()
+                    self.db.refresh(free_subscription)
+                else:
+                    # Create new free plan subscription if it doesn't exist
+                    current_time = datetime.utcnow()
+                    free_subscription_data = SubscriptionCreate(
+                        user_id=subscription.user_id,
+                        plan_id=free_plan.id,
+                        status=SubscriptionStatus.ACTIVE.value,
+                        billing_cycle=BillingCycle.MONTHLY.value,
+                        current_period_start=current_time,
+                        current_period_end=current_time + timedelta(days=365),  # Free plan can be long term
+                        cancel_at_period_end=False,
+                        canceled_at=None,
+                        stripe_subscription_id=None,
+                        stripe_customer_id=None
+                    )
+                    free_subscription = self.subscription_repo.create_subscription(free_subscription_data)
+            
             self._send_subscription_email(
                 user_id=subscription.user_id,
                 subscription=subscription,
@@ -355,7 +391,7 @@ class SubscriptionCheckoutService:
             
             return {
                 "success": True,
-                "data": subscription.to_dict(),
+                "data": SubscriptionResponse(**subscription.to_dict()),
                 "message": "Subscription canceled successfully"
             }
             
@@ -424,7 +460,7 @@ class SubscriptionCheckoutService:
             
             return {
                 "success": True,
-                "data": subscription.to_dict(),
+                "data": SubscriptionResponse(**subscription.to_dict()),
                 "message": "Subscription paused successfully"
             }
             
@@ -493,7 +529,7 @@ class SubscriptionCheckoutService:
             
             return {
                 "success": True,
-                "data": subscription.to_dict(),
+                "data": SubscriptionResponse(**subscription.to_dict()),
                 "message": "Subscription resumed successfully"
             }
             
@@ -606,7 +642,7 @@ class SubscriptionCheckoutService:
             
             return {
                 "success": True,
-                "data": subscription.to_dict(),
+                "data": SubscriptionResponse(**subscription.to_dict()),
                 "message": "Subscription upgraded successfully"
             }
             
@@ -719,7 +755,7 @@ class SubscriptionCheckoutService:
             
             return {
                 "success": True,
-                "data": subscription.to_dict(),
+                "data": SubscriptionResponse(**subscription.to_dict()),
                 "message": "Subscription downgraded successfully"
             }
             
@@ -751,9 +787,9 @@ class SubscriptionCheckoutService:
             
             plan = self.plan_repo.get_plan_by_id(subscription.plan_id)
             
-            subscription_dict = subscription.to_dict()
+            subscription_dict = SubscriptionResponse(**subscription.to_dict()).model_dump()
             if plan:
-                subscription_dict["plan"] = plan.to_dict()
+                subscription_dict["plan"] = SubscriptionPlanResponse(**plan.to_dict())
             
             return {
                 "success": True,
