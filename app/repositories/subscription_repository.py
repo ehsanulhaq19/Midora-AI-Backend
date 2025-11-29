@@ -1,7 +1,9 @@
 from sqlalchemy.orm import Session
-from app.models.subscription import Subscription
+from app.models.subscription import Subscription, SubscriptionStatus
 from app.schemas.subscription import SubscriptionCreate, SubscriptionUpdate
 from typing import Optional, List
+from datetime import datetime, timedelta
+from sqlalchemy import and_, or_
 
 
 class SubscriptionRepository:
@@ -79,9 +81,10 @@ class SubscriptionRepository:
         Returns:
             Optional[Subscription]: Active subscription object if found, None otherwise
         """
+        from app.models.subscription import SubscriptionStatus
         return self.db.query(Subscription).filter(
             Subscription.user_id == user_id,
-            Subscription.status == "active"
+            Subscription.status == SubscriptionStatus.ACTIVE
         ).first()
 
     def create_subscription(self, subscription_data: SubscriptionCreate) -> Subscription:
@@ -149,4 +152,153 @@ class SubscriptionRepository:
             self.db.commit()
             return True
         return False
+    
+    def get_subscriptions_expiring_soon(self, days: List[int]) -> List[Subscription]:
+        """
+        Get active subscriptions expiring within specified days.
+        
+        Args:
+            days: List of days to check (e.g., [7, 3, 1])
+            
+        Returns:
+            List[Subscription]: List of subscriptions expiring soon
+        """
+        from app.models.subscription import SubscriptionStatus
+        from datetime import date
+        today = datetime.utcnow().date()
+        conditions = []
+        
+        for day in days:
+            target_date = today + timedelta(days=day)
+            target_datetime_start = datetime.combine(target_date, datetime.min.time())
+            target_datetime_end = datetime.combine(target_date, datetime.max.time())
+            conditions.append(
+                and_(
+                    Subscription.current_period_end >= target_datetime_start,
+                    Subscription.current_period_end <= target_datetime_end
+                )
+            )
+        
+        if not conditions:
+            return []
+        
+        subscriptions = self.db.query(Subscription).filter(
+            and_(
+                Subscription.status == SubscriptionStatus.ACTIVE,
+                or_(*conditions)
+            )
+        ).all()
+        
+        return subscriptions
+    
+    def get_subscriptions_expiring_in_days(self, days: int) -> List[Subscription]:
+        """
+        Get active subscriptions expiring in a specific number of days.
+        
+        Args:
+            days: Number of days until expiry
+            
+        Returns:
+            List[Subscription]: List of subscriptions expiring in specified days
+        """
+        from app.models.subscription import SubscriptionStatus
+        target_date = datetime.utcnow().date() + timedelta(days=days)
+        target_datetime_start = datetime.combine(target_date, datetime.min.time())
+        target_datetime_end = datetime.combine(target_date, datetime.max.time())
+        
+        subscriptions = self.db.query(Subscription).filter(
+            and_(
+                Subscription.status == SubscriptionStatus.ACTIVE,
+                Subscription.current_period_end >= target_datetime_start,
+                Subscription.current_period_end <= target_datetime_end
+            )
+        ).all()
+        
+        return subscriptions
+    
+    def get_active_subscriptions_past_period_end(self) -> List[Subscription]:
+        """
+        Get active subscriptions whose current_period_end has passed.
+        
+        Returns:
+            List[Subscription]: List of subscriptions past period end
+        """
+        from app.models.subscription import SubscriptionStatus
+        today = datetime.utcnow()
+        
+        subscriptions = self.db.query(Subscription).filter(
+            and_(
+                Subscription.status == SubscriptionStatus.ACTIVE,
+                Subscription.current_period_end < today
+            )
+        ).all()
+        
+        return subscriptions
+    
+    def get_past_due_subscriptions_overdue_by_days(self, days: int) -> List[Subscription]:
+        """
+        Get past_due subscriptions that are overdue by specified days.
+        
+        Args:
+            days: Number of days overdue (e.g., 7 for 7 days past current_period_end)
+            
+        Returns:
+            List[Subscription]: List of past_due subscriptions overdue by specified days
+        """
+        from app.models.subscription import SubscriptionStatus
+        target_datetime = datetime.utcnow() - timedelta(days=days)
+        
+        subscriptions = self.db.query(Subscription).filter(
+            and_(
+                Subscription.status == SubscriptionStatus.PAST_DUE,
+                Subscription.current_period_end <= target_datetime
+            )
+        ).all()
+        
+        return subscriptions
+    
+    def get_most_recent_subscription_by_user_id(self, user_id: int) -> Optional[Subscription]:
+        """
+        Get the most recent subscription for a user (by created_at).
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            Optional[Subscription]: Most recent subscription if found, None otherwise
+        """
+        return self.db.query(Subscription).filter(
+            Subscription.user_id == user_id
+        ).order_by(Subscription.created_at.desc()).first()
+    
+    def get_free_plan_subscription_by_user_id(self, user_id: int) -> Optional[Subscription]:
+        """
+        Get free plan subscription for a specific user.
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            Optional[Subscription]: Free plan subscription if found, None otherwise
+        """
+        from app.models.subscription_plan import SubscriptionPlan
+        return self.db.query(Subscription).join(SubscriptionPlan).filter(
+            Subscription.user_id == user_id,
+            SubscriptionPlan.name.ilike('Free')
+        ).first()
+    
+    def get_subscriptions_by_plan_name(self, plan_name: str) -> List[Subscription]:
+        """
+        Get all subscriptions for a specific plan name.
+        
+        Args:
+            plan_name: Plan name to filter by
+            
+        Returns:
+            List[Subscription]: List of subscriptions for the plan
+        """
+        from app.models.subscription_plan import SubscriptionPlan
+        return self.db.query(Subscription).join(SubscriptionPlan).filter(
+            SubscriptionPlan.name.ilike(plan_name)
+        ).all()
 

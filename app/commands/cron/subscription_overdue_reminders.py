@@ -1,0 +1,80 @@
+"""
+Subscription Overdue Reminders Cron Job
+Sends reminder emails to users whose subscriptions are past_due for 7+ days
+"""
+
+import logging
+from sqlalchemy.orm import Session
+from app.core.database import SessionLocal
+from app.repositories.subscription_repository import SubscriptionRepository
+from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
+from app.repositories.user_repository import UserRepository
+from app.services.email_service import EmailService
+from app.services.subscription_email_service import get_subscription_email_template
+
+logger = logging.getLogger(__name__)
+
+
+def subscription_overdue_reminders_command():
+    """
+    Send reminder emails to users whose subscriptions are past_due for 7+ days.
+    """
+    try:
+        db = SessionLocal()
+        subscription_repo = SubscriptionRepository(db)
+        plan_repo = SubscriptionPlanRepository(db)
+        user_repo = UserRepository(db)
+        email_service = EmailService()
+        
+        subscriptions = subscription_repo.get_past_due_subscriptions_overdue_by_days(7)
+        
+        total_sent = 0
+        
+        for subscription in subscriptions:
+            try:
+                user = user_repo.get_user_by_id(subscription.user_id)
+                if not user:
+                    logger.warning(f"User not found for subscription: {subscription.id}")
+                    continue
+                
+                plan = plan_repo.get_plan_by_id(subscription.plan_id)
+                plan_name = plan.name if plan else "Unknown Plan"
+                
+                from datetime import datetime, date
+                period_end = subscription.current_period_end
+                if isinstance(period_end, datetime):
+                    period_end = period_end.date()
+                
+                email_content = get_subscription_email_template(
+                    template_name="payment_overdue",
+                    user_name=user.first_name or user.email,
+                    plan_name=plan_name,
+                    subscription=type('obj', (object,), {
+                        'billing_cycle': subscription.billing_cycle,
+                        'current_period_start': subscription.current_period_start,
+                        'current_period_end': period_end
+                    })()
+                )
+                
+                subject = f"Payment Overdue: Update your payment method for {plan_name}"
+                
+                email_service.send_email(
+                    to_email=user.email,
+                    subject=subject,
+                    message=email_content
+                )
+                
+                total_sent += 1
+                logger.info(f"Overdue reminder sent to user {user.id} for subscription {subscription.id}")
+                
+            except Exception as e:
+                logger.error(f"Error sending overdue reminder for subscription {subscription.id}: {str(e)}")
+                continue
+        
+        logger.info(f"Overdue reminder emails sent: {total_sent}")
+        
+    except Exception as e:
+        logger.error(f"Error in subscription overdue reminders command: {str(e)}")
+    finally:
+        db.close()
+

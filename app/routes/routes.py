@@ -15,6 +15,9 @@ from app.routes.v1.file_routes import router as file_router
 from app.routes.v1.project_routes import router as project_router
 from app.routes.v1.subscription_plan_routes import router as subscription_plan_router
 from app.routes.v1.user_subscription_checkout_routes import router as user_subscription_checkout_router
+from app.routes.v1.subscription_history_routes import router as subscription_history_router
+from app.routes.v1.payment_routes import router as payment_router
+from app.routes.v1.system_logs_routes import router as system_logs_router
 from app.websocket.routes import router as websocket_router
 
 router = APIRouter()
@@ -42,6 +45,9 @@ router.include_router(file_router, prefix="/files", tags=["File Management"])
 router.include_router(project_router, prefix="/projects", tags=["Project Management"])
 router.include_router(subscription_plan_router, prefix="/subscription-plans", tags=["Subscription Plan Management"])
 router.include_router(user_subscription_checkout_router, prefix="/user-subscription-checkout", tags=["User Subscription Checkout"])
+router.include_router(subscription_history_router, prefix="/subscription-history", tags=["Subscription History"])
+router.include_router(payment_router, prefix="/payments", tags=["Payment Management"])
+router.include_router(system_logs_router, prefix="/system-logs", tags=["System Logs"])
 
 # # Query Usage Routes
 # router.include_router(query_usage_router, prefix="/v1", tags=["Query Usage Management"])

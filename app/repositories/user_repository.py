@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from app.models.user import User
 from app.schemas.user import UserCreate
 from passlib.context import CryptContext
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 import random
 
@@ -139,6 +139,15 @@ class UserRepository:
             Optional[User]: User object if found, None otherwise
         """
         return self.db.query(User).filter(User.uuid == uuid).first()
+
+    def get_all_users(self) -> List[User]:
+        """
+        Get all users from the database.
+        
+        Returns:
+            List[User]: List of all user objects
+        """
+        return self.db.query(User).all()
 
     def create_user(self, user_data: UserCreate) -> User:
         """

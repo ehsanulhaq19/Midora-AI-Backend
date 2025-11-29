@@ -7,20 +7,24 @@ import enum
 class SubscriptionStatus(str, enum.Enum):
     """
     Enum for subscription status.
+    Uses uppercase values to match database enum type.
     """
-    ACTIVE = "active"
-    CANCELED = "canceled"
-    PAST_DUE = "past_due"
-    TRIALING = "trialing"
-    PAUSED = "paused"
+    ACTIVE = "ACTIVE"
+    CANCELED = "CANCELED"
+    PAST_DUE = "PAST_DUE"
+    TRIALING = "TRIALING"
+    PAUSED = "PAUSED"
+    PENDING = "PENDING"
+    FAILURE = "FAILURE"
 
 
 class BillingCycle(str, enum.Enum):
     """
     Enum for billing cycle.
+    Uses uppercase values to match database enum type.
     """
-    MONTHLY = "monthly"
-    ANNUAL = "annual"
+    MONTHLY = "MONTHLY"
+    ANNUAL = "ANNUAL"
 
 
 class Subscription(BaseModel):

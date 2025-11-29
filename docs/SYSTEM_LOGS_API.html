@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>System Logs API Documentation</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #555;
+            margin-top: 30px;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 5px;
+        }
+        h3 {
+            color: #666;
+            margin-top: 20px;
+        }
+        code {
+            background-color: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+        pre {
+            background-color: #f4f4f4;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            border-left: 4px solid #4CAF50;
+        }
+        .endpoint {
+            background-color: #f9f9f9;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+            border-left: 4px solid #2196F3;
+        }
+        .method {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 0.85em;
+            margin-right: 10px;
+        }
+        .get { background-color: #4CAF50; color: white; }
+        .post { background-color: #2196F3; color: white; }
+        .put { background-color: #FF9800; color: white; }
+        .delete { background-color: #f44336; color: white; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #4CAF50;
+            color: white;
+        }
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+        .note {
+            background-color: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 10px;
+            margin: 15px 0;
+        }
+        .warning {
+            background-color: #f8d7da;
+            border-left: 4px solid #dc3545;
+            padding: 10px;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>System Logs API Documentation</h1>
+        
+        <h2>Overview</h2>
+        <p>
+            The System Logs API provides endpoints for retrieving and viewing system logs in a paginated manner.
+            This API allows administrators to access error logs and system events stored in log files.
+            Each line in a log file represents a single log entry, and the API supports date-based filtering
+            and pagination for efficient log retrieval.
+        </p>
+
+        <div class="note">
+            <strong>Note:</strong> This API requires admin authentication. Only users with admin role can access system logs.
+        </div>
+
+        <h2>Base URL</h2>
+        <pre>/api/v1/system-logs</pre>
+
+        <h2>Authentication</h2>
+        <p>
+            All endpoints require authentication using Bearer token in the Authorization header:
+        </p>
+        <pre>Authorization: Bearer &lt;access_token&gt;</pre>
+
+        <h2>Endpoints</h2>
+
+        <div class="endpoint">
+            <h3>
+                <span class="method get">GET</span>
+                Get System Logs
+            </h3>
+            <p>Retrieve paginated system logs with optional date filtering.</p>
+            
+            <h4>Endpoint</h4>
+            <pre>GET /api/v1/system-logs</pre>
+
+            <h4>Query Parameters</h4>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Parameter</th>
+                        <th>Type</th>
+                        <th>Required</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>page</code></td>
+                        <td>integer</td>
+                        <td>No</td>
+                        <td>Page number (default: 1, minimum: 1)</td>
+                    </tr>
+                    <tr>
+                        <td><code>per_page</code></td>
+                        <td>integer</td>
+                        <td>No</td>
+                        <td>Number of items per page (default: 50, minimum: 1, maximum: 1000)</td>
+                    </tr>
+                    <tr>
+                        <td><code>start_date</code></td>
+                        <td>string</td>
+                        <td>No</td>
+                        <td>Filter logs from this date onwards (format: YYYY-MM-DD)</td>
+                    </tr>
+                    <tr>
+                        <td><code>end_date</code></td>
+                        <td>string</td>
+                        <td>No</td>
+                        <td>Filter logs up to this date (format: YYYY-MM-DD)</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h4>Request Example</h4>
+            <pre>GET /api/v1/system-logs?page=1&per_page=50&start_date=2025-11-01&end_date=2025-11-30
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</pre>
+
+            <h4>Success Response (200 OK)</h4>
+            <pre>{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "timestamp": "2025-11-28T18:26:51.020288",
+        "level": "ERROR",
+        "error_id": "b2779bc0-0da2-4f93-9dec-3684caf0831a",
+        "error_type": "UNHANDLED_EXCEPTION",
+        "message": "Unhandled exception in /api/v1/user-subscription-checkout/",
+        "status_code": null,
+        "details": {
+          "request_id": "b2779bc0-0da2-4f93-9dec-3684caf0831a",
+          "endpoint": "/api/v1/user-subscription-checkout/",
+          "method": "POST",
+          "ip_address": "172.18.0.1",
+          "user_agent": "Mozilla/5.0...",
+          "error": "TypeError: ...",
+          "error_type": "TypeError",
+          "traceback": "..."
+        },
+        "user_id": null,
+        "request_id": "b2779bc0-0da2-4f93-9dec-3684caf0831a",
+        "endpoint": "/api/v1/user-subscription-checkout/",
+        "method": "POST",
+        "ip_address": "172.18.0.1",
+        "user_agent": "Mozilla/5.0...",
+        "_line_number": 1,
+        "_file_name": "error_2025-11-28.log"
+      }
+    ],
+    "total": 150,
+    "page": 1,
+    "per_page": 50,
+    "total_pages": 3,
+    "has_next": true,
+    "has_prev": false
+  }
+}</pre>
+
+            <h4>Error Response (403 Forbidden)</h4>
+            <pre>{
+  "success": false,
+  "error_type": "ADMIN_ACCESS_REQUIRED",
+  "error_message": "Admin access required to view system logs",
+  "error_id": "SYSTEM_LOG_ACCESS_001"
+}</pre>
+
+            <h4>Error Response (400 Bad Request)</h4>
+            <pre>{
+  "success": false,
+  "error_type": "INVALID_INPUT",
+  "error_message": "Invalid start_date format. Expected YYYY-MM-DD",
+  "error_id": "SYSTEM_LOG_001"
+}</pre>
+
+            <h4>Response Fields</h4>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Field</th>
+                        <th>Type</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>success</code></td>
+                        <td>boolean</td>
+                        <td>Indicates if the request was successful</td>
+                    </tr>
+                    <tr>
+                        <td><code>data</code></td>
+                        <td>object</td>
+                        <td>Contains the paginated log data</td>
+                    </tr>
+                    <tr>
+                        <td><code>data.items</code></td>
+                        <td>array</td>
+                        <td>Array of log entries for the current page</td>
+                    </tr>
+                    <tr>
+                        <td><code>data.total</code></td>
+                        <td>integer</td>
+                        <td>Total number of log entries matching the filters</td>
+                    </tr>
+                    <tr>
+                        <td><code>data.page</code></td>
+                        <td>integer</td>
+                        <td>Current page number</td>
+                    </tr>
+                    <tr>
+                        <td><code>data.per_page</code></td>
+                        <td>integer</td>
+                        <td>Number of items per page</td>
+                    </tr>
+                    <tr>
+                        <td><code>data.total_pages</code></td>
+                        <td>integer</td>
+                        <td>Total number of pages</td>
+                    </tr>
+                    <tr>
+                        <td><code>data.has_next</code></td>
+                        <td>boolean</td>
+                        <td>Whether there is a next page</td>
+                    </tr>
+                    <tr>
+                        <td><code>data.has_prev</code></td>
+                        <td>boolean</td>
+                        <td>Whether there is a previous page</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h4>Log Entry Fields</h4>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Field</th>
+                        <th>Type</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>timestamp</code></td>
+                        <td>string</td>
+                        <td>ISO 8601 timestamp of the log entry</td>
+                    </tr>
+                    <tr>
+                        <td><code>level</code></td>
+                        <td>string</td>
+                        <td>Log level (e.g., ERROR, WARNING, INFO)</td>
+                    </tr>
+                    <tr>
+                        <td><code>error_id</code></td>
+                        <td>string</td>
+                        <td>Unique identifier for the error</td>
+                    </tr>
+                    <tr>
+                        <td><code>error_type</code></td>
+                        <td>string</td>
+                        <td>Type of error or event</td>
+                    </tr>
+                    <tr>
+                        <td><code>message</code></td>
+                        <td>string</td>
+                        <td>Log message</td>
+                    </tr>
+                    <tr>
+                        <td><code>status_code</code></td>
+                        <td>integer</td>
+                        <td>HTTP status code (if applicable)</td>
+                    </tr>
+                    <tr>
+                        <td><code>details</code></td>
+                        <td>object</td>
+                        <td>Additional error details and context</td>
+                    </tr>
+                    <tr>
+                        <td><code>user_id</code></td>
+                        <td>integer</td>
+                        <td>ID of the user associated with the log (if applicable)</td>
+                    </tr>
+                    <tr>
+                        <td><code>request_id</code></td>
+                        <td>string</td>
+                        <td>Unique request identifier</td>
+                    </tr>
+                    <tr>
+                        <td><code>endpoint</code></td>
+                        <td>string</td>
+                        <td>API endpoint that generated the log</td>
+                    </tr>
+                    <tr>
+                        <td><code>method</code></td>
+                        <td>string</td>
+                        <td>HTTP method (GET, POST, etc.)</td>
+                    </tr>
+                    <tr>
+                        <td><code>ip_address</code></td>
+                        <td>string</td>
+                        <td>IP address of the client</td>
+                    </tr>
+                    <tr>
+                        <td><code>user_agent</code></td>
+                        <td>string</td>
+                        <td>User agent string from the request</td>
+                    </tr>
+                    <tr>
+                        <td><code>_line_number</code></td>
+                        <td>integer</td>
+                        <td>Line number in the log file (internal use)</td>
+                    </tr>
+                    <tr>
+                        <td><code>_file_name</code></td>
+                        <td>string</td>
+                        <td>Name of the log file (internal use)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h2>Error Codes</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Error Code</th>
+                    <th>HTTP Status</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>ADMIN_ACCESS_REQUIRED</code></td>
+                    <td>403</td>
+                    <td>User does not have admin privileges</td>
+                </tr>
+                <tr>
+                    <td><code>INVALID_INPUT</code></td>
+                    <td>400</td>
+                    <td>Invalid input parameters (e.g., date format, page number)</td>
+                </tr>
+                <tr>
+                    <td><code>INTERNAL_SERVER_ERROR</code></td>
+                    <td>500</td>
+                    <td>Internal server error while processing the request</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Usage Examples</h2>
+
+        <h3>Example 1: Get first page of logs</h3>
+        <pre>GET /api/v1/system-logs?page=1&per_page=50</pre>
+
+        <h3>Example 2: Get logs for a specific date range</h3>
+        <pre>GET /api/v1/system-logs?start_date=2025-11-01&end_date=2025-11-30&page=1&per_page=100</pre>
+
+        <h3>Example 3: Get logs from a specific date onwards</h3>
+        <pre>GET /api/v1/system-logs?start_date=2025-11-28&page=1&per_page=50</pre>
+
+        <h2>Implementation Details</h2>
+        <ul>
+            <li>Logs are stored in JSON Lines format (one JSON object per line)</li>
+            <li>Log files are organized by date in the <code>logs/error/</code> directory</li>
+            <li>Each log file is named <code>error_YYYY-MM-DD.log</code></li>
+            <li>Logs are sorted by timestamp in descending order (newest first)</li>
+            <li>The API reads log files and parses each line as a JSON object</li>
+            <li>Date filtering works on both file names and log entry timestamps</li>
+        </ul>
+
+        <h2>Notes</h2>
+        <div class="note">
+            <ul>
+                <li>Only administrators can access this API</li>
+                <li>Large date ranges may result in slower response times</li>
+                <li>Maximum <code>per_page</code> value is 1000 to prevent excessive memory usage</li>
+                <li>Log entries are returned in reverse chronological order (newest first)</li>
+                <li>The <code>_line_number</code> and <code>_file_name</code> fields are for internal reference and may be removed in future versions</li>
+            </ul>
+        </div>
+    </div>
+</body>
+</html>
+
