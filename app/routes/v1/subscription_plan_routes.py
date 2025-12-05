@@ -22,7 +22,7 @@ router = APIRouter()
 security = HTTPBearer()
 
 
-@router.get("/", response_model=SuccessResponse[list])
+@router.get("", response_model=SuccessResponse[list])
 async def get_all_subscription_plans(
     active_only: bool = Query(False, description="Only return active plans"),
     db: Session = Depends(get_db)

@@ -13,7 +13,7 @@ router = APIRouter()
 security = HTTPBearer()
 
 
-@router.post("/", response_model=SubscriptionCheckoutResponse, summary="Create subscription checkout")
+@router.post("", response_model=SubscriptionCheckoutResponse, summary="Create subscription checkout")
 async def user_subscription_checkout(
     checkout_data: SubscriptionCheckoutRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
