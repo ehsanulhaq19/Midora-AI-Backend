@@ -6,7 +6,6 @@ from app.services.openai_service import OpenAIService
 from app.services.gemini_service import GeminiService
 from app.services.claude_service import ClaudeService
 from app.services.deepseek_service import DeepSeekService
-from app.services.ollama_service import OllamaService
 from app.services.uuid_service import UUIDService
 from app.services.query_categorization_service import QueryCategorizationService
 from app.constants.error_types import (
@@ -118,9 +117,6 @@ class AIRoutingService:
             elif provider == "DeepSeek":
                 service = DeepSeekService(self.db_session)
                 return service.generate_content(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
-            elif provider == "Ollama" or provider == "Local":
-                service = OllamaService(self.db_session)
-                return await service.generate_content(query, max_tokens=max_tokens, model_name=model_name)
             else:
                 logger.error(f"Unknown provider: {provider}")
                 return create_error_response(
@@ -380,8 +376,6 @@ class AIRoutingService:
                 model = model_result["model"]
                 provider = model_result["provider"]
                 
-                if categorization_result is None:
-                    categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
                 category = categorization_result.get("query_category", "general")
                 
                 stream_generator = self._generate_stream_with_provider(
@@ -401,27 +395,8 @@ class AIRoutingService:
                     "rank": categorization_result.get("rank", 0)
                 }
             
-            # Flow 2: Auto-select model based on categorization and ranking
-            if categorization_result is None:
-                categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
-            
-            if categorization_result.get("success") == False:
-                logger.error(f"Categorization failed: {categorization_result.get('error_message')}")
-                deepseek_info = self.query_categorization_service.get_default_deepseek_model()
-                return {
-                    "type": "fallback",
-                    "content": "I apologize, but I encountered an issue processing your request. Please try rephrasing your question or try again.",
-                    "query_category": "general",
-                    "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
-                    "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
-                    "model_used": deepseek_info.get("model_name", "deepseek-chat"),
-                    "rank": 0,
-                    "input_tokens": 0,
-                    "output_tokens": 0
-                }
-            
             result_type = categorization_result.get("type")
-            query_category = categorization_result.get("query_category", "unknown")
+            query_category = categorization_result.get("query_category", "general")
             rank = categorization_result.get("rank", 0)
             ai_message = categorization_result.get("ai_message", "")
             models = categorization_result.get("models", [])
@@ -429,7 +404,7 @@ class AIRoutingService:
             output_tokens = categorization_result.get("output_tokens", 0)
             output_file_format = categorization_result.get("output_file_format", None)
             
-            deepseek_info = self.query_categorization_service.get_default_deepseek_model()
+            openai_info = self.query_categorization_service.get_default_openai_model()
             
             # a) Unethical query
             if result_type == "error":
@@ -438,23 +413,23 @@ class AIRoutingService:
                     "error": ai_message,
                     "is_unethical": True,
                     "query_category": query_category,
-                    "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
-                    "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
+                    "selected_provider": openai_info.get("provider_name", "OpenAI"),
+                    "selected_model": openai_info.get("model_name", "GPT-3.5 Turbo"),
                     "rank": rank,
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,
                     "output_file_format": output_file_format
                 }
             
-            # b) Low rank (≤ 30) - Return DeepSeek answer directly
+            # b) Low rank (≤ 30) - Return OpenAI answer directly
             if result_type == "success_low_rank" or rank <= 30:
                 return {
                     "type": "low_rank_direct_answer",
                     "content": ai_message,
                     "query_category": query_category,
-                    "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
-                    "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
-                    "model_used": deepseek_info.get("model_name", "deepseek-chat"),
+                    "selected_provider": openai_info.get("provider_name", "OpenAI"),
+                    "selected_model": openai_info.get("model_name", "GPT-3.5 Turbo"),
+                    "model_used": openai_info.get("model_name", "GPT-3.5 Turbo"),
                     "rank": rank,
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,
@@ -481,9 +456,9 @@ class AIRoutingService:
                 "type": "fallback",
                 "content": ai_message if ai_message else "I apologize, but I'm unable to find a suitable model for your request. Please try again or rephrase your question.",
                 "query_category": query_category,
-                "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
-                "selected_model": deepseek_info.get("model_name", "deepseek-chat"),
-                "model_used": deepseek_info.get("model_name", "deepseek-chat"),
+                "selected_provider": openai_info.get("provider_name", "OpenAI"),
+                "selected_model": openai_info.get("model_name", "GPT-3.5 Turbo"),
+                "model_used": openai_info.get("model_name", "GPT-3.5 Turbo"),
                 "rank": rank,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
@@ -551,17 +526,6 @@ class AIRoutingService:
                             yield chunk
             elif provider == "DeepSeek":
                 service = DeepSeekService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
-                if result.get("error"):
-                    error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
-                    yield error_msg
-                else:
-                    stream = result.get("stream")
-                    if stream:
-                        async for chunk in stream:
-                            yield chunk
-            elif provider == "Ollama" or provider == "Local":
-                service = OllamaService(self.db_session)
                 result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])

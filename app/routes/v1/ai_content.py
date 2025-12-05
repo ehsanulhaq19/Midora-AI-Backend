@@ -3,13 +3,14 @@ AI Content Generation Routes
 FastAPI routes for AI content generation with simplified routing
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any, AsyncGenerator, List
 import json
 import asyncio
 import logging
+import time
 from asyncio import Queue
 from app.services.ai_routing_service import AIRoutingService
 from app.services.auth_service import AuthService
@@ -43,6 +44,8 @@ from app.schemas.response import SuccessResponse
 from app.utils.response_handler import raise_http_exception
 from app.services.deepseek_service import DeepSeekService
 from app.services.gemini_service import GeminiService
+from app.services.local_llm_service import LocalLLMService
+from app.services.embedding_background_service import EmbeddingBackgroundService
 from app.constants.engaging_starting_messages import ENGAGING_STARTING_MESSAGES
 import random
 
@@ -57,7 +60,7 @@ def get_ai_routing_service(db: Session = Depends(get_db)) -> AIRoutingService:
 
 class ContentGenerationRequest(BaseModel):
     """Request model for content generation"""
-    query: str
+    query: str = Field(..., min_length=1, max_length=2000)
     conversation_uuid: Optional[str] = None
     stream: Optional[bool] = False
     ai_model_uuid: Optional[str] = None
@@ -70,16 +73,146 @@ class RegenerateRequest(BaseModel):
     ai_model_uuid: Optional[str] = None
     project_uuid: Optional[str] = None
 
-class LocalModelRequest(BaseModel):
-    """Request model for local model content generation"""
+class LocalLLMRequest(BaseModel):
+    """Request model for local LLM query"""
     query: str
-    max_tokens: Optional[int] = None
-    temperature: Optional[float] = 0.7
-    stream: Optional[bool] = True
+    provider: Optional[str] = None
+
+@router.post("/local-llm-stream")
+async def local_llm_stream(
+    request: LocalLLMRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Generate streaming AI response using local LLM service
+    
+    This endpoint uses the local LLM service to generate streaming responses for user queries.
+    Supports multiple providers: deepseek, openai, gemini, claude.
+    Default provider is deepseek with DeepSeek-Reasoner model.
+    
+    Args:
+        request: Local LLM request with query and optional provider
+        credentials: HTTP Bearer token credentials
+        db: Database session
+        
+    Returns:
+        StreamingResponse: Real-time content stream with timing information
+    """
+    auth_service = AuthService(db)
+    current_user = auth_service.get_current_user(credentials.credentials)
+    
+    if not current_user:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="LOCAL_LLM_STREAM_001"
+        )
+    
+    if not request.query or not request.query.strip():
+        raise_http_exception(
+            error_type=ERROR_EMPTY_QUERY_PROVIDED,
+            custom_message="Query cannot be empty",
+            error_id="LOCAL_LLM_STREAM_002"
+        )
+    
+    local_llm_service = LocalLLMService(db)
+    
+    api_start_time = time.time()
+    first_chunk_time = None
+    last_chunk_time = None
+    
+    try:
+        result = await local_llm_service.generate_stream_response(
+            query=request.query,
+            provider=request.provider
+        )
+        
+        if result.get("error"):
+            raise_http_exception(
+                error_type=ERROR_CONTENT_GENERATION_FAILED,
+                custom_message=result.get("error", "Failed to generate content"),
+                error_id="LOCAL_LLM_STREAM_003"
+            )
+        
+        stream = result.get("stream")
+        if not stream:
+            raise_http_exception(
+                error_type=ERROR_CONTENT_GENERATION_FAILED,
+                custom_message="Failed to generate stream",
+                error_id="LOCAL_LLM_STREAM_004"
+            )
+        
+        async def generate_local_stream() -> AsyncGenerator[str, None]:
+            """
+            Generate streaming content from local LLM service with timing tracking
+            """
+            nonlocal first_chunk_time, last_chunk_time
+            try:
+                chunk_count = 0
+                async for chunk in stream:
+                    if chunk:
+                        current_time = time.time()
+                        
+                        if first_chunk_time is None:
+                            first_chunk_time = current_time
+                        
+                        last_chunk_time = current_time
+                        chunk_count += 1
+                        
+                        chunk_data = {
+                            "type": "content",
+                            "chunk": chunk
+                        }
+                        yield f"data: {json.dumps(chunk_data)}\n\n"
+                
+                completion_data = {
+                    "type": "completion",
+                    "model_used": result.get("model_used"),
+                    "provider": result.get("provider"),
+                    "timing": {
+                        "first_stream_response_time": round((first_chunk_time - api_start_time) * 1000, 2) if first_chunk_time else None,
+                        "last_stream_response_time": round((last_chunk_time - api_start_time) * 1000, 2) if last_chunk_time else None,
+                        "total_chunks": chunk_count
+                    }
+                }
+                yield f"data: {json.dumps(completion_data)}\n\n"
+            except Exception as e:
+                logger.error(f"Error in local LLM stream: {str(e)}")
+                error_data = {
+                    "type": "error",
+                    "error": str(e),
+                    "timing": {
+                        "first_stream_response_time": round((first_chunk_time - api_start_time) * 1000, 2) if first_chunk_time else None,
+                        "last_stream_response_time": round((last_chunk_time - api_start_time) * 1000, 2) if last_chunk_time else None
+                    }
+                }
+                yield f"data: {json.dumps(error_data)}\n\n"
+        
+        return StreamingResponse(
+            generate_local_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "Content-Type": "text/event-stream",
+            }
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception(f"Error generating local LLM content: {str(e)}")
+        raise_http_exception(
+            error_type=ERROR_CONTENT_GENERATION_FAILED,
+            custom_message=f"Failed to generate content: {str(e)}",
+            error_id="LOCAL_LLM_STREAM_005"
+        )
 
 @router.post("/generate-stream")
 async def generate_content_stream(
     request: ContentGenerationRequest,
+    background_tasks: BackgroundTasks,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db),
     ai_routing_service: AIRoutingService = Depends(get_ai_routing_service)
@@ -104,14 +237,12 @@ async def generate_content_stream(
     """
     auth_service = AuthService(db)
     current_user = auth_service.get_current_user(credentials.credentials)
-    
     if not current_user:
         raise_http_exception(
             error_type=ERROR_INVALID_TOKEN,
             custom_message="Invalid or expired token",
             error_id="AI_GEN_STREAM_001"
         )
-    
     conversation_service = ConversationService(db)
     message_service = MessageService(db)
     bot_service = BotUserService(db)
@@ -123,7 +254,7 @@ async def generate_content_stream(
             custom_message="Bot user not found in the system",
             error_id="AI_GEN_STREAM_002"
         )
-    
+        
     from app.repositories.user_repository import UserRepository
     user_repo = UserRepository(db)
     bot_user_obj = user_repo.get_user_by_email("bot@midora.ai")
@@ -133,7 +264,6 @@ async def generate_content_stream(
             custom_message="Bot user not found in the system",
             error_id="AI_GEN_STREAM_002"
         )
-    
     conversation_uuid = request.conversation_uuid
     conversation_original_uuid = None
     project_original_uuid = None
@@ -148,7 +278,7 @@ async def generate_content_stream(
                 custom_message="Invalid project UUID format",
                 error_id="AI_GEN_STREAM_005"
             )
-    
+            
     if not conversation_uuid:
         conversation_result = conversation_service.create_conversation(
             name=f"{request.query[:50]}...",
@@ -162,7 +292,7 @@ async def generate_content_stream(
                 custom_message="Failed to create conversation",
                 error_id="AI_GEN_STREAM_003"
             )
-        
+            
         conversation_original_uuid = conversation_result.get("data", {}).get("uuid")
         conversation_uuid = uuid_service.encode_uuid(conversation_original_uuid)
     else:
@@ -205,40 +335,39 @@ async def generate_content_stream(
             error_id="AI_GEN_STREAM_004"
         )
     
-    # Create embedding for user message
-    try:
-        conversation_embedding_service = ConversationEmbeddingService(db)
-        user_message_data = user_message_result.get("data", {})
-        user_message_uuid = user_message_data.get("uuid")
-        # Only create embedding if we have a valid message UUID
-        if user_message_uuid is not None:
-            # Create user message embedding
-            user_embedding = await conversation_embedding_service.create_message_embedding(
-                message_uuid=user_message_uuid,
-                conversation_uuid=conversation_original_uuid,
-                content=request.query,
-                content_type="user_message",
-                metadata={
-                    "model_selection_type": 1 if request.ai_model_uuid else 2,  # 1=manual, 2=auto
-                    "query_category": "pending_categorization"
-                }
-            )
-        else:
-            logger.warning(f"Failed to create user message embedding - user_message_uuid is None")
-            user_embedding = None
-        
-        if not user_embedding:
-            # Log warning but don't fail the request
-            logger.warning(f"Failed to create user message embedding for message {user_message_uuid}")
-            
-    except Exception as e:
-        # Log error but don't fail the request
-        logger.error(f"Failed to create user message embedding: {str(e)}")
+    streaming_service = AIContentStreamingService(db)
+    # Get recent messages for local model
+    recent_messages_result = message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
+    all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
+    
+    current_user_message_uuid = user_message_result.get("data", {}).get("uuid")
+    recent_messages = [
+        msg for msg in all_recent_messages 
+        if msg.get("uuid") != current_user_message_uuid
+    ][:8]
+    
+    is_auto_mode = request.ai_model_uuid is None
+    
+    user_message_data = user_message_result.get("data", {})
+    user_message_uuid = user_message_data.get("uuid")
+    
+    if user_message_uuid is not None:
+        background_tasks.add_task(
+            EmbeddingBackgroundService.create_user_message_embedding,
+            message_uuid=user_message_uuid,
+            conversation_uuid=conversation_original_uuid,
+            content=request.query,
+            metadata={
+                "model_selection_type": 1 if request.ai_model_uuid else 2,
+                "query_category": "pending_categorization"
+            }
+        )
     
     # Handle file attachments if provided
     file_contents = []
     if request.file_uuids:
         try:
+            
             message_file_repo = MessageFileRepository(db)
             from app.repositories.file_repository import FileRepository
             file_repo = FileRepository(db)
@@ -283,23 +412,13 @@ async def generate_content_stream(
             logger.error(f"Failed to handle file attachments: {str(e)}")
             # Don't fail the request if file handling fails
     
-    # Get recent messages for local model
-    recent_messages_result = message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
-    all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
-    
-    current_user_message_uuid = user_message_result.get("data", {}).get("uuid")
-    recent_messages = [
-        msg for msg in all_recent_messages 
-        if msg.get("uuid") != current_user_message_uuid
-    ][:8]
-    
-    streaming_service = AIContentStreamingService(db)
     user_message_data = user_message_result.get("data", {})
     
     async def generate_stream() -> AsyncGenerator[str, None]:
         """
-        Generate streaming content with immediate engaging message and local model starting right away.
-        Yields engaging message word-by-word immediately, then local model, then actual AI content.
+        Generate streaming content with immediate engaging message.
+        Yields engaging message word-by-word immediately, then actual AI content.
+        Runs local LLM streaming in parallel and stops it when AI producer starts streaming content.
         """
         from app.utils.response_handler import make_json_serializable
         from app.schemas.message import MessageResponse
@@ -314,73 +433,105 @@ async def generate_content_stream(
         }
         yield f"data: {json.dumps(metadata)}\n\n"
         
-        # Immediately yield engaging message word-by-word
-        engaging_message_template = random.choice(ENGAGING_STARTING_MESSAGES)
-        engaging_message = engaging_message_template.format(query=request.query)
-        
-        # Yield engaging message word by word
-        words = engaging_message.split()
-        for word in words:
-            if word:
-                chunk_data = {
-                    "type": "initial_content",
-                    "chunk": word + " "
-                }
-                yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.1)  # Small delay between words for readability
-        
         status_msg_service = AIStatusMessageService()
         analyzing_msg = status_msg_service.create_analyzing_stream_message(conversation_uuid)
         yield f"data: {json.dumps(analyzing_msg)}\n\n"
         
-        # Initialize queues and start local model immediately
-        local_queue = Queue()
+        # Initialize queues and flags
         ai_queue = Queue()
-        actual_ai_started = False
-        local_model_done = False
+        local_llm_queue = Queue()
         ai_done = False
+        local_llm_done = False
         initial_metadata_sent = False
+        stop_local_llm = asyncio.Event()
+        ai_content_started = asyncio.Event()
         
-        # Start local model immediately - no delay
-        async def local_model_producer():
-            nonlocal local_model_done
+        async def local_llm_producer():
+            """
+            Local LLM streaming producer that runs in parallel.
+            Stops when stop_local_llm event is set.
+            """
+            nonlocal local_llm_done
+            if not is_auto_mode:
+                local_llm_done = True
+                await local_llm_queue.put(("local_llm", None))
+                return
+            
             try:
-                # Create simple engaging prompt without context
-                engaging_prompt = f"User asks: {request.query}\n\nProvide a helpful, engaging, and conversational response to the user's question. Be concise and friendly."
+                from app.constants.prompts import build_local_llm_prompt
+                from app.services.local_llm_service import LocalLLMService
                 
-                gemini_service = GeminiService(db)
-                result = await gemini_service.generate_local_gemini_model_stream(
-                    user_query=engaging_prompt,
-                    max_tokens=500,
-                    temperature=0.7
+                last_5_messages = recent_messages[-5:] if len(recent_messages) > 5 else recent_messages
+                bot_user_obj = user_repo.get_user_by_email("bot@midora.ai")
+                bot_user_id = bot_user_obj.id if bot_user_obj else None
+                
+                messages_text = []
+                for msg in last_5_messages:
+                    sender_id = msg.get("sender_id")
+                    if bot_user_id is not None:
+                        sender_type = "Assistant" if sender_id == bot_user_id else "User"
+                    else:
+                        sender_type = "Assistant" if sender_id == 1 else "User"
+                    content = msg.get("content", "")
+                    if content and content.strip():
+                        messages_text.append(f"{sender_type}: {content}")
+                
+                chat_context = ""
+                if messages_text:
+                    chat_context = "\n".join(messages_text)
+                
+                local_llm_prompt = build_local_llm_prompt(
+                    user_query=request.query,
+                    recent_messages_context=chat_context
                 )
                 
-                if result.get("error"):
-                    logger.warning(f"Local model stream error: {result.get('error')}")
-                    local_model_done = True
-                    await local_queue.put(("local", None))
+                local_llm_service = LocalLLMService(db)
+                local_llm_result = await local_llm_service.generate_stream_response(
+                    query=local_llm_prompt,
+                    provider="openai"
+                )
+                
+                if local_llm_result.get("error"):
+                    logger.warning(f"Local LLM service error: {local_llm_result.get('error')}")
+                    local_llm_done = True
+                    await local_llm_queue.put(("local_llm", None))
                     return
                 
-                stream = result.get("stream")
+                stream = local_llm_result.get("stream")
                 if stream:
-                    async for chunk in stream:
-                        if chunk and not actual_ai_started:
-                            chunk_str = str(chunk) if not isinstance(chunk, str) else chunk
-                            initial_content_data = {
-                                "type": "initial_content",
-                                "chunk": chunk_str
-                            }
-                            await local_queue.put(("local", f"data: {json.dumps(initial_content_data)}\n\n"))
+                    try:
+                        async for chunk in stream:
+                            # Check if we should stop
+                            if stop_local_llm.is_set():
+                                logger.info("Stopping local LLM streaming as AI content has started")
+                                break
+                            
+                            if chunk:
+                                streaming_service.local_llm_response_content += chunk
+                                chunk_data = {
+                                    "type": "initial_content",
+                                    "chunk": chunk
+                                }
+                                await local_llm_queue.put(("local_llm", f"data: {json.dumps(chunk_data)}\n\n"))
+                                await asyncio.sleep(0.01)
+                    except asyncio.CancelledError:
+                        logger.info("Local LLM streaming was cancelled")
+                    except Exception as e:
+                        logger.error(f"Error in local LLM streaming: {str(e)}")
                 
-                local_model_done = True
-                await local_queue.put(("local", None))
+                local_llm_done = True
+                await local_llm_queue.put(("local_llm", None))
             except Exception as e:
-                logger.warning(f"Local model producer error: {str(e)}")
-                local_model_done = True
-                await local_queue.put(("local", None))
+                logger.error(f"Local LLM producer error: {str(e)}")
+                local_llm_done = True
+                await local_llm_queue.put(("local_llm", None))
         
         async def ai_producer():
-            nonlocal actual_ai_started, ai_done, initial_metadata_sent
+            """
+            AI producer that streams content from the main AI service.
+            Signals when content starts to stop local LLM streaming.
+            """
+            nonlocal ai_done, initial_metadata_sent
             try:
                 decoded_file_uuids = []
                 if request.file_uuids:
@@ -400,7 +551,8 @@ async def generate_content_stream(
                     user_message_data=user_message_data,
                     ai_model_uuid=request.ai_model_uuid,
                     file_uuids=decoded_file_uuids,
-                    project_uuid=project_original_uuid
+                    project_uuid=project_original_uuid,
+                    background_tasks=background_tasks
                 ):
                     chunk_str = chunk.strip()
                     if chunk_str.startswith("data: "):
@@ -413,8 +565,11 @@ async def generate_content_stream(
                                 if not initial_metadata_sent:
                                     initial_metadata_sent = True
                                     continue
-                            elif chunk_type == "content" and not actual_ai_started:
-                                actual_ai_started = True
+                            elif chunk_type == "content":
+                                # Signal that AI content has started
+                                if not ai_content_started.is_set():
+                                    ai_content_started.set()
+                                    stop_local_llm.set()
                         except json.JSONDecodeError:
                             pass
                     await ai_queue.put(("ai", chunk))
@@ -425,57 +580,83 @@ async def generate_content_stream(
                 ai_done = True
                 await ai_queue.put(("ai", None))
         
-        # Start local model producer immediately for fastest response (no context, just user query)
-        local_task = asyncio.create_task(local_model_producer())
-        # Start AI producer in parallel (with full context)
+        # Start producers - only start local LLM in auto mode
+        local_llm_task = None
+        if is_auto_mode:
+            local_llm_task = asyncio.create_task(local_llm_producer())
+        else:
+            # In manual mode, mark local LLM as done immediately
+            local_llm_done = True
+        
         ai_task = asyncio.create_task(ai_producer())
         
         try:
-            while not (local_model_done and ai_done):
-                if actual_ai_started:
+            # Process both queues, prioritizing AI content
+            while not (ai_done and local_llm_done):
+                # Check for AI content first (higher priority)
+                try:
+                    source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.01)
+                    if chunk is None:
+                        ai_done = True
+                        continue
+                    
+                    # If AI content starts, stop local LLM (only if in auto mode)
+                    if is_auto_mode and not ai_content_started.is_set():
+                        chunk_str = chunk.strip()
+                        if chunk_str.startswith("data: "):
+                            chunk_data_str = chunk_str[6:]
+                            try:
+                                chunk_data = json.loads(chunk_data_str)
+                                if chunk_data.get("type") == "content":
+                                    ai_content_started.set()
+                                    stop_local_llm.set()
+                            except json.JSONDecodeError:
+                                pass
+                    
+                    yield chunk
+                    continue
+                except asyncio.TimeoutError:
+                    pass
+                
+                # Check for local LLM content (only if in auto mode, AI content hasn't started, and local LLM not done)
+                if is_auto_mode and not ai_content_started.is_set() and not local_llm_done:
                     try:
-                        source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.1)
+                        source, chunk = await asyncio.wait_for(local_llm_queue.get(), timeout=0.01)
                         if chunk is None:
-                            ai_done = True
+                            local_llm_done = True
                             continue
                         yield chunk
                     except asyncio.TimeoutError:
-                        if ai_done:
-                            break
-                        continue
-                else:
-                    local_chunk_available = not local_queue.empty()
-                    ai_chunk_available = not ai_queue.empty()
-                    
-                    if local_chunk_available:
-                        source, chunk = await local_queue.get()
-                        if chunk is None:
-                            local_model_done = True
-                            if not actual_ai_started:
-                                status_msg_service = AIStatusMessageService()
-                                meta_msg = status_msg_service.create_stream_message(
-                                    status_msg_service.get_analyzing_message(),
-                                    conversation_uuid
-                                )
-                                yield f"data: {json.dumps(meta_msg)}\n\n"
-                            continue
-                        yield chunk
-                    elif ai_chunk_available:
-                        source, chunk = await ai_queue.get()
-                        if chunk is None:
-                            ai_done = True
-                            continue
-                        yield chunk
-                    else:
-                        await asyncio.sleep(0.01)
+                        pass
+                
+                # Small sleep to prevent busy waiting
+                await asyncio.sleep(0.001)
             
+            # Flush remaining items from both queues
             while not ai_queue.empty():
                 source, chunk = await ai_queue.get()
                 if chunk is not None:
                     yield chunk
+            
+            # Cancel local LLM task if still running (only in auto mode)
+            if is_auto_mode and local_llm_task and not local_llm_task.done():
+                local_llm_task.cancel()
+                try:
+                    await local_llm_task
+                except asyncio.CancelledError:
+                    pass
                     
         except Exception as e:
-            logger.error(f"Error in stream merger: {str(e)}")
+            logger.error(f"Error in stream: {str(e)}")
+            # Cancel local LLM task on error (only in auto mode)
+            if is_auto_mode and local_llm_task and not local_llm_task.done():
+                local_llm_task.cancel()
+                try:
+                    await local_llm_task
+                except asyncio.CancelledError:
+                    pass
+            
+            # Flush remaining items
             while not ai_queue.empty():
                 source, chunk = await ai_queue.get()
                 if chunk is not None:
@@ -494,6 +675,7 @@ async def generate_content_stream(
 @router.post("/regenerate-stream")
 async def regenerate_content_stream(
     request: RegenerateRequest,
+    background_tasks: BackgroundTasks,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db),
     ai_routing_service: AIRoutingService = Depends(get_ai_routing_service)
@@ -657,10 +839,13 @@ async def regenerate_content_stream(
     
     streaming_service = AIContentStreamingService(db)
     
+    is_auto_mode = request.ai_model_uuid is None
+    
     async def generate_regenerate_stream() -> AsyncGenerator[str, None]:
         """
-        Generate streaming content for regeneration with immediate engaging message and local model.
-        Yields engaging message word-by-word immediately, then local model, then actual AI content.
+        Generate streaming content for regeneration with immediate engaging message.
+        Yields engaging message word-by-word immediately, then actual AI content.
+        Runs local LLM streaming in parallel and stops it when AI producer starts streaming content.
         """
         from app.utils.response_handler import make_json_serializable
         from app.schemas.message import MessageResponse
@@ -675,73 +860,101 @@ async def regenerate_content_stream(
         }
         yield f"data: {json.dumps(metadata)}\n\n"
         
-        # Immediately yield engaging message word-by-word
-        engaging_message_template = random.choice(ENGAGING_STARTING_MESSAGES)
-        parent_query = parent_message_data.get("content", "")
-        engaging_message = engaging_message_template.format(query=parent_query)
-        
-        # Yield engaging message word by word
-        words = engaging_message.split()
-        for word in words:
-            if word:
-                chunk_data = {
-                    "type": "initial_content",
-                    "chunk": word + " "
-                }
-                yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.1)  # Small delay between words for readability
-        
-        status_msg_service = AIStatusMessageService()
-        analyzing_msg = status_msg_service.create_analyzing_stream_message(conversation_uuid)
-        yield f"data: {json.dumps(analyzing_msg)}\n\n"
-        
-        # Initialize queues and start local model immediately
-        local_queue = Queue()
+        # Initialize queues and flags
         ai_queue = Queue()
-        actual_ai_started = False
-        local_model_done = False
+        local_llm_queue = Queue()
         ai_done = False
+        local_llm_done = False
         initial_metadata_sent = False
+        stop_local_llm = asyncio.Event()
+        ai_content_started = asyncio.Event()
         
-        async def local_model_producer():
-            nonlocal local_model_done
+        async def local_llm_producer():
+            """
+            Local LLM streaming producer that runs in parallel.
+            Stops when stop_local_llm event is set.
+            """
+            nonlocal local_llm_done
+            if not is_auto_mode:
+                local_llm_done = True
+                await local_llm_queue.put(("local_llm", None))
+                return
+            
             try:
-                # Create simple engaging prompt without context
-                engaging_prompt = f"User asks: {parent_message_data['content']}\n\nProvide a helpful, engaging, and conversational response to the user's question. Be concise and friendly."
+                from app.constants.prompts import build_local_llm_prompt
+                from app.services.local_llm_service import LocalLLMService
                 
-                gemini_service = GeminiService(db)
-                result = await gemini_service.generate_local_gemini_model_stream(
-                    user_query=engaging_prompt,
-                    max_tokens=500,
-                    temperature=0.7
+                last_5_messages = recent_messages[-5:] if len(recent_messages) > 5 else recent_messages
+                bot_user_obj = user_repo.get_user_by_email("bot@midora.ai")
+                bot_user_id = bot_user_obj.id if bot_user_obj else None
+                
+                messages_text = []
+                for msg in last_5_messages:
+                    sender_id = msg.get("sender_id")
+                    if bot_user_id is not None:
+                        sender_type = "Assistant" if sender_id == bot_user_id else "User"
+                    else:
+                        sender_type = "Assistant" if sender_id == 1 else "User"
+                    content = msg.get("content", "")
+                    if content and content.strip():
+                        messages_text.append(f"{sender_type}: {content}")
+                
+                chat_context = ""
+                if messages_text:
+                    chat_context = "\n".join(messages_text)
+                
+                local_llm_prompt = build_local_llm_prompt(
+                    user_query=parent_message_data["content"],
+                    recent_messages_context=chat_context
                 )
                 
-                if result.get("error"):
-                    logger.warning(f"Local model stream error: {result.get('error')}")
-                    local_model_done = True
-                    await local_queue.put(("local", None))
+                local_llm_service = LocalLLMService(db)
+                local_llm_result = await local_llm_service.generate_stream_response(
+                    query=local_llm_prompt,
+                    provider="openai"
+                )
+                
+                if local_llm_result.get("error"):
+                    logger.warning(f"Local LLM service error: {local_llm_result.get('error')}")
+                    local_llm_done = True
+                    await local_llm_queue.put(("local_llm", None))
                     return
                 
-                stream = result.get("stream")
+                stream = local_llm_result.get("stream")
                 if stream:
-                    async for chunk in stream:
-                        if chunk and not actual_ai_started:
-                            chunk_str = str(chunk) if not isinstance(chunk, str) else chunk
-                            initial_content_data = {
-                                "type": "initial_content",
-                                "chunk": chunk_str
-                            }
-                            await local_queue.put(("local", f"data: {json.dumps(initial_content_data)}\n\n"))
+                    try:
+                        async for chunk in stream:
+                            # Check if we should stop
+                            if stop_local_llm.is_set():
+                                logger.info("Stopping local LLM streaming as AI content has started")
+                                break
+                            
+                            if chunk:
+                                streaming_service.local_llm_response_content += chunk
+                                chunk_data = {
+                                    "type": "initial_content",
+                                    "chunk": chunk
+                                }
+                                await local_llm_queue.put(("local_llm", f"data: {json.dumps(chunk_data)}\n\n"))
+                                await asyncio.sleep(0.01)
+                    except asyncio.CancelledError:
+                        logger.info("Local LLM streaming was cancelled")
+                    except Exception as e:
+                        logger.error(f"Error in local LLM streaming: {str(e)}")
                 
-                local_model_done = True
-                await local_queue.put(("local", None))
+                local_llm_done = True
+                await local_llm_queue.put(("local_llm", None))
             except Exception as e:
-                logger.warning(f"Local model producer error: {str(e)}")
-                local_model_done = True
-                await local_queue.put(("local", None))
+                logger.error(f"Local LLM producer error: {str(e)}")
+                local_llm_done = True
+                await local_llm_queue.put(("local_llm", None))
         
         async def ai_producer():
-            nonlocal actual_ai_started, ai_done, initial_metadata_sent
+            """
+            AI producer that streams content from the main AI service.
+            Signals when content starts to stop local LLM streaming.
+            """
+            nonlocal ai_done, initial_metadata_sent
             try:
                 async for chunk in streaming_service.generate_stream(
                     user_query=parent_message_data["content"],
@@ -753,7 +966,8 @@ async def regenerate_content_stream(
                     ai_model_uuid=request.ai_model_uuid,
                     file_uuids=file_uuids,
                     project_uuid=project_original_uuid,
-                    skip_file_embedding=True  # Skip file embedding for regeneration
+                    skip_file_embedding=True,
+                    background_tasks=background_tasks
                 ):
                     chunk_str = chunk.strip()
                     if chunk_str.startswith("data: "):
@@ -766,8 +980,11 @@ async def regenerate_content_stream(
                                 if not initial_metadata_sent:
                                     initial_metadata_sent = True
                                     continue
-                            elif chunk_type == "content" and not actual_ai_started:
-                                actual_ai_started = True
+                            elif chunk_type == "content":
+                                # Signal that AI content has started
+                                if not ai_content_started.is_set():
+                                    ai_content_started.set()
+                                    stop_local_llm.set()
                         except json.JSONDecodeError:
                             pass
                     await ai_queue.put(("ai", chunk))
@@ -778,70 +995,83 @@ async def regenerate_content_stream(
                 ai_done = True
                 await ai_queue.put(("ai", None))
         
-        # Start local model producer immediately for fastest response
-        local_task = asyncio.create_task(local_model_producer())
-        # Start AI producer in parallel (with full context)
+        # Start producers - only start local LLM in auto mode
+        local_llm_task = None
+        if is_auto_mode:
+            local_llm_task = asyncio.create_task(local_llm_producer())
+        else:
+            # In manual mode, mark local LLM as done immediately
+            local_llm_done = True
+        
         ai_task = asyncio.create_task(ai_producer())
         
         try:
-            while not (local_model_done and ai_done):
-                if actual_ai_started:
-                    # Once actual AI starts, only yield AI content
-                    try:
-                        source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.1)
-                        if chunk is None:
-                            ai_done = True
-                            continue
-                        yield chunk
-                    except asyncio.TimeoutError:
-                        if ai_done:
-                            break
+            # Process both queues, prioritizing AI content
+            while not (ai_done and local_llm_done):
+                # Check for AI content first (higher priority)
+                try:
+                    source, chunk = await asyncio.wait_for(ai_queue.get(), timeout=0.01)
+                    if chunk is None:
+                        ai_done = True
                         continue
-                else:
-                    # Before AI starts, prioritize local model content
-                    local_chunk_available = not local_queue.empty()
-                    ai_chunk_available = not ai_queue.empty()
                     
-                    if local_chunk_available:
-                        source, chunk = await local_queue.get()
-                        if chunk is None:
-                            local_model_done = True
-                            if not actual_ai_started:
-                                status_msg_service = AIStatusMessageService()
-                                meta_msg = status_msg_service.create_stream_message(
-                                    status_msg_service.get_analyzing_message(),
-                                    conversation_uuid
-                                )
-                                yield f"data: {json.dumps(meta_msg)}\n\n"
-                            continue
-                        yield chunk
-                    elif ai_chunk_available:
-                        source, chunk = await ai_queue.get()
-                        if chunk is None:
-                            ai_done = True
-                            continue
-                        # Check if this is content type to switch to AI
+                    # If AI content starts, stop local LLM (only if in auto mode)
+                    if is_auto_mode and not ai_content_started.is_set():
                         chunk_str = chunk.strip()
                         if chunk_str.startswith("data: "):
                             chunk_data_str = chunk_str[6:]
                             try:
                                 chunk_data = json.loads(chunk_data_str)
-                                chunk_type = chunk_data.get("type")
-                                if chunk_type == "content" and not actual_ai_started:
-                                    actual_ai_started = True
+                                if chunk_data.get("type") == "content":
+                                    ai_content_started.set()
+                                    stop_local_llm.set()
                             except json.JSONDecodeError:
                                 pass
+                    
+                    yield chunk
+                    continue
+                except asyncio.TimeoutError:
+                    pass
+                
+                # Check for local LLM content (only if in auto mode, AI content hasn't started, and local LLM not done)
+                if is_auto_mode and not ai_content_started.is_set() and not local_llm_done:
+                    try:
+                        source, chunk = await asyncio.wait_for(local_llm_queue.get(), timeout=0.01)
+                        if chunk is None:
+                            local_llm_done = True
+                            continue
                         yield chunk
-                    else:
-                        await asyncio.sleep(0.01)
+                    except asyncio.TimeoutError:
+                        pass
+                
+                # Small sleep to prevent busy waiting
+                await asyncio.sleep(0.001)
             
+            # Flush remaining items from both queues
             while not ai_queue.empty():
                 source, chunk = await ai_queue.get()
                 if chunk is not None:
                     yield chunk
+            
+            # Cancel local LLM task if still running (only in auto mode)
+            if is_auto_mode and local_llm_task and not local_llm_task.done():
+                local_llm_task.cancel()
+                try:
+                    await local_llm_task
+                except asyncio.CancelledError:
+                    pass
                     
         except Exception as e:
-            logger.error(f"Error in regenerate stream merger: {str(e)}")
+            logger.error(f"Error in regenerate stream: {str(e)}")
+            # Cancel local LLM task on error (only in auto mode)
+            if is_auto_mode and local_llm_task and not local_llm_task.done():
+                local_llm_task.cancel()
+                try:
+                    await local_llm_task
+                except asyncio.CancelledError:
+                    pass
+            
+            # Flush remaining items
             while not ai_queue.empty():
                 source, chunk = await ai_queue.get()
                 if chunk is not None:
@@ -856,100 +1086,3 @@ async def regenerate_content_stream(
             "Content-Type": "text/event-stream",
         }
     )
-
-@router.post("/local-model-generate")
-async def generate_local_model_content(
-    request: LocalModelRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    db: Session = Depends(get_db)
-):
-    """
-    Generate content using local Gemma-3 model via Ollama.
-    
-    This endpoint generates content using the local gemma-3-survival-270m-f32 model
-    served by Ollama.
-    
-    Args:
-        request: Local model generation request with query and optional parameters
-        credentials: HTTP Bearer token credentials
-        db: Database session
-        
-    Returns:
-        JSON response with generated content or StreamingResponse for streaming
-    """
-    auth_service = AuthService(db)
-    current_user = auth_service.get_current_user(credentials.credentials)
-    
-    if not current_user:
-        raise_http_exception(
-            error_type=ERROR_INVALID_TOKEN,
-            custom_message="Invalid or expired token",
-            error_id="LOCAL_MODEL_GEN_001"
-        )
-    
-    if not request.query or not request.query.strip():
-        raise_http_exception(
-            error_type=ERROR_EMPTY_QUERY_PROVIDED,
-            custom_message="Query cannot be empty",
-            error_id="LOCAL_MODEL_GEN_002"
-        )
-    
-    gemini_service = GeminiService(db)
-    
-    try:
-        if request.stream:
-            result = await gemini_service.generate_local_gemini_model_stream(
-                user_query=request.query,
-                max_tokens=request.max_tokens,
-                temperature=request.temperature
-            )
-            if result.get("error"):
-                raise_http_exception(
-                    error_type=ERROR_CONTENT_GENERATION_FAILED,
-                    custom_message=result.get("error", "Failed to generate content"),
-                    error_id="LOCAL_MODEL_GEN_004"
-                )
-            async def sse():
-                try:
-                    async for chunk in result["stream"]:
-                        if chunk:
-                            yield f"data: {json.dumps({ 'type': 'content', 'chunk': chunk })}\n\n"
-                    yield f"data: {json.dumps({ 'type': 'completion', 'model_used': 'gemma-3-survival-270m-f32' })}\n\n"
-                except Exception as e:
-                    yield f"data: {json.dumps({ 'type': 'error', 'error': str(e) })}\n\n"
-            return StreamingResponse(sse(), media_type="text/event-stream", headers={
-                "Cache-Control": "no-cache",
-                "Connection": "keep-alive",
-            })
-        else:
-            result = await gemini_service.generate_local_gemini_model(
-                user_query=request.query,
-                max_tokens=request.max_tokens,
-                temperature=request.temperature
-            )
-        
-        if result.get("error"):
-            raise_http_exception(
-                error_type=ERROR_CONTENT_GENERATION_FAILED,
-                custom_message=result.get("error", "Failed to generate content"),
-                error_id="LOCAL_MODEL_GEN_004"
-            )
-        
-        return SuccessResponse(
-            success=True,
-            data={
-                "content": result.get("content", ""),
-                "model_used": result.get("model_used", "gemma-3-survival-270m-f32"),
-                "input_tokens": result.get("input_tokens", 0),
-                "output_tokens": result.get("output_tokens", 0),
-                "total_tokens": result.get("total_tokens", 0)
-            }
-        )
-        
-    except Exception as e:
-        logger.exception(f"Error generating local model content: {str(e)}")
-        raise_http_exception(
-            error_type=ERROR_CONTENT_GENERATION_FAILED,
-            custom_message=f"Failed to generate content: {str(e)}",
-            error_id="LOCAL_MODEL_GEN_005"
-        )

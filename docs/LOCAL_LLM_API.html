@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local LLM API Documentation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #4CAF50;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #555;
+            margin-top: 30px;
+            border-bottom: 2px solid #ddd;
+            padding-bottom: 5px;
+        }
+        h3 {
+            color: #666;
+            margin-top: 20px;
+        }
+        code {
+            background-color: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        pre {
+            background-color: #f4f4f4;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            border-left: 4px solid #4CAF50;
+        }
+        .endpoint {
+            background-color: #e8f5e9;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .post {
+            background-color: #4CAF50;
+            color: white;
+        }
+        .response {
+            margin-top: 20px;
+        }
+        .success {
+            background-color: #e8f5e9;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .error {
+            background-color: #ffebee;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #4CAF50;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Local LLM API Documentation</h1>
+        
+        <h2>Overview</h2>
+        <p>
+            The Local LLM API provides a simple interface for generating streaming AI responses 
+            using local LLM services. By default, it uses DeepSeek-Reasoner (R1) model, but the 
+            service is designed to support multiple providers (DeepSeek, OpenAI, Gemini) for 
+            future extensibility.
+        </p>
+        
+        <h2>Base URL</h2>
+        <pre>http://localhost:8000/api/v1/ai-content</pre>
+        
+        <h2>Authentication</h2>
+        <p>
+            All endpoints require authentication using Bearer token in the Authorization header:
+        </p>
+        <pre>Authorization: Bearer &lt;your_access_token&gt;</pre>
+        
+        <h2>Endpoints</h2>
+        
+        <div class="endpoint">
+            <h3>
+                <span class="method post">POST</span>
+                <code>/local-llm-stream</code>
+            </h3>
+            <p>
+                Generate streaming AI response using local LLM service. The response is streamed 
+                as Server-Sent Events (SSE) format.
+            </p>
+            
+            <h4>Request Body</h4>
+            <table>
+                <tr>
+                    <th>Field</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>query</td>
+                    <td>string</td>
+                    <td>Yes</td>
+                    <td>User's input query/question</td>
+                </tr>
+            </table>
+            
+            <h4>Request Example</h4>
+            <pre>{
+  "query": "What is Python programming language?"
+}</pre>
+            
+            <h4>Response Format</h4>
+            <p>
+                The response is streamed as Server-Sent Events (SSE) with the following format:
+            </p>
+            <pre>data: {"type": "content", "chunk": "Hello"}
+data: {"type": "content", "chunk": " "}
+data: {"type": "content", "chunk": "World"}
+data: {"type": "completion", "model_used": "DeepSeek-Reasoner (R1)", "provider": "deepseek"}</pre>
+            
+            <h4>Response Types</h4>
+            <table>
+                <tr>
+                    <th>Type</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td>content</td>
+                    <td>Content chunk from the AI model</td>
+                </tr>
+                <tr>
+                    <td>completion</td>
+                    <td>Indicates completion with model and provider information</td>
+                </tr>
+                <tr>
+                    <td>error</td>
+                    <td>Error message if something goes wrong</td>
+                </tr>
+            </table>
+            
+            <h4>Success Response (200 OK)</h4>
+            <div class="success">
+                <p><strong>Status Code:</strong> 200 OK</p>
+                <p><strong>Content-Type:</strong> text/event-stream</p>
+                <p><strong>Headers:</strong></p>
+                <ul>
+                    <li>Cache-Control: no-cache</li>
+                    <li>Connection: keep-alive</li>
+                    <li>Content-Type: text/event-stream</li>
+                </ul>
+            </div>
+            
+            <h4>Error Responses</h4>
+            
+            <h5>401 Unauthorized - Invalid Token</h5>
+            <div class="error">
+                <pre>{
+  "success": false,
+  "error_type": "INVALID_TOKEN",
+  "error_message": "Invalid or expired token",
+  "error_id": "LOCAL_LLM_STREAM_001"
+}</pre>
+            </div>
+            
+            <h5>400 Bad Request - Empty Query</h5>
+            <div class="error">
+                <pre>{
+  "success": false,
+  "error_type": "EMPTY_QUERY_PROVIDED",
+  "error_message": "Query cannot be empty",
+  "error_id": "LOCAL_LLM_STREAM_002"
+}</pre>
+            </div>
+            
+            <h5>500 Internal Server Error - Generation Failed</h5>
+            <div class="error">
+                <pre>{
+  "success": false,
+  "error_type": "CONTENT_GENERATION_FAILED",
+  "error_message": "Failed to generate content",
+  "error_id": "LOCAL_LLM_STREAM_003"
+}</pre>
+            </div>
+        </div>
+        
+        <h2>Service Architecture</h2>
+        <p>
+            The Local LLM Service is designed with extensibility in mind:
+        </p>
+        <ul>
+            <li><strong>Default Provider:</strong> DeepSeek with DeepSeek-Reasoner (R1) model</li>
+            <li><strong>Supported Providers:</strong> DeepSeek, OpenAI, Gemini</li>
+            <li><strong>Future Extensibility:</strong> Easy to add new providers</li>
+        </ul>
+        
+        <h2>Usage Examples</h2>
+        
+        <h3>cURL Example</h3>
+        <pre>curl -X POST "http://localhost:8000/api/v1/ai-content/local-llm-stream" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Explain machine learning in simple terms"
+  }'</pre>
+        
+        <h3>JavaScript Example</h3>
+        <pre>const response = await fetch('http://localhost:8000/api/v1/ai-content/local-llm-stream', {
+  method: 'POST',
+  headers: {
+    'Authorization': 'Bearer YOUR_ACCESS_TOKEN',
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    query: 'What is artificial intelligence?'
+  })
+});
+
+const reader = response.body.getReader();
+const decoder = new TextDecoder();
+
+while (true) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  
+  const chunk = decoder.decode(value);
+  const lines = chunk.split('\n');
+  
+  for (const line of lines) {
+    if (line.startsWith('data: ')) {
+      const data = JSON.parse(line.substring(6));
+      console.log(data);
+    }
+  }
+}</pre>
+        
+        <h3>Python Example</h3>
+        <pre>import requests
+import json
+
+url = "http://localhost:8000/api/v1/ai-content/local-llm-stream"
+headers = {
+    "Authorization": "Bearer YOUR_ACCESS_TOKEN",
+    "Content-Type": "application/json"
+}
+data = {
+    "query": "What is the difference between AI and ML?"
+}
+
+response = requests.post(url, json=data, headers=headers, stream=True)
+
+for line in response.iter_lines():
+    if line:
+        line_str = line.decode('utf-8')
+        if line_str.startswith('data: '):
+            data = json.loads(line_str[6:])
+            print(data)</pre>
+        
+        <h2>Error Handling</h2>
+        <p>
+            The API uses standardized error responses following the application's error handling 
+            conventions. All errors include:
+        </p>
+        <ul>
+            <li><strong>success:</strong> Always false for errors</li>
+            <li><strong>error_type:</strong> Error type constant</li>
+            <li><strong>error_message:</strong> Human-readable error message</li>
+            <li><strong>error_id:</strong> Unique error identifier for tracking</li>
+        </ul>
+        
+        <h2>Rate Limiting</h2>
+        <p>
+            Rate limiting may apply based on your subscription plan. Check your plan details 
+            for specific limits.
+        </p>
+        
+        <h2>Notes</h2>
+        <ul>
+            <li>The service uses DeepSeek-Reasoner (R1) by default for optimal reasoning capabilities</li>
+            <li>Streaming responses provide real-time content delivery for better user experience</li>
+            <li>The service is designed to be provider-agnostic for future extensibility</li>
+            <li>All responses are in Server-Sent Events (SSE) format for efficient streaming</li>
+        </ul>
+    </div>
+</body>
+</html>
+

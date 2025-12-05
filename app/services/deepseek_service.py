@@ -16,8 +16,8 @@ from app.constants.error_types import (
 )
 from app.constants.error_messages import ERROR_MESSAGES
 from app.services.llm_service import LLMService
-from app.services.ollama_service import OllamaService
 from app.constants.prompts import MARKDOWN_RESPONSE_FORMAT_PROMPT
+from app.constants.model_constants import DEFAULT_MODELS, FALLBACK_MODELS, DEEPSEEK_MODELS
 
 LOCAL_DEEPSEEK_MODEL_NAME = "deepseek-coder:1.3b-base-q4_k_m"
 

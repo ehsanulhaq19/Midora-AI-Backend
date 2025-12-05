@@ -308,7 +308,12 @@ class TestVectorDatabaseService:
     
     @pytest.mark.asyncio
     async def test_generate_embedding_success(self, vector_db_service, mock_openai_client):
-        """Test successful embedding generation"""
+        """Test successful embedding generation for single text"""
+        # Arrange
+        mock_response = Mock()
+        mock_response.data = [Mock(embedding=[0.1, 0.2, 0.3])]
+        mock_openai_client.embeddings.create.return_value = mock_response
+        
         # Act
         result = await vector_db_service.generate_embedding("Test text")
         
@@ -316,7 +321,34 @@ class TestVectorDatabaseService:
         assert result == [0.1, 0.2, 0.3]
         mock_openai_client.embeddings.create.assert_called_once_with(
             model="text-embedding-3-small",
-            input="Test text"
+            input=["Test text"]
+        )
+    
+    @pytest.mark.asyncio
+    async def test_generate_embedding_bulk_success(self, vector_db_service, mock_openai_client):
+        """Test successful bulk embedding generation for multiple texts"""
+        # Arrange
+        mock_response = Mock()
+        mock_response.data = [
+            Mock(embedding=[0.1, 0.2, 0.3]),
+            Mock(embedding=[0.4, 0.5, 0.6]),
+            Mock(embedding=[0.7, 0.8, 0.9])
+        ]
+        mock_openai_client.embeddings.create.return_value = mock_response
+        
+        texts = ["Text 1", "Text 2", "Text 3"]
+        
+        # Act
+        result = await vector_db_service.generate_embedding(texts)
+        
+        # Assert
+        assert len(result) == 3
+        assert result[0] == [0.1, 0.2, 0.3]
+        assert result[1] == [0.4, 0.5, 0.6]
+        assert result[2] == [0.7, 0.8, 0.9]
+        mock_openai_client.embeddings.create.assert_called_once_with(
+            model="text-embedding-3-small",
+            input=texts
         )
     
     @pytest.mark.asyncio

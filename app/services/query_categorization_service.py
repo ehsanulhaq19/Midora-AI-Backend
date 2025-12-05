@@ -1,6 +1,6 @@
 """
 Query Categorization and Ranking Service
-Uses DeepSeek to categorize queries and select appropriate AI models based on ranking
+Uses OpenAI GPT-3.5 Turbo to categorize queries and select appropriate AI models based on ranking
 """
 
 import logging
@@ -8,7 +8,9 @@ import json
 import re
 from sqlalchemy.orm import Session
 from typing import Dict, Any, List
-from app.services.deepseek_service import DeepSeekService
+import time
+from app.services.openai_service import OpenAIService
+from app.services.local_llm_service import LocalLLMService
 from app.services.query_category_service import QueryCategoryService
 from app.services.ai_service_provider_service import AiServiceProviderService
 from app.repositories.ai_model_query_category_repository import AiModelQueryCategoryRepository
@@ -24,7 +26,7 @@ logger = logging.getLogger(__name__)
 class QueryCategorizationService:
     """
     Service for categorizing queries and selecting appropriate AI models based on ranking.
-    Uses DeepSeek for categorization and the ranking system for model selection.
+    Uses OpenAI GPT-3.5 Turbo for categorization and the ranking system for model selection.
     """
 
     def __init__(self, db: Session):
@@ -35,7 +37,8 @@ class QueryCategorizationService:
             db: SQLAlchemy database session
         """
         self.db = db
-        self.deepseek_service = DeepSeekService(db)
+        self.openai_service = OpenAIService(db)
+        self.local_llm_service = LocalLLMService(db)
         self.query_category_service = QueryCategoryService(db)
         self.ai_service_provider_service = AiServiceProviderService(db)
         self.ai_model_query_category_repo = AiModelQueryCategoryRepository(db)
@@ -212,19 +215,20 @@ class QueryCategorizationService:
             logger.warning(f"Failed to unescape string: {str(e)}")
             return escaped_str
 
-    async def categorize_and_rank_query(self, query: str) -> Dict[str, Any]:
+    async def categorize_and_rank_query(self, query: str, recent_messages_context: str = "") -> Dict[str, Any]:
         """
-        Categorize query and assign complexity rank using DeepSeek.
+        Categorize query and assign complexity rank using OpenAI GPT-3.5 Turbo.
         
         Flow:
         1. Get all available categories from database
-        2. Use DeepSeek to categorize and rank the query
+        2. Use OpenAI GPT-3.5 Turbo to categorize and rank the query
         3. If unethical: Return error response
-        4. If rank ≤ 30: Return AI message (query answered by DeepSeek)
+        4. If rank ≤ 30: Return AI message (query answered by OpenAI)
         5. If rank > 30: Return models list based on ranking
         
         Args:
             query: User query to categorize
+            recent_messages_context: Optional formatted string with recent conversation context
             
         Returns:
             Dict with type, category, rank, models, and ai_message
@@ -237,50 +241,39 @@ class QueryCategorizationService:
                     ERROR_QUERY_CATEGORIZATION_FAILED,
                     "Failed to retrieve query categories"
                 )
-
             categories = all_categories_result.get("data", [])
             category_names = [cat.name for cat in categories]
             category_names.append("unethical")
-            
             categories_text = "\n".join([f"- {name}" for name in category_names])
-            
-            system_prompt = QUERY_CATEGORIZATION_SYSTEM_PROMPT.format(categories=categories_text)
-            
-            deepseek_model_result = self.ai_service_provider_service.get_default_model_for_provider("DeepSeek")
-            if not deepseek_model_result.get("success"):
-                logger.error(f"Failed to get DeepSeek default model: {deepseek_model_result.get('error_message')}")
-                return create_error_response(
-                    ERROR_QUERY_CATEGORIZATION_FAILED,
-                    "Failed to retrieve DeepSeek model"
-                )
-            
-            deepseek_model_data = deepseek_model_result.get("data", {})
-            model_name = deepseek_model_data.get("model_name", "deepseek-chat")
-            
-            categorization_result = await self.deepseek_service.generate_content(
-                user_query=query,
-                system_prompt=system_prompt,
-                max_tokens=500,
-                model_name=model_name
+            system_prompt = QUERY_CATEGORIZATION_SYSTEM_PROMPT.format(
+                categories=categories_text,
+                recent_messages_context=recent_messages_context if recent_messages_context else ""
             )
-            
-            logger.info(f"DeepSeek categorization result: {categorization_result}")
+            start_time = time.time()
+            categorization_result = await self.local_llm_service.generate_content(
+                user_query=query,
+                provider="openai",
+                model_name="GPT-3.5 Turbo",
+                max_tokens=500,
+                system_prompt=system_prompt
+            )
+            end_time = time.time()
+            print("----------------------------------time taken for categorization----------------------------------", end_time - start_time)
+            logger.info(f"OpenAI categorization result: {categorization_result}")
             if categorization_result.get("error"):
-                logger.error(f"DeepSeek categorization failed: {categorization_result.get('error')}")
+                logger.error(f"OpenAI categorization failed: {categorization_result.get('error')}")
                 return create_error_response(
                     ERROR_QUERY_CATEGORIZATION_FAILED,
                     "Failed to categorize query"
                 )
-            
             content = categorization_result.get("content", "")
             input_tokens = categorization_result.get("input_tokens", 0)
             output_tokens = categorization_result.get("output_tokens", 0)
-            
+            output_file_format = categorization_result.get("output_file_format", None)
             try:
                 logger.info(f"Attempting to parse categorization JSON: {content[:200]}...")
                 categorization_data = self._parse_json_response(content)
                 logger.info(f"Parsed categorization data: {categorization_data}")
-                
                 # Ensure output_file_format is extracted even if JSON parsing succeeded but field is missing
                 if "output_file_format" not in categorization_data:
                     logger.warning("output_file_format not found in parsed JSON, attempting field extraction")
@@ -290,8 +283,7 @@ class QueryCategorizationService:
                         categorization_data["output_file_format"] = format_value
                         logger.info(f"Extracted output_file_format via regex: {format_value}")
             except json.JSONDecodeError as e:
-                logger.error(f"Failed to parse DeepSeek response: {content[:500]}, Error: {str(e)}")
-                
+                logger.error(f"Failed to parse OpenAI response: {content[:500]}, Error: {str(e)}")
                 try:
                     extracted_data = self._extract_json_fields(content)
                     if extracted_data and "category" in extracted_data and "rank" in extracted_data:
@@ -303,7 +295,6 @@ class QueryCategorizationService:
                         raise json.JSONDecodeError("Could not extract required fields", content, 0)
                 except (json.JSONDecodeError, AttributeError, ValueError) as extract_error:
                     logger.error(f"Failed to extract data using field extraction: {str(extract_error)}")
-                    deepseek_info = self.get_default_deepseek_model()
                     return {
                         "type": "fallback",
                         "query_category": "general",
@@ -314,7 +305,6 @@ class QueryCategorizationService:
                         "input_tokens": input_tokens,
                         "output_tokens": output_tokens
                     }
-            
             category = categorization_data.get("category", "").lower()
             rank = categorization_data.get("rank", 0)
             ai_message = categorization_data.get("ai_message", "")
@@ -322,7 +312,6 @@ class QueryCategorizationService:
             
             # Log output_file_format for debugging
             logger.info(f"Extracted output_file_format: {output_file_format} (type: {type(output_file_format)})")
-            
             if category == "unethical":
                 return {
                     "type": "error",
@@ -333,7 +322,6 @@ class QueryCategorizationService:
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens
                 }
-            
             if rank <= 30:
                 return {
                     "type": "success_low_rank",
@@ -346,8 +334,8 @@ class QueryCategorizationService:
                     "output_tokens": output_tokens
                 }
             
+            # Get models for high rank queries (rank > 30)
             models = await self._get_models_for_category_and_rank(category, rank)
-            
             return {
                 "type": "success",
                 "query_category": category,
@@ -430,29 +418,30 @@ class QueryCategorizationService:
             logger.exception(f"Error getting models for category and rank: {str(e)}")
             return []
 
-    def get_default_deepseek_model(self) -> Dict[str, Any]:
+    def get_default_openai_model(self) -> Dict[str, Any]:
         """
-        Get the default DeepSeek model information.
+        Get the default OpenAI model information for categorization.
+        Returns OpenAI GPT-3.5 Turbo model info.
         
         Returns:
             Dict with model and provider information
         """
         try:
-            deepseek_model_result = self.ai_service_provider_service.get_default_model_for_provider("DeepSeek")
-            if deepseek_model_result.get("success"):
-                return deepseek_model_result.get("data", {})
+            openai_model_result = self.ai_service_provider_service.get_default_model_for_provider("OpenAI")
+            if openai_model_result.get("success"):
+                return openai_model_result.get("data", {})
             else:
-                logger.error(f"Failed to get DeepSeek model: {deepseek_model_result.get('error_message')}")
+                logger.error(f"Failed to get OpenAI model: {openai_model_result.get('error_message')}")
                 return {
-                    "model_name": "DeepSeek-Chat (V3)",
-                    "provider_name": "DeepSeek",
-                    "api_model_name": "deepseek-chat"
+                    "model_name": "GPT-3.5 Turbo",
+                    "provider_name": "OpenAI",
+                    "api_model_name": "gpt-3.5-turbo"
                 }
         except Exception as e:
-            logger.exception(f"Error getting default DeepSeek model: {str(e)}")
+            logger.exception(f"Error getting default OpenAI model: {str(e)}")
             return {
-                "model_name": "DeepSeek-Chat (V3)",
-                "provider_name": "DeepSeek",
-                "api_model_name": "deepseek-chat"
+                "model_name": "GPT-3.5 Turbo",
+                "provider_name": "OpenAI",
+                "api_model_name": "gpt-3.5-turbo"
             }
 

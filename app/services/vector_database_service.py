@@ -8,7 +8,7 @@ import json
 import logging
 import uuid
 import hashlib
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Optional, Tuple, Union
 from abc import ABC, abstractmethod
 import numpy as np
 from openai import OpenAI
@@ -587,22 +587,37 @@ class VectorDatabaseService:
         """Get vector database with lazy initialization."""
         return self._ensure_vector_db()
     
-    async def generate_embedding(self, text: str) -> List[float]:
+    async def generate_embedding(self, text: Union[str, List[str]]) -> Union[List[float], List[List[float]]]:
         """
-        Generate embedding for given text using OpenAI.
+        Generate embedding(s) for given text(s) using OpenAI.
+        Supports both single text and bulk text processing.
         
         Args:
-            text: Text to generate embedding for
+            text: Single text string or list of text strings to generate embeddings for
             
         Returns:
-            List of float values representing the embedding
+            If single text provided: List of float values representing the embedding
+            If list of texts provided: List of embedding vectors (each is a list of floats)
         """
         try:
+            # Handle both single string and list of strings
+            is_bulk = isinstance(text, list)
+            input_texts = text if is_bulk else [text]
+            
+            # Generate embeddings in bulk (OpenAI API supports batch processing)
             response = self.openai_client.embeddings.create(
                 model=self.embedding_model,
-                input=text
+                input=input_texts
             )
-            return response.data[0].embedding
+            
+            # Extract embeddings from response
+            embeddings = [item.embedding for item in response.data]
+            
+            # Return single embedding for single input, list for bulk input
+            if is_bulk:
+                return embeddings
+            else:
+                return embeddings[0]
         except Exception as e:
             logger.error(f"Failed to generate embedding: {str(e)}")
             raise

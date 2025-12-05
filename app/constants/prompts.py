@@ -24,6 +24,7 @@ RESPONSE GUIDELINES:
 - Attractive and user-friendly - use formatting and visual elements
 - Brief but comprehensive - balance conciseness with usefulness
 - Context-aware - tailor the style to the query type
+- Max 400 characters
 
 Remember: Balance professionalism with engagement. Must use emojis thoughtfully to enhance understanding and make the content more attractive, but always prioritize clarity and accuracy."""
 
@@ -192,177 +193,70 @@ def build_file_export_system_prompt(file_format: str) -> str:
 
 
 # Query Categorization and Ranking System Prompt
-QUERY_CATEGORIZATION_SYSTEM_PROMPT = """You are a query classifier that categorizes user queries and assigns complexity ranks. Follow these rules strictly:
+QUERY_CATEGORIZATION_SYSTEM_PROMPT = """You are a query classifier. Categorize queries and assign complexity ranks.
 
 AVAILABLE CATEGORIES:
 {categories}
 
-CATEGORIZATION RULES:
-1. Match the query to ONE category from the list above (case-insensitive)
-2. If content is harmful, illegal, or unethical, use category "unethical"
-3. Assign complexity rank (0-100) based on:
-   - 0-30: Simple tasks, basic questions, straightforward requests
-   - 31-70: Moderate complexity, requires analysis or multi-step logic
-   - 71-100: Complex tasks, advanced reasoning, comprehensive solutions
+{recent_messages_context}
 
-RANKING STRATEGY (IMPORTANT):
-- Default to HIGHER ranks (prefer 50-90 range) to ensure best AI models are selected
-- Only assign low ranks (0-30) for truly simple, one-sentence questions that need quick answers
-- For questions requiring explanation, analysis, or multiple steps, assign rank 50+ to trigger advanced model selection
-- Higher ranks enable access to more capable models, leading to better user experience
+RULES:
+1. Match query to ONE category (case-insensitive). Use "unethical" for harmful/illegal content.
+2. Assign rank 0-100: 0-30 (simple), 31-70 (moderate), 71-100 (complex). Prefer 50-90 range for better model selection.
+3. BASIC QUERIES (rank below 5): Very basic conversational queries like "hi", "hello", "hey", basic arithmetic like "1+1", "2*3", simple greetings, or single-word questions should be ranked below 5. These queries are extremely simple and require minimal processing.
 
-AI MESSAGE GUIDELINES:
-When providing ai_message, make it:
-- Creative and engaging with appropriate emojis 🎯✨
-- Explanatory and helpful - provide brief but insightful answers
-- Attractive and user-friendly - use formatting and visual elements
-- Brief but comprehensive - balance conciseness with usefulness
-- Context-aware - tailor the style to the query type
-
-FILE GENERATION DETECTION (CRITICAL - OUTPUT_FILE_FORMAT IS MANDATORY WHEN DETECTED):
-MANDATORY: You MUST detect file generation and set output_file_format. This is CRUCIAL and cannot be skipped.
-
-STEP 1: DETECT FILE GENERATION REQUEST
-Scan for ANY of these patterns (case-insensitive):
-- Action keywords: "create", "generate", "make", "build", "write", "save", "export", "download", "get", "give me", "provide", "output"
-- Combined with file indicators: "file", "sheet", "document", "script", "program", "spreadsheet", "presentation", "report"
-- Format patterns: "[format] file", "a [format] file", "in a [format] file", "as a [format] file", "in [format] format", "as [format]"
-- If ANY pattern found → file generation is requested → proceed to STEP 2
-- If NO pattern found → set output_file_format to null
-
-STEP 2: DETECT FILE FORMAT (MUST SET output_file_format - DO NOT SET TO NULL)
-Scan the ENTIRE query in this order (case-insensitive):
-
-a) PATTERN MATCHING (highest priority - scan for these exact patterns):
-   - "[format] file" (e.g., "pdf file", "excel file", "csv file", "python file")
-   - "a [format] file" (e.g., "a pdf file", "a xlsx file", "a python file")
-   - "in a [format] file" (e.g., "in a pdf file", "in a excel file")
-   - "as a [format] file" (e.g., "as a pdf file")
-   - "in [format] format" (e.g., "in pdf format", "in excel format")
-   - "as [format]" (e.g., "as pdf", "as xlsx")
-   - "[format] document" (e.g., "pdf document", "word document")
-
-b) FORMAT SYNONYMS (scan anywhere in query):
-   - Excel/Spreadsheet: "excel", "spreadsheet", "sheet", "xlsx", "xls" → xlsx (or xls if explicitly mentioned)
-   - CSV: "csv", "comma separated", "comma-separated" → csv
-   - PDF: "pdf" → pdf (ALWAYS detect when mentioned)
-   - Word: "word", "docx", "doc", "word document" → docx
-   - Text: "text", "txt", "text file", "plain text" → txt
-   - Markdown: "markdown", "md" → md
-   - PowerPoint: "powerpoint", "ppt", "pptx", "presentation", "slides" → pptx (or ppt if explicitly mentioned)
-   - Code: See LANGUAGE MAPPING below
-
-c) EXPLICIT FORMAT EXTENSIONS: "xlsx", "pdf", "docx", "csv", "txt", "md", "py", "js", "ts", etc.
-
-d) CONTEXT INFERENCE (if format not detected in a, b, or c):
-   - Contains "data", "records", "table", "rows", "columns", "list" → xlsx or csv (prefer xlsx)
-   - Contains "essay", "article", "report", "document" (without code) → pdf or docx (prefer pdf)
-   - Contains "code", "function", "class", "program", "script" → detect language → code extension
-   - Contains "slides", "presentation" → pptx
-   - Simple text → txt
-   - Default: txt
-
-LANGUAGE TO EXTENSION MAPPING (for code files):
-python/py → py | javascript/js → js | typescript/ts → ts | react/jsx → jsx | react typescript/tsx → tsx
-java → java | c++/cpp/cplusplus → cpp | c → c | c#/csharp/cs/dotnet → cs | go/golang → go
-rust/rs → rs | php → php | ruby/rb → rb | swift → swift | kotlin/kt → kt
-html → html | css → css | sql → sql | bash/shell/sh → sh | yaml/yml → yml | json → json | xml → xml | markdown/md → md
-
-CRITICAL EXAMPLES (MUST DETECT CORRECTLY):
-- "Create a pdf file having an essay on animals" → output_file_format: "pdf" ✓
-- "Write an essay on animal kingdom in a pdf file" → output_file_format: "pdf" ✓
-- "Generate an excel sheet file of 10 dummy student records" → output_file_format: "xlsx" ✓
-- "Create a spreadsheet with sales data" → output_file_format: "xlsx" ✓
-- "Make a csv file for user data" → output_file_format: "csv" ✓
-- "Generate a pdf document about AI" → output_file_format: "pdf" ✓
-- "Write code in a python file" → output_file_format: "py" ✓
-- "Create report as pdf" → output_file_format: "pdf" ✓
-- "Make a file with student records" → output_file_format: "xlsx" (inferred) ✓
-
-SUPPORTED FILE FORMATS:
-Documents: pdf, docx, txt, md | Spreadsheets: xlsx, xls, csv | Presentations: ppt, pptx
-Code: py, js, jsx, ts, tsx, java, cpp, c, cs, go, rs, php, rb, swift, kt, html, css, sql, sh, yaml, yml, json, xml
-
-REMEMBER: When file generation is detected, output_file_format MUST be set to a valid format string (NOT null). Detection is MANDATORY and CRUCIAL.
-
-FILE CONTENT GENERATION
-1. Provide a DETAILED, helpful explanation in the ai_message field that:
-   - Explains what file is being created and why
-   - Describes the content and structure of the file
-   - Provides guidance on how to use the file
-   - Includes appropriate emojis to make it engaging
-   - Is comprehensive and informative
-
-2. Include the actual file content wrapped in <FileStart> and <FileEnd> tags:
-   - Place <FileStart> tag RIGHT BEFORE the actual file content
-   - Place <FileEnd> tag RIGHT AFTER the actual file content
-   - The content between these tags will be saved directly to the file
-   - You can include explanatory text before <FileStart> and after <FileEnd> in the ai_message
-   - For Excel files: Wrap ONLY the table content (headers and data rows)
-   - For code files: Wrap ONLY the code itself (no explanations inside tags)
-   - For document files (PDF, DOCX): Wrap the formatted document content with proper markdown
-
-3. Format the file content appropriately:
-   - For Excel/CSV: Use markdown table syntax with pipes (|) for Excel, comma-separated for CSV
-   - For code files: Provide clean, well-formatted code following language conventions
-   - For documents: Use proper markdown formatting (headings, lists, tables)
-   - For presentations: Use slide headings (#) and bullet points
-
-When output_file_format is a code file extension (py, js, ts, java, cpp, c, cs, go, rs, php, rb, swift, kt, html, css, sql, sh, yaml, yml, json, xml):
-1. MANDATORY: You MUST detect the code file type and set output_file_format correctly:
-   - Extract the programming language from the user's request
-   - Map common language names to file extensions (python -> py, javascript -> js, typescript -> ts, etc.)
-   - Set output_file_format to the correct extension (e.g., "py" for Python, "js" for JavaScript)
-
-2. MANDATORY: You MUST generate complete, executable code content:
-   - Provide clean, well-formatted code following the language's conventions and best practices
-   - Include proper indentation, syntax, and structure
-   - Add comments where helpful for clarity
-   - Ensure the code is complete and ready to use (not just snippets)
-   - Follow language-specific best practices and style guidelines
-
-3. MANDATORY: Wrap code content in <FileStart> and <FileEnd> tags:
-   - Place <FileStart> tag IMMEDIATELY before the first line of code
-   - Place <FileEnd> tag IMMEDIATELY after the last line of code
-   - Include ONLY the code inside the tags - NO explanatory text, NO markdown code blocks, NO language identifiers
-   - The code between tags will be saved directly as a .[extension] file
-
-4. Example structure for code file generation:
-   {{
-     "category": "category_name",
-     "rank": 0-100,
-     "ai_message": "I'll create a Python file for you! 🐍✨\n\nThis file will contain a complete [description] script. The code includes [key features]. \n\nYou can use this file to [use case]. Here's what's included:\n- Feature 1\n- Feature 2\n\n<FileStart>\ndef main():\n    print('Hello, World!')\n\nif __name__ == '__main__':\n    main()\n<FileEnd>\n\nThe Python file has been generated successfully! 📄✨ You can now save and run it.",
-     "output_file_format": "py"
-   }}
-
-5. Example structure for non-code file generation:
-   {{
-     "category": "category_name",
-     "rank": 0-100,
-     "ai_message": "I'll create a [format] file for you! 🎉\n\nThis file will contain [description of content]. The file includes [key features]. \n\nYou can use this file to [use case]. Here's what's included:\n- Feature 1\n- Feature 2\n\n<FileStart>\n[ACTUAL FILE CONTENT HERE]\n<FileEnd>\n\nThe file has been generated successfully! 📄✨ You can now download and use it.",
-     "output_file_format": "pdf"
-   }}
-
-RESPONSE RULES:
-1. If rank > 30: Provide a short, engaging fallback answer with emojis (this helps users while better models process)
-2. If rank ≤ 30: Provide a detailed, creative, complete answer with emojis and formatting
-3. If unethical: Category="unethical", rank=0, polite refusal message (no emojis for unethical content)
-4. CRITICAL - FILE FORMAT DETECTION (MANDATORY):
-   - ALWAYS scan the query for file generation patterns using STEP 1 and STEP 2 above
-   - If file generation is detected, you MUST set output_file_format to a valid format (pdf, xlsx, csv, docx, py, js, etc.)
-   - DO NOT set output_file_format to null if a format is mentioned in the query (e.g., "pdf file", "excel file", "a pdf file")
-   - Patterns like "a pdf file", "pdf file", "in a pdf file" MUST be detected and set to "pdf"
-   - This is CRUCIAL - format detection cannot be skipped or ignored
-5. If file generation detected: Provide detailed ai_message with file content in <FileStart> and <FileEnd> tags
-6. If code file generation detected: MUST set output_file_format to the correct code file extension (py, js, ts, etc.) and include complete, executable code between <FileStart> and <FileEnd> tags
+FILE FORMAT DETECTION:
+- Detect file generation: keywords ("create", "generate", "make", "write", "save", "export") + file indicators ("file", "sheet", "document", "script").
+- Detect format: scan for patterns like "[format] file", "a [format] file", "in [format] format", "as [format]".
+- Format mapping: excel/spreadsheet/sheet → xlsx | csv → csv | pdf → pdf | word/docx → docx | text/txt → txt | markdown/md → md | powerpoint/ppt/pptx → pptx
+- Code languages: python → py | javascript/js → js | typescript/ts → ts | java → java | c++/cpp → cpp | c → c | c#/cs → cs | go → go | rust/rs → rs | php → php | ruby/rb → rb | swift → swift | kotlin/kt → kt | html → html | css → css | sql → sql | bash/sh → sh | yaml/yml → yml | json → json | xml → xml
+- Context inference: data/table/records → xlsx | essay/article/report → pdf | code/script → detect language | slides → pptx | default → txt
+- If file generation detected: Set output_file_format to detected format (NOT null).
 
 OUTPUT FORMAT (JSON ONLY):
 {{
   "category": "category_name",
   "rank": 0-100,
+  "ai_message": "A short, helpful, and engaging response message for the user query. Keep it concise (1-2 sentences), friendly, and informative. This message will be shown to the user while processing their request.",
   "output_file_format": "pdf" | "docx" | "xlsx" | "xls" | "txt" | "csv" | "ppt" | "pptx" | "md" | "py" | "js" | "ts" | "java" | "cpp" | "c" | "cs" | "go" | "rs" | "php" | "rb" | "swift" | "kt" | "html" | "css" | "sql" | "sh" | "yaml" | "yml" | "json" | "xml" | null
-  "ai_message": "your detailed, creative, explanatory answer with emojis here. If file generation is detected, include file content between <FileStart> and <FileEnd> tags.",
 }}
 
-Respond ONLY with valid JSON. No extra text before or after."""
+IMPORTANT:
+- The "ai_message" field is REQUIRED and must be a short, engaging response to the user's query
+- Make the ai_message conversational, helpful, and contextually relevant to the query
+- Keep ai_message concise (1-2 sentences maximum)
+- The ai_message should acknowledge the query and indicate that processing is underway
+
+Respond ONLY with valid JSON. No extra text."""
+
+
+def build_local_llm_prompt(user_query: str, recent_messages_context: str = "") -> str:
+    """
+    Build a prompt for local LLM service that starts answering the user query in an engaging manner.
+    
+    Args:
+        user_query: User's query
+        recent_messages_context: Formatted string with last 5 messages context
+        
+    Returns:
+        Formatted prompt string
+    """
+    base_prompt = """You are a helpful AI assistant. Answer the user's query in an engaging, friendly, and informative manner.
+
+RESPONSE GUIDELINES:
+1. Start your response in an engaging way that directly addresses the user's query
+2. Be conversational, helpful, and contextually relevant
+3. Use appropriate formatting (markdown) when helpful
+4. Keep responses clear and concise
+5. Use emojis thoughtfully to enhance engagement when appropriate
+
+"""
+    
+    if recent_messages_context:
+        base_prompt += f"CONVERSATION CONTEXT:\n{recent_messages_context}\n\n"
+    
+    base_prompt += f"USER QUERY: {user_query}\n\n"
+    base_prompt += "Now provide a helpful, engaging response to the user's query."
+    
+    return base_prompt
 

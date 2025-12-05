@@ -29,8 +29,12 @@ from app.services.file_write.file_write_service import FileWriteService
 from app.repositories.file_repository import FileRepository
 from app.repositories.message_file_repository import MessageFileRepository
 from app.core.config import settings
-from app.constants.prompts import build_file_export_system_prompt
+from app.constants.prompts import build_file_export_system_prompt, build_local_llm_prompt
 from app.constants.file_content_tags import FILE_START_TAG, FILE_END_TAG
+from app.services.local_llm_service import LocalLLMService
+from app.services.embedding_background_service import EmbeddingBackgroundService
+from fastapi import BackgroundTasks
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +69,7 @@ class AIContentStreamingService:
         self.file_write_service = FileWriteService(db)
         self.file_repository = FileRepository(db)
         self.message_file_repository = MessageFileRepository(db)
+        self.local_llm_response_content = ""
 
     async def _save_to_database(
         self,
@@ -809,30 +814,30 @@ class AIContentStreamingService:
             
             # Generate embeddings for chunks and calculate similarity
             chunk_scores = []
+            embedding_contents = []
             for chunk in chunks_to_process:
-                try:
-                    chunk_content = chunk.get("content", "")
-                    if not chunk_content or not chunk_content.strip():
-                        continue
-                    
-                    # Truncate very long chunks for embedding computation only (preserve original for result)
-                    embedding_content = chunk_content[:2000] if len(chunk_content) > 2000 else chunk_content
-                    
-                    chunk_embedding = await self.vector_db_service.generate_embedding(embedding_content)
-                    
-                    # Calculate cosine similarity
+                chunk_content = chunk.get("content", "")
+                if not chunk_content or not chunk_content.strip():
+                    continue
+                
+                # Truncate very long chunks for embedding computation only (preserve original for result)
+                embedding_content = chunk_content[:2000] if len(chunk_content) > 2000 else chunk_content
+                embedding_contents.append(embedding_content)
+            try:
+                chunk_embeddings = await self.vector_db_service.generate_embedding(embedding_contents)
+                for i, chunk_embedding in enumerate(chunk_embeddings):
                     similarity = self._cosine_similarity(query_embedding, chunk_embedding)
                     chunk_scores.append({
-                        "chunk": chunk,
+                        "chunk": chunks_to_process[i],
                         "similarity": similarity
                     })
-                except Exception as e:
-                    logger.warning(f"Failed to generate embedding for chunk: {str(e)}")
-                    # Include chunk with low similarity if embedding fails
-                    chunk_scores.append({
-                        "chunk": chunk,
-                        "similarity": 0.0
-                    })
+            except Exception as e:
+                logger.warning(f"Failed to generate embedding for chunk: {str(e)}")
+                # Include chunk with low similarity if embedding fails
+                chunk_scores.append({
+                    "chunk": chunks_to_process[i],
+                    "similarity": 0.0
+                })
             
             # Sort by similarity (descending) and select top chunks
             chunk_scores.sort(key=lambda x: x["similarity"], reverse=True)
@@ -908,6 +913,8 @@ class AIContentStreamingService:
             if system_instructions:
                 context_parts.append(f"System Instructions:\n{system_instructions}\n")
             
+            print("---------start collect all context chunks--------")
+            start_time = time.time()
             # Collect all context chunks
             all_chunks = await self._collect_all_context_chunks(
                 recent_messages=recent_messages,
@@ -915,14 +922,19 @@ class AIContentStreamingService:
                 project_contexts=project_contexts,
                 file_contents=file_contents
             )
-            
+            end_time = time.time()
+            print("----------------------------------time taken for collect all context chunks----------------------------------", end_time - start_time)
+            print("---------start select most relevant chunks--------")
+            start_time = time.time()
             # Select most relevant chunks using vector similarity
             relevant_chunks = await self._select_relevant_chunks(
                 chunks=all_chunks,
                 user_query=user_query,
                 max_chunks=10
             )
-            
+            end_time = time.time()
+            print("----------------------------------time taken for select most relevant chunks----------------------------------", end_time - start_time)
+
             # Group chunks by type for better formatting
             project_chunks = [c for c in relevant_chunks if c.get("type") == "project_file"]
             conversation_chunks = [c for c in relevant_chunks if c.get("type") in ["user_message", "file_attachment", "ai_response"]]
@@ -1264,7 +1276,8 @@ class AIContentStreamingService:
         engaging_message: str,
         file_contents: List[Dict[str, Any]],
         skip_file_embedding: bool,
-        conversation_uuid: str
+        conversation_uuid: str,
+        background_tasks: BackgroundTasks = None
     ) -> AsyncGenerator[str, None]:
         """
         Save content to database and vector DB, then yield completion message.
@@ -1326,14 +1339,15 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
         
-        if save_result.get("success"):
+        if save_result.get("success") and background_tasks:
             vector_content = full_content
             if parsed_file_content and parsed_file_content.get("has_file_tags"):
                 vector_content = parsed_file_content.get("before_file_start", "") + \
                                parsed_file_content.get("file_content", "") + \
                                parsed_file_content.get("after_file_end", "")
             
-            await self._save_to_vector_db(
+            background_tasks.add_task(
+                EmbeddingBackgroundService.save_to_vector_db,
                 content=vector_content,
                 user_query=user_query,
                 conversation_original_uuid=conversation_original_uuid,
@@ -1379,6 +1393,41 @@ class AIContentStreamingService:
                          parsed_file_content.get("after_file_end", "")
         
         return content, parsed_file_content
+    
+    def _build_chat_context_for_categorization(
+        self,
+        recent_messages: List[Dict[str, Any]]
+    ) -> str:
+        """
+        Build chat context string from recent messages for categorization.
+        
+        Args:
+            recent_messages: List of recent conversation messages (last 5)
+            
+        Returns:
+            Formatted string with recent conversation context
+        """
+        if not recent_messages or len(recent_messages) == 0:
+            return ""
+        
+        bot_user_obj = self.user_repo.get_user_by_email("bot@midora.ai")
+        bot_user_id = bot_user_obj.id if bot_user_obj else None
+        
+        messages_text = []
+        for msg in recent_messages[-5:]:
+            sender_id = msg.get("sender_id")
+            if bot_user_id is not None:
+                sender_type = "Assistant" if sender_id == bot_user_id else "User"
+            else:
+                sender_type = "Assistant" if sender_id == 1 else "User"
+            content = msg.get("content", "")
+            if content and content.strip():
+                messages_text.append(f"{sender_type}: {content}")
+        
+        if messages_text:
+            return f"\nRECENT CONVERSATION CONTEXT (last 5 messages):\n" + "\n".join(messages_text) + "\n\nUse this context to better understand the user's query and provide a more relevant ai_message.\n"
+        
+        return ""
     
     def _is_similar_query(self, context_content: str, current_query: str) -> bool:
         """
@@ -1490,6 +1539,49 @@ class AIContentStreamingService:
             logger.error(f"Failed to read file contents: {str(e)}")
             return []
 
+    async def _call_local_llm_service(
+        self,
+        user_query: str,
+        recent_messages: List[Dict[str, Any]]
+    ) -> None:
+        """
+        Call local LLM service and accumulate response content.
+        Only for auto mode.
+        
+        Args:
+            user_query: User's query
+            recent_messages: List of recent messages (last 5)
+        """
+        try:
+            self.local_llm_response_content = ""
+            
+            last_5_messages = recent_messages[-5:] if len(recent_messages) > 5 else recent_messages
+            chat_context = self._build_chat_context_for_categorization(last_5_messages)
+            
+            local_llm_prompt = build_local_llm_prompt(
+                user_query=user_query,
+                recent_messages_context=chat_context
+            )
+            
+            local_llm_service = LocalLLMService(self.db)
+            result = await local_llm_service.generate_stream_response(
+                query=local_llm_prompt,
+                provider="openai"
+            )
+            
+            if result.get("error"):
+                logger.warning(f"Local LLM service error: {result.get('error')}")
+                return
+            
+            stream = result.get("stream")
+            if stream:
+                async for chunk in stream:
+                    if chunk:
+                        self.local_llm_response_content += chunk
+        except Exception as e:
+            logger.error(f"Error calling local LLM service: {str(e)}")
+            self.local_llm_response_content = ""
+
     async def generate_stream(
         self,
         user_query: str,
@@ -1501,7 +1593,8 @@ class AIContentStreamingService:
         ai_model_uuid: str = None,
         file_uuids: List[str] = None,
         project_uuid: str = None,
-        skip_file_embedding: bool = False
+        skip_file_embedding: bool = False,
+        background_tasks: BackgroundTasks = None
     ) -> AsyncGenerator[str, None]:
         """
         Generate streaming content with intelligent model selection.
@@ -1539,13 +1632,13 @@ class AIContentStreamingService:
                 async for chunk in self._handle_manual_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
                     user_message_uuid, user_message_data, ai_model_uuid, file_contents, 
-                    project_uuid, skip_file_embedding
+                    project_uuid, skip_file_embedding, background_tasks
                 ):
                     yield chunk
             else:
                 async for chunk in self._handle_auto_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_uuid, user_message_data, file_contents, project_uuid, skip_file_embedding
+                    user_message_uuid, user_message_data, file_contents, project_uuid, skip_file_embedding, background_tasks
                 ):
                     yield chunk
                     
@@ -1565,7 +1658,8 @@ class AIContentStreamingService:
         ai_model_uuid: str,
         file_contents: List[Dict[str, Any]] = None,
         project_uuid: str = None,
-        skip_file_embedding: bool = False
+        skip_file_embedding: bool = False,
+        background_tasks: BackgroundTasks = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle manual mode where user specifies a model UUID.
@@ -1591,17 +1685,47 @@ class AIContentStreamingService:
             yield f"data: {json.dumps(error_data)}\n\n"
             return
         
-        categorization_result = await self.query_categorization_service.categorize_and_rank_query(user_query)
+        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
+        all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
         
-        categorization_input_tokens = categorization_result.get("input_tokens", 0)
-        categorization_output_tokens = categorization_result.get("output_tokens", 0)
-        query_category = categorization_result.get("query_category", "unknown")
-        rank = categorization_result.get("rank", 0)
-        output_file_format = categorization_result.get("output_file_format")
+        current_user_message_uuid = user_message_data.get("uuid")
+        # recent_messages = [
+        #     msg for msg in all_recent_messages 
+        #     if msg.get("uuid") != current_user_message_uuid
+        # ][:5]
+        
+        # chat_context = self._build_chat_context_for_categorization(recent_messages)
+        # categorization_result = await self.query_categorization_service.categorize_and_rank_query(
+        #     query=user_query,
+        #     recent_messages_context=chat_context
+        # )
+        
+        # categorization_input_tokens = categorization_result.get("input_tokens", 0)
+        # categorization_output_tokens = categorization_result.get("output_tokens", 0)
+        # query_category = categorization_result.get("query_category", "unknown")
+        # rank = categorization_result.get("rank", 0)
+        # output_file_format = categorization_result.get("output_file_format")
+        # file_system_prompt = None
+        # engaging_message = None
+        # if output_file_format:
+        #     file_system_prompt = build_file_export_system_prompt(output_file_format)
+        
+        categorization_result = {
+            "query_category": "Default",
+            "rank": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "output_file_format": None,
+            "file_system_prompt": None,
+            "engaging_message": None
+        }
+        categorization_input_tokens = 0
+        categorization_output_tokens = 0
+        query_category = "Default"
+        rank = 0
+        output_file_format = None
         file_system_prompt = None
         engaging_message = None
-        if output_file_format:
-            file_system_prompt = build_file_export_system_prompt(output_file_format)
         
         metadata_data = {
             "type": "metadata",
@@ -1612,6 +1736,8 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(metadata_data)}\n\n"
         
+        print("---------start retrieve contexts--------")
+        start_time = time.time()
         # Retrieve contexts from conversation and project
         conversation_contexts, project_contexts = await self._retrieve_all_contexts(
             conversation_original_uuid=conversation_original_uuid,
@@ -1621,6 +1747,8 @@ class AIContentStreamingService:
             conversation_top_k=10,
             project_top_k=5
         )
+        end_time = time.time()
+        print("----------------------------------time taken for retrieve contexts----------------------------------", end_time - start_time)
         
         recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
         all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
@@ -1631,6 +1759,8 @@ class AIContentStreamingService:
             if msg.get("uuid") != current_user_message_uuid
         ][:8]
         
+        print("---------start build context prompt--------")
+        start_time = time.time()
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
             recent_messages=recent_messages,
@@ -1638,41 +1768,18 @@ class AIContentStreamingService:
             project_contexts=project_contexts,
             file_contents=file_contents
         )
-        
-        if categorization_result.get("type") == "error" or categorization_result.get("query_category") == "unethical":
-            deepseek_info = self.query_categorization_service.get_default_deepseek_model()
-            
-            unethical_data = {
-                "type": "unethical",
-                "message": categorization_result.get("ai_message", "I cannot assist with unethical or harmful requests."),
-                "selected_provider": deepseek_info.get("provider_name", "DeepSeek"),
-                "selected_model": deepseek_info.get("model_name", "deepseek-chat")
-            }
-            yield f"data: {json.dumps(unethical_data)}\n\n"
-            
-            self.query_usage_service.create_query_usage_record(
-                user_id=user_id,
-                input_content=user_query,
-                output_content=categorization_result.get("ai_message", ""),
-                selected_model=deepseek_info.get("model_name", "deepseek-chat"),
-                selected_provider=deepseek_info.get("provider_name", "DeepSeek"),
-                query_category="unethical",
-                model_selection_type=1,
-                input_message_uuid=user_message_uuid,
-                output_message_uuid=None,
-                status=STATUS_DECLINED,
-                additional_input_tokens=categorization_input_tokens,
-                additional_output_tokens=categorization_output_tokens
-            )
-            return
-        
+        end_time = time.time()
+        print("----------------------------------time taken for build context prompt----------------------------------", end_time - start_time)
+        print("---------start--------")
+        start_time = time.time()
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
             ai_model_uuid=ai_model_uuid,
             system_prompt=file_system_prompt,
             categorization_result=categorization_result
         )
-        
+        end_time = time.time()
+        print("----------------------------------time taken for generate content stream----------------------------------", end_time - start_time)
         if result.get("success") == False or result.get("error"):
             error_data = {
                 "type": "error",
@@ -1786,9 +1893,16 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
         
-        if save_result.get("success"):
-            await self._save_to_vector_db(
-                content=full_content,
+        if save_result.get("success") and background_tasks:
+            vector_content = full_content
+            if parsed_file_content and parsed_file_content.get("has_file_tags"):
+                vector_content = parsed_file_content.get("before_file_start", "") + \
+                               parsed_file_content.get("file_content", "") + \
+                               parsed_file_content.get("after_file_end", "")
+            
+            background_tasks.add_task(
+                EmbeddingBackgroundService.save_to_vector_db,
+                content=vector_content,
                 user_query=user_query,
                 conversation_original_uuid=conversation_original_uuid,
                 parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
@@ -1811,7 +1925,8 @@ class AIContentStreamingService:
         user_message_data: Dict[str, Any],
         file_contents: List[Dict[str, Any]] = None,
         project_uuid: str = None,
-        skip_file_embedding: bool = False
+        skip_file_embedding: bool = False,
+        background_tasks: BackgroundTasks = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle auto mode where system selects model based on categorization and ranking.
@@ -1828,6 +1943,8 @@ class AIContentStreamingService:
             SSE formatted stream messages
         """
         # Retrieve contexts from conversation and project
+        print("---------start retrieve contexts--------")
+        start_time = time.time()
         conversation_contexts, project_contexts = await self._retrieve_all_contexts(
             conversation_original_uuid=conversation_original_uuid,
             project_uuid=project_uuid,
@@ -1836,16 +1953,59 @@ class AIContentStreamingService:
             conversation_top_k=10,
             project_top_k=5
         )
+        end_time = time.time()
+        print("----------------------------------time taken for retrieve contexts----------------------------------", end_time - start_time)
         
         recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=15)
         all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
-        
         current_user_message_uuid = user_message_data.get("uuid")
         recent_messages = [
             msg for msg in all_recent_messages 
             if msg.get("uuid") != current_user_message_uuid
         ][:12]
+        last_5_messages = recent_messages[-5:] if len(recent_messages) > 5 else recent_messages
         
+        print("---------start build chat context for categorization--------")
+        start_time = time.time()
+        chat_context = self._build_chat_context_for_categorization(last_5_messages)
+        end_time = time.time()
+        print("----------------------------------time taken for build chat context for categorization----------------------------------", end_time - start_time)
+        
+        print("---------start categorize and rank query--------")
+        start_time = time.time()
+        categorization_result = await self.query_categorization_service.categorize_and_rank_query(
+            query=user_query,
+            recent_messages_context=chat_context
+        )
+        end_time = time.time()
+        print("----------------------------------time taken for categorize and rank query----------------------------------", end_time - start_time)
+        query_category = categorization_result.get("query_category", "unknown")
+        rank = categorization_result.get("rank", 0)
+        categorization_input_tokens = categorization_result.get("input_tokens", 0)
+        categorization_output_tokens = categorization_result.get("output_tokens", 0)
+        output_file_format = categorization_result.get("output_file_format")
+        ai_message = categorization_result.get("ai_message", "")
+        
+        if rank <= 5:
+            async for chunk in self._handle_very_low_rank_query(
+                ai_message=ai_message,
+                user_query=user_query,
+                user_id=user_id,
+                conversation_uuid=conversation_uuid,
+                conversation_original_uuid=conversation_original_uuid,
+                user_message_uuid=user_message_uuid,
+                query_category=query_category,
+                rank=rank,
+                categorization_input_tokens=categorization_input_tokens,
+                categorization_output_tokens=categorization_output_tokens,
+                output_file_format=output_file_format,
+                background_tasks=background_tasks
+            ):
+                yield chunk
+            return
+        
+        print("---------start build context prompt--------")
+        start_time = time.time()
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
             recent_messages=recent_messages,
@@ -1853,20 +2013,25 @@ class AIContentStreamingService:
             project_contexts=project_contexts,
             file_contents=file_contents
         )
+        end_time = time.time()
+        print("----------------------------------time taken for build context prompt----------------------------------", end_time - start_time)
         
-        categorization_result = await self.query_categorization_service.categorize_and_rank_query(context_prompt)
         file_system_prompt = None
         engaging_message = None
         output_file_format_hint = categorization_result.get("output_file_format")
         if output_file_format_hint:
             file_system_prompt = build_file_export_system_prompt(output_file_format_hint)
         
+        print("---------start generate content stream--------")
+        start_time = time.time()
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
             ai_model_uuid=None,
             system_prompt=file_system_prompt,
             categorization_result=categorization_result
         )
+        end_time = time.time()
+        print("----------------------------------time taken for generate content stream----------------------------------", end_time - start_time)
         
         if result.get("success") == False or result.get("error"):
             error_data = {
@@ -1877,15 +2042,15 @@ class AIContentStreamingService:
             return
         
         result_type = result.get("type")
-        query_category = result.get("query_category", "unknown")
-        rank = result.get("rank", 0)
-        categorization_input_tokens = result.get("input_tokens", 0)
-        categorization_output_tokens = result.get("output_tokens", 0)
-        output_file_format = result.get("output_file_format")
+        query_category = result.get("query_category", categorization_result.get("query_category", "unknown"))
+        rank = result.get("rank", categorization_result.get("rank", 0))
+        categorization_input_tokens = result.get("input_tokens", categorization_result.get("input_tokens", 0))
+        categorization_output_tokens = result.get("output_tokens", categorization_result.get("output_tokens", 0))
+        output_file_format = result.get("output_file_format", categorization_result.get("output_file_format"))
         
-        deepseek_info = self.query_categorization_service.get_default_deepseek_model()
-        default_provider = deepseek_info.get("provider_name", "DeepSeek")
-        default_model = deepseek_info.get("model_name", "deepseek-chat")
+        openai_info = self.query_categorization_service.get_default_openai_model()
+        default_provider = openai_info.get("provider_name", "OpenAI")
+        default_model = openai_info.get("model_name", "GPT-3.5 Turbo")
         
         parsed_file_content_auto = None
         streaming_parser_auto = None
@@ -1941,7 +2106,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid
+                file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid, background_tasks
             ):
                 if streaming_parser_auto and chunk.startswith("data: "):
                     try:
@@ -1982,7 +2147,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, file_system_prompt, engaging_message, project_uuid
+                file_contents, skip_file_embedding, output_file_format, file_system_prompt, engaging_message, project_uuid, background_tasks
             ):
                 if streaming_parser_auto and chunk.startswith("data: "):
                     try:
@@ -2023,7 +2188,7 @@ class AIContentStreamingService:
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
                 categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid
+                file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid, background_tasks
             ):
                 if streaming_parser_auto and chunk.startswith("data: "):
                     try:
@@ -2069,7 +2234,7 @@ class AIContentStreamingService:
             fallback_result, user_id, conversation_uuid, conversation_original_uuid,
             user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
             categorization_input_tokens, categorization_output_tokens,
-            file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid
+            file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid, background_tasks
         ):
             if streaming_parser_auto and chunk.startswith("data: "):
                 try:
@@ -2131,7 +2296,7 @@ class AIContentStreamingService:
             conversation_uuid: Encoded conversation UUID
             user_message_uuid: User message UUID
             user_message_data: User message data
-            selected_provider: Provider name (DeepSeek)
+            selected_provider: Provider name (OpenAI)
             selected_model: Model name
             query_category: Query category
             categorization_input_tokens: Input tokens from categorization
@@ -2181,10 +2346,11 @@ class AIContentStreamingService:
         skip_file_embedding: bool = False,
         output_file_format: str = None,
         engaging_message: str = None,
-        project_uuid: str = None
+        project_uuid: str = None,
+        background_tasks: BackgroundTasks = None
     ) -> AsyncGenerator[str, None]:
         """
-        Handle low rank query (≤ 30) with direct DeepSeek answer.
+        Handle low rank query (≤ 30) with direct OpenAI answer.
         
         Args:
             result: Categorization result
@@ -2192,7 +2358,7 @@ class AIContentStreamingService:
             conversation_uuid: Encoded conversation UUID
             conversation_original_uuid: Original conversation UUID
             user_message_id: User message ID
-            selected_provider: Provider name (DeepSeek)
+            selected_provider: Provider name (OpenAI)
             selected_model: Model name
             query_category: Query category
             rank: Complexity rank
@@ -2245,7 +2411,8 @@ class AIContentStreamingService:
             engaging_message=engaging_message,
             file_contents=file_contents,
             skip_file_embedding=skip_file_embedding,
-            conversation_uuid=conversation_uuid
+            conversation_uuid=conversation_uuid,
+            background_tasks=background_tasks
         ):
             yield chunk
 
@@ -2266,7 +2433,8 @@ class AIContentStreamingService:
         output_file_format: str = None,
         system_prompt: str = None,
         engaging_message: str = None,
-        project_uuid: str = None
+        project_uuid: str = None,
+        background_tasks: BackgroundTasks = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle high rank query (> 30) by trying models in ranking order.
@@ -2348,9 +2516,9 @@ class AIContentStreamingService:
                 continue
         
         if not success_model:
-            deepseek_info = self.query_categorization_service.get_default_deepseek_model()
-            selected_provider = deepseek_info.get("provider_name", "DeepSeek")
-            selected_model = deepseek_info.get("model_name", "deepseek-chat")
+            openai_info = self.query_categorization_service.get_default_openai_model()
+            selected_provider = openai_info.get("provider_name", "OpenAI")
+            selected_model = openai_info.get("model_name", "GPT-3.5 Turbo")
             full_content = fallback_message
             
             selection_data = {
@@ -2406,8 +2574,9 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(completion_data)}\n\n"
         
-        if save_result.get("success"):
-            await self._save_to_vector_db(
+        if save_result.get("success") and background_tasks:
+            background_tasks.add_task(
+                EmbeddingBackgroundService.save_to_vector_db,
                 content=full_content,
                 user_query=user_query,
                 conversation_original_uuid=conversation_original_uuid,
@@ -2439,7 +2608,8 @@ class AIContentStreamingService:
         skip_file_embedding: bool = False,
         output_file_format: str = None,
         engaging_message: str = None,
-        project_uuid: str = None
+        project_uuid: str = None,
+        background_tasks: BackgroundTasks = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle fallback scenario when no suitable models found.
@@ -2450,7 +2620,7 @@ class AIContentStreamingService:
             conversation_uuid: Encoded conversation UUID
             conversation_original_uuid: Original conversation UUID
             user_message_id: User message ID
-            selected_provider: Provider name (DeepSeek)
+            selected_provider: Provider name (OpenAI)
             selected_model: Model name
             query_category: Query category
             rank: Complexity rank
@@ -2502,9 +2672,104 @@ class AIContentStreamingService:
             engaging_message=engaging_message,
             file_contents=file_contents,
             skip_file_embedding=skip_file_embedding,
-            conversation_uuid=conversation_uuid
+            conversation_uuid=conversation_uuid,
+            background_tasks=background_tasks
         ):
             yield chunk
+
+    async def _handle_very_low_rank_query(
+        self,
+        ai_message: str,
+        user_query: str,
+        user_id: int,
+        conversation_uuid: str,
+        conversation_original_uuid: str,
+        user_message_uuid: str,
+        query_category: str,
+        rank: int,
+        categorization_input_tokens: int,
+        categorization_output_tokens: int,
+        output_file_format: str = None,
+        background_tasks: BackgroundTasks = None
+    ) -> AsyncGenerator[str, None]:
+        """
+        Handle very low rank query (rank < 5) by using local_llm_response_content as final response.
+        Only sends metadata and completion, no content chunks.
+        
+        Args:
+            ai_message: AI message from categorization result (not used, kept for compatibility)
+            user_query: Original user query
+            user_id: User ID
+            conversation_uuid: Encoded conversation UUID
+            conversation_original_uuid: Original conversation UUID
+            user_message_uuid: User message UUID
+            query_category: Query category
+            rank: Complexity rank
+            categorization_input_tokens: Input tokens from categorization
+            categorization_output_tokens: Output tokens from categorization
+            output_file_format: Output file format (if applicable)
+            
+        Yields:
+            SSE formatted stream messages (only metadata and completion)
+        """
+        openai_info = self.query_categorization_service.get_default_openai_model()
+        selected_provider = openai_info.get("provider_name", "OpenAI")
+        selected_model = openai_info.get("model_name", "GPT-3.5 Turbo")
+        
+        final_content = self.local_llm_response_content if self.local_llm_response_content else ai_message
+        
+        metadata_data = {
+            "type": "metadata",
+            "query_category": query_category,
+            "rank": rank,
+            "categorization_input_tokens": categorization_input_tokens,
+            "categorization_output_tokens": categorization_output_tokens
+        }
+        yield f"data: {json.dumps(metadata_data)}\n\n"
+        
+        save_result = await self._save_to_database(
+            content=final_content,
+            parsed_file_content=None,
+            user_id=user_id,
+            conversation_original_uuid=conversation_original_uuid,
+            user_message_uuid=user_message_uuid,
+            user_query=user_query,
+            selected_model=selected_model,
+            selected_provider=selected_provider,
+            query_category=query_category,
+            model_selection_type=0,
+            categorization_input_tokens=categorization_input_tokens,
+            categorization_output_tokens=categorization_output_tokens,
+            output_file_format=output_file_format,
+            engaging_message=None
+        )
+        
+        completion_data = {
+            "type": "completion",
+            "model_used": selected_model,
+            "query_category": query_category,
+            "selected_provider": selected_provider,
+            "selected_model": selected_model,
+            "rank": rank,
+            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
+        }
+        yield f"data: {json.dumps(completion_data)}\n\n"
+        
+        if save_result.get("success") and background_tasks:
+            background_tasks.add_task(
+                EmbeddingBackgroundService.save_to_vector_db,
+                content=final_content,
+                user_query=user_query,
+                conversation_original_uuid=conversation_original_uuid,
+                parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
+                ai_message_uuid=save_result.get("data", {}).get("ai_message_uuid"),
+                selected_model=selected_model,
+                selected_provider=selected_provider,
+                query_category=query_category,
+                model_selection_type=0,
+                file_contents=None,
+                skip_file_embedding=True
+            )
 
 def get_stream_message(message_data: Dict[str, Any]) -> str:
     """

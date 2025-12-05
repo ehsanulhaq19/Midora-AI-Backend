@@ -23,7 +23,7 @@ migration_success = run_database_migrations()
 if not migration_success:
     logger.warning("Database migrations failed, but continuing with application startup")
 
-if True:
+if False:
     run_startup_commands()
 
 app = FastAPI(
