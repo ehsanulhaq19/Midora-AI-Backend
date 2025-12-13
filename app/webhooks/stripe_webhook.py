@@ -6,6 +6,8 @@ from app.repositories.subscription_repository import SubscriptionRepository
 from app.repositories.payment_repository import PaymentRepository
 from app.repositories.subscription_history_repository import SubscriptionHistoryRepository
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
+from app.repositories.user_credits_repository import UserCreditsRepository
+from app.schemas.user_credits import UserCreditsCreate
 from app.models.subscription import SubscriptionStatus
 from app.models.payment import PaymentStatus, PaymentProvider, PaymentMethod
 from app.models.subscription_history import SubscriptionAction
@@ -68,6 +70,7 @@ async def stripe_webhook(
         payment_repo = PaymentRepository(db)
         history_repo = SubscriptionHistoryRepository(db)
         plan_repo = SubscriptionPlanRepository(db)
+        credits_repo = UserCreditsRepository(db)
         checkout_service = SubscriptionCheckoutService(db)
         
         if event_type == "customer.subscription.created":
@@ -170,6 +173,22 @@ async def stripe_webhook(
                 )
                 
                 history_repo.create_history(history_data)
+                
+                # Update user credits on subscription renewal
+                credits_repo.soft_delete_all_user_credits(subscription.user_id)
+                
+                # Get subscription plan
+                plan = plan_repo.get_plan_by_id(subscription.plan_id)
+                if plan:
+                    credits_per_month = int(plan.credits_per_month) if plan.credits_per_month else 0
+                    credits_data = UserCreditsCreate(
+                        user_id=subscription.user_id,
+                        subscription_id=subscription.id,
+                        credits_available=float(credits_per_month),
+                        credits_used=0.0
+                    )
+                    credits_repo.create_credits(credits_data)
+                    logger.info(f"Created user credits for subscription renewal: user_id={subscription.user_id}, subscription_id={subscription.id}")
                 
                 checkout_service._send_subscription_email(
                     user_id=subscription.user_id,

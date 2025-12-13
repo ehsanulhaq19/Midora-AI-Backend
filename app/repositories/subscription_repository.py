@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from app.models.subscription import Subscription, SubscriptionStatus
 from app.schemas.subscription import SubscriptionCreate, SubscriptionUpdate
 from typing import Optional, List
@@ -82,7 +82,9 @@ class SubscriptionRepository:
             Optional[Subscription]: Active subscription object if found, None otherwise
         """
         from app.models.subscription import SubscriptionStatus
-        return self.db.query(Subscription).filter(
+        return self.db.query(Subscription).options(
+            joinedload(Subscription.plan)
+        ).filter(
             Subscription.user_id == user_id,
             Subscription.status == SubscriptionStatus.ACTIVE
         ).first()

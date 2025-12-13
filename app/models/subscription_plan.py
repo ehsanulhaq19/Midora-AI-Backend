@@ -39,6 +39,7 @@ class SubscriptionPlan(BaseModel):
     subscriptions = relationship("Subscription", back_populates="plan")
     ai_model_estimates = relationship("AiModelEstimate", back_populates="plan")
     subscription_history = relationship("SubscriptionHistory", foreign_keys="[SubscriptionHistory.plan_id]", back_populates="plan")
+    subscription_settings = relationship("SubscriptionSetting", back_populates="plan")
 
     def __repr__(self):
         """

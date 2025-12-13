@@ -1,10 +1,10 @@
 <h1 id="query-usage-tracking-api-documentation">Query Usage Tracking API Documentation<a class="headerlink" href="#query-usage-tracking-api-documentation" title="Link to this section">&para;</a></h1>
 <h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
-<p>The Query Usage Tracking system provides comprehensive monitoring and analytics for AI content generation requests. It tracks token usage, calculates Standard Messages (SM) and Ultra-Premium Messages (UPM), and maintains detailed records of AI interactions for billing and usage analysis.</p>
+<p>The Query Usage Tracking system provides comprehensive monitoring and analytics for AI content generation requests. It tracks token usage, calculates costs and credits, and maintains detailed records of AI interactions for billing and usage analysis.</p>
 <h2 id="features">Features<a class="headerlink" href="#features" title="Link to this section">&para;</a></h2>
 <ul>
 <li><strong>Token Counting</strong>: Accurate token calculation for input and output content</li>
-<li><strong>SM/UPM Calculation</strong>: Automatic calculation of Standard and Ultra-Premium message counts</li>
+<li><strong>Cost Calculation</strong>: Automatic calculation of costs and credits based on model pricing</li>
 <li><strong>Status Tracking</strong>: Track request status (Pending, Success, Failure, Declined)</li>
 <li><strong>User Analytics</strong>: Detailed usage statistics and paginated history</li>
 <li><strong>Integration</strong>: Seamless integration with AI content generation</li>
@@ -14,18 +14,25 @@
 <pre><code class="language-sql">CREATE TABLE query_usage (
     id SERIAL PRIMARY KEY,
     uuid VARCHAR(36) UNIQUE NOT NULL,
-    user_id VARCHAR(36) NOT NULL REFERENCES users(uuid),
-    input_message_id VARCHAR(36) REFERENCES messages(uuid),
-    output_message_id VARCHAR(36) REFERENCES messages(uuid),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    input_message_id INTEGER REFERENCES messages(id),
+    output_message_id INTEGER REFERENCES messages(id),
     input_tokens_count SMALLINT NOT NULL DEFAULT 0,
     output_tokens_count SMALLINT NOT NULL DEFAULT 0,
+    extra_input_tokens_count SMALLINT NOT NULL DEFAULT 0,
+    extra_output_tokens_count SMALLINT NOT NULL DEFAULT 0,
     status SMALLINT NOT NULL DEFAULT 0,
     selected_model VARCHAR,
     selected_provider VARCHAR,
     query_category VARCHAR,
     model_selection_type SMALLINT NOT NULL DEFAULT 0,
-    sm_count FLOAT NOT NULL DEFAULT 0.0,
-    upm_count FLOAT NOT NULL DEFAULT 0.0,
+    ai_model_id INTEGER REFERENCES ai_models(id),
+    cost NUMERIC(10, 6) NOT NULL DEFAULT 0.0,
+    credits NUMERIC(10, 6) NOT NULL DEFAULT 0.0,
+    extra_cost NUMERIC(10, 6) NOT NULL DEFAULT 0.0,
+    extra_credits NUMERIC(10, 6) NOT NULL DEFAULT 0.0,
+    total_cost NUMERIC(10, 6) NOT NULL DEFAULT 0.0,
+    total_credits NUMERIC(10, 6) NOT NULL DEFAULT 0.0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE
 );
@@ -42,32 +49,25 @@
 <li><code>0</code>: Auto model selection</li>
 <li><code>1</code>: Manual model selection</li>
 </ul>
-<h2 id="token-calculation-logic">Token Calculation Logic<a class="headerlink" href="#token-calculation-logic" title="Link to this section">&para;</a></h2>
-<h3 id="standard-message-sm-and-ultra-premium-message-upm-calculation">Standard Message (SM) and Ultra-Premium Message (UPM) Calculation<a class="headerlink" href="#standard-message-sm-and-ultra-premium-message-upm-calculation" title="Link to this section">&para;</a></h3>
+<h2 id="cost-calculation-logic">Cost Calculation Logic<a class="headerlink" href="#cost-calculation-logic" title="Link to this section">&para;</a></h2>
+<h3 id="cost-and-credits-calculation">Cost and Credits Calculation<a class="headerlink" href="#cost-and-credits-calculation" title="Link to this section">&para;</a></h3>
+<p>The system calculates costs and credits based on the AI model's pricing information:</p>
 <ul>
-<li><strong>1 Standard Message (SM)</strong>: 500 tokens</li>
-<li><strong>1 Ultra-Premium Message (UPM)</strong>: 5,000 tokens</li>
+<li><strong>Cost</strong>: Calculated from input and output tokens using the model's cost per million tokens</li>
+<li><strong>Credits</strong>: Equivalent to cost (1 credit = 1 cost unit)</li>
+<li><strong>Extra Cost</strong>: Additional costs beyond base calculation (currently 0.0)</li>
+<li><strong>Extra Credits</strong>: Additional credits beyond base calculation (currently 0.0)</li>
+<li><strong>Total Cost</strong>: Sum of cost and extra_cost</li>
+<li><strong>Total Credits</strong>: Sum of credits and extra_credits</li>
 </ul>
-<h3 id="calculation-rules">Calculation Rules<a class="headerlink" href="#calculation-rules" title="Link to this section">&para;</a></h3>
-<ol>
-<li>
-<p><strong>If total tokens &lt; 5,000</strong>:<br />
-   - SM count = total_tokens / 500<br />
-   - UPM count = 0</p>
-</li>
-<li>
-<p><strong>If total tokens ≥ 5,000</strong>:<br />
-   - Remainder for SM = total_tokens % 5000<br />
-   - UPM count = (total_tokens - remainder_for_sm) / 5000<br />
-   - SM count = remainder_for_sm / 500</p>
-</li>
-</ol>
-<h3 id="examples">Examples<a class="headerlink" href="#examples" title="Link to this section">&para;</a></h3>
-<ul>
-<li><strong>1,700 tokens</strong>: SM = 3.4, UPM = 0</li>
-<li><strong>400 tokens</strong>: SM = 0.8, UPM = 0</li>
-<li><strong>17,050 tokens</strong>: SM = 4.1, UPM = 3</li>
-</ul>
+<h3 id="calculation-formula">Calculation Formula<a class="headerlink" href="#calculation-formula" title="Link to this section">&para;</a></h3>
+<pre><code>cost = (input_tokens / 1,000,000) * input_cost_per_million + (output_tokens / 1,000,000) * output_cost_per_million
+credits = cost
+total_cost = cost + extra_cost
+total_credits = credits + extra_credits
+</code></pre>
+<h3 id="model-linking">Model Linking<a class="headerlink" href="#model-linking" title="Link to this section">&para;</a></h3>
+<p>Each query usage record is linked to the AI model used via <code>ai_model_id</code> foreign key. The model UUID is provided during record creation, and the system automatically resolves it to the model ID for database storage.</p>
 <h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
 <h3 id="1-get-user-query-usage-records">1. Get User Query Usage Records<a class="headerlink" href="#1-get-user-query-usage-records" title="Link to this section">&para;</a></h3>
 <p><strong>Endpoint</strong>: <code>GET /v1/query-usage/user/{user_uuid}</code></p>
@@ -89,13 +89,20 @@
       &quot;output_message_id&quot;: &quot;message-uuid&quot;,
       &quot;input_tokens_count&quot;: 150,
       &quot;output_tokens_count&quot;: 300,
+      &quot;extra_input_tokens_count&quot;: 0,
+      &quot;extra_output_tokens_count&quot;: 0,
       &quot;status&quot;: &quot;success&quot;,
       &quot;selected_model&quot;: &quot;gpt-3.5-turbo&quot;,
       &quot;selected_provider&quot;: &quot;OpenAI&quot;,
       &quot;query_category&quot;: &quot;general&quot;,
       &quot;model_selection_type&quot;: &quot;auto&quot;,
-      &quot;sm_count&quot;: 0.9,
-      &quot;upm_count&quot;: 0.0,
+      &quot;ai_model_id&quot;: 1,
+      &quot;cost&quot;: 0.000135,
+      &quot;credits&quot;: 0.000135,
+      &quot;extra_cost&quot;: 0.0,
+      &quot;extra_credits&quot;: 0.0,
+      &quot;total_cost&quot;: 0.000135,
+      &quot;total_credits&quot;: 0.000135,
       &quot;created_at&quot;: &quot;2024-01-01T12:00:00Z&quot;,
       &quot;updated_at&quot;: &quot;2024-01-01T12:00:00Z&quot;
     }
@@ -124,8 +131,8 @@
     &quot;declined_queries&quot;: 2,
     &quot;total_input_tokens&quot;: 15000,
     &quot;total_output_tokens&quot;: 45000,
-    &quot;total_sm_count&quot;: 120.5,
-    &quot;total_upm_count&quot;: 12.0,
+    &quot;total_cost&quot;: 0.0125,
+    &quot;total_credits&quot;: 0.0125,
     &quot;average_tokens_per_query&quot;: 400.0
   },
   &quot;message&quot;: &quot;Retrieved statistics for 150 query usage records&quot;
@@ -136,9 +143,10 @@
 <ol>
 <li><strong>Tracks Input</strong>: Records user query and input token count</li>
 <li><strong>Tracks Output</strong>: Records AI response and output token count</li>
-<li><strong>Calculates Usage</strong>: Determines SM/UPM counts based on total tokens</li>
+<li><strong>Calculates Costs</strong>: Determines costs and credits based on model pricing and token usage</li>
 <li><strong>Records Metadata</strong>: Stores model, provider, category, and status information</li>
 <li><strong>Links Messages</strong>: Associates with input and output message UUIDs</li>
+<li><strong>Links Model</strong>: Associates with the AI model used via ai_model_id</li>
 </ol>
 <h3 id="status-determination">Status Determination<a class="headerlink" href="#status-determination" title="Link to this section">&para;</a></h3>
 <ul>
@@ -229,18 +237,25 @@ async function getUserStatistics(userUuid, token) {
         return len(text) // 4
 </code></pre>
 <h3 id="smupm-calculation">SM/UPM Calculation<a class="headerlink" href="#smupm-calculation" title="Link to this section">&para;</a></h3>
-<pre><code class="language-python">def _calculate_sm_upm_counts(self, total_tokens: int) -&gt; Dict[str, float]:
-    if total_tokens &lt; 5000:
-        sm_count = total_tokens / 500.0
-        upm_count = 0.0
-    else:
-        remainder_for_sm = total_tokens % 5000
-        upm_count = (total_tokens - remainder_for_sm) / 5000.0
-        sm_count = remainder_for_sm / 500.0
+<pre><code class="language-python">def _calculate_costs(self, input_tokens: int, output_tokens: int, ai_model) -&gt; Dict[str, float]:
+    input_cost_per_million = float(ai_model.input_cost_per_million)
+    output_cost_per_million = float(ai_model.output_cost_per_million)
+    
+    cost = (input_tokens / 1_000_000.0) * input_cost_per_million + \
+           (output_tokens / 1_000_000.0) * output_cost_per_million
+    credits = cost
+    extra_cost = 0.0
+    extra_credits = 0.0
+    total_cost = cost + extra_cost
+    total_credits = credits + extra_credits
 
     return {
-        &quot;sm_count&quot;: round(sm_count, 2),
-        &quot;upm_count&quot;: round(upm_count, 2)
+        &quot;cost&quot;: round(cost, 6),
+        &quot;credits&quot;: round(credits, 6),
+        &quot;extra_cost&quot;: round(extra_cost, 6),
+        &quot;extra_credits&quot;: round(extra_credits, 6),
+        &quot;total_cost&quot;: round(total_cost, 6),
+        &quot;total_credits&quot;: round(total_credits, 6)
     }
 </code></pre>
 <h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
@@ -276,7 +291,7 @@ async function getUserStatistics(userUuid, token) {
 <li><strong>Total Queries</strong>: Overall usage volume</li>
 <li><strong>Success Rate</strong>: Percentage of successful generations</li>
 <li><strong>Token Efficiency</strong>: Average tokens per query</li>
-<li><strong>SM/UPM Distribution</strong>: Usage pattern analysis</li>
+<li><strong>Cost Analysis</strong>: Total costs and credits consumption</li>
 <li><strong>Provider Usage</strong>: Model and provider preferences</li>
 </ul>
 <h3 id="usage-patterns">Usage Patterns<a class="headerlink" href="#usage-patterns" title="Link to this section">&para;</a></h3>
@@ -284,7 +299,7 @@ async function getUserStatistics(userUuid, token) {
 <li><strong>Peak Usage Times</strong>: Identify high-traffic periods</li>
 <li><strong>User Behavior</strong>: Individual usage patterns</li>
 <li><strong>Model Performance</strong>: Success rates by model/provider</li>
-<li><strong>Cost Analysis</strong>: SM/UPM consumption trends</li>
+<li><strong>Cost Trends</strong>: Cost and credit consumption patterns</li>
 </ul>
 <h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
 <h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
@@ -293,11 +308,12 @@ async function getUserStatistics(userUuid, token) {
     tokens = service._count_tokens(&quot;Hello world&quot;)
     assert tokens &gt; 0
 
-def test_sm_upm_calculation():
+def test_cost_calculation():
     service = QueryUsageService(db)
-    result = service._calculate_sm_upm_counts(1700)
-    assert result[&quot;sm_count&quot;] == 3.4
-    assert result[&quot;upm_count&quot;] == 0.0
+    ai_model = Mock(input_cost_per_million=&quot;0.5&quot;, output_cost_per_million=&quot;1.5&quot;)
+    result = service._calculate_costs(1000, 2000, ai_model)
+    assert result[&quot;cost&quot;] &gt; 0
+    assert result[&quot;total_cost&quot;] == result[&quot;cost&quot;]
 </code></pre>
 <h3 id="integration-tests">Integration Tests<a class="headerlink" href="#integration-tests" title="Link to this section">&para;</a></h3>
 <pre><code class="language-python">def test_query_usage_creation():

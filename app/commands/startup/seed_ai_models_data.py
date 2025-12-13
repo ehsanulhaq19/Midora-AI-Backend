@@ -15,6 +15,7 @@ from app.constants.model_constants import (
     ALL_MODELS, DEFAULT_MODELS, FALLBACK_MODELS, PROVIDERS
 )
 from app.utils.response_handler import create_error_response
+from app.services.uuid_service import UUIDService
 
 logger = logging.getLogger(__name__)
 
@@ -32,8 +33,10 @@ def seed_ai_models_data_command():
         if result.get("success"):
             data = result.get("data", {})
             logger.info(f"AI models data seeding: {result.get('message')}")
-            logger.info(f"Created {data.get('providers_created', 0)} service providers, "
-                       f"{data.get('models_created', 0)} AI models")
+            logger.info(f"Created {data.get('providers_created', 0)} service providers")
+            logger.info(f"AI Models: {data.get('models_created', 0)} created, "
+                       f"{data.get('models_updated', 0)} updated, "
+                       f"{data.get('models_deactivated', 0)} deactivated")
         else:
             logger.error(f"AI models data seeding failed: {result.get('error', {}).get('message', 'Unknown error')}")
             
@@ -73,6 +76,8 @@ class AiModelsDataSeeder:
             results = {
                 "providers_created": 0,
                 "models_created": 0,
+                "models_updated": 0,
+                "models_deactivated": 0,
                 "errors": []
             }
             
@@ -83,12 +88,14 @@ class AiModelsDataSeeder:
             else:
                 results["errors"].append(f"Service providers creation failed: {providers_result.get('error', {}).get('message', 'Unknown error')}")
             
-            # Create AI models
+            # Create/Update AI models
             models_result = self._create_ai_models()
             if models_result["success"]:
                 results["models_created"] = models_result["data"]["models_created"]
+                results["models_updated"] = models_result["data"]["models_updated"]
+                results["models_deactivated"] = models_result["data"]["models_deactivated"]
             else:
-                results["errors"].append(f"AI models creation failed: {models_result.get('error', {}).get('message', 'Unknown error')}")
+                results["errors"].append(f"AI models creation/update failed: {models_result.get('error', {}).get('message', 'Unknown error')}")
             
             if results["errors"]:
                 return {
@@ -157,13 +164,23 @@ class AiModelsDataSeeder:
 
     def _create_ai_models(self) -> Dict[str, Any]:
         """
-        Create AI models based on ALL_MODELS constant.
+        Create or update AI models based on ALL_MODELS constant.
+        
+        This method ensures that all models defined in model_constants.py exist in the database:
+        1. Updates existing models if they exist in the database (matched by api_model_name)
+        2. Creates new models if they exist in model_constants.py but not in the database
+        3. Deactivates models that exist in DB but not in model_constants.py
         
         Returns:
-            Dict containing success status and creation results
+            Dict containing success status and creation/update results
         """
         try:
+            uuid_service = UUIDService()
+            
             models_created = 0
+            models_updated = 0
+            models_deactivated = 0
+            creation_errors = []
             
             # Get provider ID mapping
             provider_id_map = {}
@@ -172,6 +189,14 @@ class AiModelsDataSeeder:
                 if provider:
                     provider_id_map[provider_name] = provider.id
             
+            # Get all existing models from database
+            all_existing_models = self.model_service.model_repo.get_all_models()
+            existing_models_by_api_name = {model.api_model_name.lower(): model for model in all_existing_models}
+            
+            # Track which models from constants are processed
+            processed_api_model_names = set()
+            
+            # Process models from constants - ensure all models in model_constants.py exist in database
             for provider_name, models_list in ALL_MODELS.items():
                 provider_id = provider_id_map.get(provider_name)
                 if not provider_id:
@@ -179,45 +204,102 @@ class AiModelsDataSeeder:
                     continue
                 
                 for model_data in models_list:
-                    # Check if model already exists
-                    existing_model = self.model_service.model_repo.get_model_by_name(model_data["model_name"])
-                    if existing_model:
-                        continue
+                    api_model_name = model_data["api_model_name"]
+                    model_name = model_data["model_name"]
+                    processed_api_model_names.add(api_model_name.lower())
+                    
+                    # Check if model already exists in database by api_model_name
+                    existing_model = existing_models_by_api_name.get(api_model_name.lower())
                     
                     # Determine if this is a default or fallback model
-                    is_default = DEFAULT_MODELS.get(provider_name) == model_data["model_name"]
-                    is_fallback = FALLBACK_MODELS.get(provider_name) == model_data["model_name"]
+                    is_default = DEFAULT_MODELS.get(provider_name) == model_name
+                    is_fallback = FALLBACK_MODELS.get(provider_name) == model_name
                     
-                    model_create_data = AiModelCreate(
-                        model_name=model_data["model_name"],
-                        capability=model_data["capability"],
-                        input_cost_per_million=str(model_data["input_cost_per_million"]),
-                        output_cost_per_million=str(model_data["output_cost_per_million"]),
-                        provider=model_data["provider"],
-                        api_model_name=model_data["api_model_name"],
-                        generation_category=model_data["generation_category"],
-                        image_path=model_data["image_path"],
-                        is_fallback_model=is_fallback,
-                        is_default_model=is_default,
-                        service_provider_id=provider_id
-                    )
-                    
-                    model_result = self.model_service.create_model(model_create_data)
-                    if model_result["success"]:
-                        models_created += 1
+                    if existing_model:
+                        # Model exists in database - update it with latest values from model_constants.py
+                        from app.schemas.ai_model import AiModelUpdate
+                        
+                        update_data = AiModelUpdate(
+                            model_name=model_name,
+                            input_cost_per_million=str(model_data["input_cost_per_million"]),
+                            output_cost_per_million=str(model_data["output_cost_per_million"]),
+                            provider=model_data["provider"],
+                            api_model_name=api_model_name,
+                            image_path=model_data["image_path"],
+                            service_provider_id=provider_id,
+                            is_fallback_model=is_fallback,
+                            is_default_model=is_default,
+                            is_active=True  # Reactivate if it was deactivated
+                        )
+                        
+                        encoded_uuid = uuid_service.encode_uuid(existing_model.uuid)
+                        update_result = self.model_service.update_model(encoded_uuid, update_data)
+                        
+                        if update_result["success"]:
+                            models_updated += 1
+                            logger.info(f"Updated model: {model_name} (api_name: {api_model_name})")
+                        else:
+                            error_msg = update_result.get('error', {}).get('message', 'Unknown error')
+                            logger.warning(f"Failed to update model {model_name}: {error_msg}")
+                            creation_errors.append(f"Update failed for {model_name}: {error_msg}")
                     else:
-                        logger.warning(f"Failed to create model {model_data['model_name']}: {model_result.get('error', {}).get('message', 'Unknown error')}")
+                        # Model exists in model_constants.py but not in database - create it
+                        model_create_data = AiModelCreate(
+                            model_name=model_name,
+                            input_cost_per_million=str(model_data["input_cost_per_million"]),
+                            output_cost_per_million=str(model_data["output_cost_per_million"]),
+                            provider=model_data["provider"],
+                            api_model_name=api_model_name,
+                            image_path=model_data["image_path"],
+                            is_fallback_model=is_fallback,
+                            is_default_model=is_default,
+                            service_provider_id=provider_id
+                        )
+                        
+                        model_result = self.model_service.create_model(model_create_data)
+                        if model_result["success"]:
+                            models_created += 1
+                            logger.info(f"Created model: {model_name} (api_name: {api_model_name}) - model from model_constants.py now exists in database")
+                        else:
+                            error_msg = model_result.get('error', {}).get('message', 'Unknown error')
+                            logger.warning(f"Failed to create model {model_name}: {error_msg}")
+                            creation_errors.append(f"Creation failed for {model_name}: {error_msg}")
+            
+            # Deactivate models that exist in DB but not in constants
+            for api_model_name, existing_model in existing_models_by_api_name.items():
+                if api_model_name not in processed_api_model_names:
+                    from app.schemas.ai_model import AiModelUpdate
+                    
+                    update_data = AiModelUpdate(is_active=False)
+                    encoded_uuid = uuid_service.encode_uuid(existing_model.uuid)
+                    update_result = self.model_service.update_model(encoded_uuid, update_data)
+                    if update_result["success"]:
+                        models_deactivated += 1
+                        logger.info(f"Deactivated model: {existing_model.model_name} (not in model_constants.py)")
+                    else:
+                        error_msg = update_result.get('error', {}).get('message', 'Unknown error')
+                        logger.warning(f"Failed to deactivate model {existing_model.model_name}: {error_msg}")
+                        creation_errors.append(f"Deactivation failed for {existing_model.model_name}: {error_msg}")
+            
+            result_data = {
+                "models_created": models_created,
+                "models_updated": models_updated,
+                "models_deactivated": models_deactivated
+            }
+            
+            if creation_errors:
+                result_data["errors"] = creation_errors
+                logger.warning(f"Completed with {len(creation_errors)} errors during model processing")
             
             return {
                 "success": True,
-                "data": {
-                    "models_created": models_created
-                },
-                "message": f"Created {models_created} AI models"
+                "data": result_data,
+                "message": f"Processed AI models: {models_created} created, {models_updated} updated, {models_deactivated} deactivated"
             }
             
         except Exception as e:
+            logger.exception(f"Exception in _create_ai_models: {str(e)}")
             return create_error_response(
                 "INTERNAL_SERVER_ERROR",
-                f"Failed to create AI models: {str(e)}"
+                f"Failed to create/update AI models: {str(e)}"
             )

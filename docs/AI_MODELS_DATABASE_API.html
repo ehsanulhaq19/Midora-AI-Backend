@@ -269,11 +269,6 @@ Authorization: Bearer &lt;your_admin_token&gt;
             <div>Display name for the AI model</div>
         </div>
         <div class="parameter">
-            <div class="param-name">capability</div>
-            <div class="param-type">string (required)</div>
-            <div>Description of model capabilities</div>
-        </div>
-        <div class="parameter">
             <div class="param-name">input_cost_per_million</div>
             <div class="param-type">string (required)</div>
             <div>Cost per million input tokens (can be "Check Official API Pricing")</div>
@@ -292,11 +287,6 @@ Authorization: Bearer &lt;your_admin_token&gt;
             <div class="param-name">api_model_name</div>
             <div class="param-type">string (required)</div>
             <div>API identifier for the model</div>
-        </div>
-        <div class="parameter">
-            <div class="param-name">generation_category</div>
-            <div class="param-type">array (required)</div>
-            <div>Array of supported categories (e.g., ["text", "multimodal"])</div>
         </div>
         <div class="parameter">
             <div class="param-name">image_path</div>
@@ -352,13 +342,6 @@ Authorization: Bearer &lt;your_admin_token&gt;
             <span class="method get">GET</span>
             <span class="path">/v1/ai-models/by-provider/{provider_name}</span>
             <div class="description">Retrieve all AI models for a specific provider.</div>
-        </div>
-
-        <h3>Get AI Models by Generation Category</h3>
-        <div class="endpoint">
-            <span class="method get">GET</span>
-            <span class="path">/v1/ai-models/by-category/{generation_category}</span>
-            <div class="description">Retrieve all AI models that support a specific generation category.</div>
         </div>
 
         <h3>Get Default and Fallback Models</h3>
@@ -506,12 +489,10 @@ Authorization: Bearer &lt;admin_token&gt;
 
 {
   "model_name": "CustomAI Pro",
-  "capability": "Advanced reasoning and coding capabilities",
   "input_cost_per_million": "2.50",
   "output_cost_per_million": "10.00",
   "provider": "CustomAI",
   "api_model_name": "customai-pro",
-  "generation_category": ["text", "code"],
   "image_path": "/images/providers/customai.png",
   "is_fallback_model": false,
   "is_default_model": true,

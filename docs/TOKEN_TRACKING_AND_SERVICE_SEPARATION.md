@@ -119,6 +119,7 @@ return {
 
 **New Parameters**:
 ```python
+selected_model_uuid: Optional[str] = None,
 additional_input_tokens: int = 0,
 additional_output_tokens: int = 0
 ```
@@ -134,10 +135,26 @@ input_tokens = self._count_tokens(input_content, selected_model) + additional_in
 output_tokens = self._count_tokens(output_content, selected_model) + additional_output_tokens
 ```
 
+**Model Linking**:
+```python
+# Resolve model UUID to model ID
+if selected_model_uuid:
+    decoded_model_uuid = uuid_service.decode_uuid(selected_model_uuid)
+    ai_model = model_repo.get_model_by_uuid(decoded_model_uuid)
+    if ai_model:
+        ai_model_id = ai_model.id
+```
+
+**Cost Calculation**:
+```python
+# Calculate costs based on model pricing
+cost_data = self._calculate_costs(input_tokens, output_tokens, ai_model)
+```
+
 **Benefits**:
 - Accurate token counting
 - Includes categorization overhead
-- Better cost tracking
+- Model-linked cost calculation
 - Complete usage metrics
 
 ### 3. Updated AI Content Streaming Service
@@ -214,8 +231,10 @@ Query Usage Record
     ├─ input_tokens_count: 700
     ├─ output_tokens_count: 1100
     ├─ total_tokens: 1800
-    ├─ sm_count: 3.6
-    └─ upm_count: 0
+    ├─ ai_model_id: 1
+    ├─ cost: 0.0025
+    ├─ total_cost: 0.0025
+    └─ total_credits: 0.0025
 ```
 
 ### Auto Mode Token Flow (Low Rank)
@@ -239,8 +258,10 @@ Query Usage Record
     ├─ input_tokens_count: 200
     ├─ output_tokens_count: 300
     ├─ total_tokens: 500
-    ├─ sm_count: 1.0
-    └─ upm_count: 0
+    ├─ ai_model_id: 1
+    ├─ cost: 0.0005
+    ├─ total_cost: 0.0005
+    └─ total_credits: 0.0005
 ```
 
 ### Auto Mode Token Flow (High Rank)
@@ -265,8 +286,10 @@ Query Usage Record
     ├─ input_tokens_count: 700
     ├─ output_tokens_count: 2100
     ├─ total_tokens: 2800
-    ├─ sm_count: 5.6
-    └─ upm_count: 0
+    ├─ ai_model_id: 2
+    ├─ cost: 0.015
+    ├─ total_cost: 0.015
+    └─ total_credits: 0.015
 ```
 
 ---
@@ -291,8 +314,8 @@ Query Usage Record
 
 ### 4. Billing Accuracy
 - All tokens counted for user billing
-- SM/UPM counts include all operations
-- No "hidden" token usage
+- Costs calculated based on model pricing
+- Model linked via ai_model_id for accurate pricing
 - Transparent cost tracking
 
 ---
@@ -405,6 +428,14 @@ WHERE model_selection_type = 0;
 
 **Difference**: ~300 tokens per query (12% more accurate)
 
+**Cost Tracking**:
+```sql
+SELECT SUM(total_cost) as total_cost, SUM(total_credits) as total_credits
+FROM query_usage
+WHERE created_at >= NOW() - INTERVAL '30 days';
+-- Provides accurate cost and credit totals
+```
+
 ---
 
 ## Analytics Queries
@@ -432,6 +463,8 @@ SELECT
     SUM(input_tokens_count) as total_input_tokens,
     SUM(output_tokens_count) as total_output_tokens,
     SUM(input_tokens_count + output_tokens_count) as total_tokens,
+    SUM(total_cost) as total_cost,
+    SUM(total_credits) as total_credits,
     AVG(input_tokens_count + output_tokens_count) as avg_tokens_per_query
 FROM query_usage
 WHERE created_at >= NOW() - INTERVAL '30 days'

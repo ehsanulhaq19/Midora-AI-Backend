@@ -227,3 +227,5 @@ class TestSystemLogRepository:
         
         assert len(logs) >= 2
 
+
+

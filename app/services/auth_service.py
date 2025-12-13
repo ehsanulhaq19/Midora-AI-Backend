@@ -199,7 +199,21 @@ class AuthService:
                 stripe_subscription_id=None,
                 stripe_customer_id=None
             )
-            subscription_repo.create_subscription(free_subscription_data)
+            free_subscription = subscription_repo.create_subscription(free_subscription_data)
+            
+            # Create user credits for free plan
+            from app.repositories.user_credits_repository import UserCreditsRepository
+            from app.schemas.user_credits import UserCreditsCreate
+            
+            credits_repo = UserCreditsRepository(self.db)
+            credits_per_month = int(free_plan.credits_per_month) if free_plan.credits_per_month else 0
+            credits_data = UserCreditsCreate(
+                user_id=user.id,
+                subscription_id=free_subscription.id,
+                credits_available=float(credits_per_month),
+                credits_used=0.0
+            )
+            credits_repo.create_credits(credits_data)
         
         otp_sent = self.otp_service.generate_and_send_otp(
             user_email=user.email,

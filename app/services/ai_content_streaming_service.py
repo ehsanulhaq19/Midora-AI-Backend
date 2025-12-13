@@ -7,7 +7,7 @@ import logging
 import json
 import asyncio
 from sqlalchemy.orm import Session
-from typing import Dict, Any, AsyncGenerator, List
+from typing import Dict, Any, AsyncGenerator, List, Optional
 from app.services.ai_routing_service import AIRoutingService
 from app.services.conversation_service import ConversationService
 from app.services.message_service import MessageService
@@ -87,7 +87,8 @@ class AIContentStreamingService:
         parent_message_id: int = None,
         output_file_format: str = None,
         engaging_message: str = None,
-        parsed_file_content: Dict[str, Any] = None
+        parsed_file_content: Dict[str, Any] = None,
+        selected_model_uuid: Optional[str] = None
     ) -> Dict[str, Any]:
         try:
             parent_message_result = self.message_service.get_message_by_uuid(user_message_uuid)
@@ -280,6 +281,7 @@ class AIContentStreamingService:
                 user_id=user_id,
                 input_content=user_query,
                 output_content=content,
+                selected_model_uuid=selected_model_uuid,
                 selected_model=selected_model,
                 selected_provider=selected_provider,
                 query_category=query_category,
@@ -1277,7 +1279,8 @@ class AIContentStreamingService:
         file_contents: List[Dict[str, Any]],
         skip_file_embedding: bool,
         conversation_uuid: str,
-        background_tasks: BackgroundTasks = None
+        background_tasks: BackgroundTasks = None,
+        selected_model_uuid: Optional[str] = None
     ) -> AsyncGenerator[str, None]:
         """
         Save content to database and vector DB, then yield completion message.
@@ -1319,7 +1322,8 @@ class AIContentStreamingService:
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format,
-            engaging_message=engaging_message
+            engaging_message=engaging_message,
+            selected_model_uuid=selected_model_uuid
         )
         
         if save_result.get("success"):
@@ -1855,6 +1859,8 @@ class AIContentStreamingService:
                               parsed_file_content.get("file_content", "") + \
                               parsed_file_content.get("after_file_end", "")
         
+        selected_model_uuid = result.get("selected_model_uuid")
+        
         save_result = await self._save_to_database(
             content=full_content,
             parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
@@ -1869,7 +1875,8 @@ class AIContentStreamingService:
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format,
-            engaging_message=engaging_message
+            engaging_message=engaging_message,
+            selected_model_uuid=selected_model_uuid
         )
         
         if save_result.get("success"):
@@ -1971,7 +1978,7 @@ class AIContentStreamingService:
         end_time = time.time()
         print("----------------------------------time taken for build chat context for categorization----------------------------------", end_time - start_time)
         
-        print("---------start categorize and rank query--------")
+        print("---------start categorize and rank query--------", user_query)
         start_time = time.time()
         categorization_result = await self.query_categorization_service.categorize_and_rank_query(
             query=user_query,
@@ -1985,8 +1992,9 @@ class AIContentStreamingService:
         categorization_output_tokens = categorization_result.get("output_tokens", 0)
         output_file_format = categorization_result.get("output_file_format")
         ai_message = categorization_result.get("ai_message", "")
-        
+        print("----------------categorization_result-------------", categorization_result)
         if rank <= 5:
+            print("---------start handle very low rank query--------")
             async for chunk in self._handle_very_low_rank_query(
                 ai_message=ai_message,
                 user_query=user_query,
@@ -2032,7 +2040,7 @@ class AIContentStreamingService:
         )
         end_time = time.time()
         print("----------------------------------time taken for generate content stream----------------------------------", end_time - start_time)
-        
+        print("----------------result-------------", result)
         if result.get("success") == False or result.get("error"):
             error_data = {
                 "type": "error",
@@ -2061,6 +2069,7 @@ class AIContentStreamingService:
         full_content_auto = ""
         
         if result_type == "error_unethical":
+            print("---------start handle unethical query--------")
             async for chunk in self._handle_unethical_query(
                 result, user_id, conversation_uuid, user_message_uuid, user_message_data,
                 default_provider, default_model, query_category,
@@ -2102,6 +2111,7 @@ class AIContentStreamingService:
             return
         
         if result_type == "low_rank_direct_answer":
+            print("---------start handle low rank direct answer query--------")
             async for chunk in self._handle_low_rank_query(
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
@@ -2143,6 +2153,7 @@ class AIContentStreamingService:
             return
         
         if result_type == "model_list":
+            print("---------start handle high rank query--------")
             async for chunk in self._handle_high_rank_query(
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, query_category, rank,
@@ -2184,6 +2195,7 @@ class AIContentStreamingService:
             return
         
         if result_type == "fallback":
+            print("---------start handle fallback query--------")
             async for chunk in self._handle_fallback_query(
                 result, user_id, conversation_uuid, conversation_original_uuid,
                 user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
@@ -2313,10 +2325,13 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(unethical_data)}\n\n"
         
+        selected_model_uuid = result.get("selected_model_uuid")
+        
         self.query_usage_service.create_query_usage_record(
             user_id=user_id,
             input_content="[Query declined due to ethical concerns]",
             output_content=result.get("error", ""),
+            selected_model_uuid=selected_model_uuid,
             selected_model=selected_model,
             selected_provider=selected_provider,
             query_category=query_category,
@@ -2392,6 +2407,8 @@ class AIContentStreamingService:
         async for chunk in self._stream_content_with_parser(direct_content):
             yield chunk
         
+        selected_model_uuid = result.get("selected_model_uuid")
+        
         # Finalize with save
         async for chunk in self._finalize_stream_with_save(
             full_content=direct_content,
@@ -2412,7 +2429,8 @@ class AIContentStreamingService:
             file_contents=file_contents,
             skip_file_embedding=skip_file_embedding,
             conversation_uuid=conversation_uuid,
-            background_tasks=background_tasks
+            background_tasks=background_tasks,
+            selected_model_uuid=selected_model_uuid
         ):
             yield chunk
 
@@ -2471,6 +2489,7 @@ class AIContentStreamingService:
         success_model = None
         selected_provider = None
         selected_model = None
+        selected_model_uuid = None
         
         for model_info in models:
             try:
@@ -2484,6 +2503,7 @@ class AIContentStreamingService:
                 if generate_result.get("success"):
                     selected_provider = generate_result.get("provider_name")
                     selected_model = generate_result.get("model_name")
+                    selected_model_uuid = generate_result.get("model_uuid")
                     
                     selection_data = {
                         "type": "model_selection",
@@ -2550,7 +2570,8 @@ class AIContentStreamingService:
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format,
-            engaging_message=engaging_message
+            engaging_message=engaging_message,
+            selected_model_uuid=selected_model_uuid
         )
         
         if save_result.get("success"):
@@ -2653,6 +2674,8 @@ class AIContentStreamingService:
         async for chunk in self._stream_content_with_parser(fallback_content):
             yield chunk
         
+        selected_model_uuid = result.get("selected_model_uuid")
+        
         # Finalize with save
         async for chunk in self._finalize_stream_with_save(
             full_content=fallback_content,
@@ -2673,7 +2696,8 @@ class AIContentStreamingService:
             file_contents=file_contents,
             skip_file_embedding=skip_file_embedding,
             conversation_uuid=conversation_uuid,
-            background_tasks=background_tasks
+            background_tasks=background_tasks,
+            selected_model_uuid=selected_model_uuid
         ):
             yield chunk
 
@@ -2727,6 +2751,8 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(metadata_data)}\n\n"
         
+        selected_model_uuid = None
+        
         save_result = await self._save_to_database(
             content=final_content,
             parsed_file_content=None,
@@ -2741,7 +2767,8 @@ class AIContentStreamingService:
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format,
-            engaging_message=None
+            engaging_message=None,
+            selected_model_uuid=selected_model_uuid
         )
         
         completion_data = {

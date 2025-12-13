@@ -10,14 +10,18 @@
 - Model selection type (Auto/Manual)<br />
 - Foreign key relationships with User and Message models</p>
 <p><strong>Fields:</strong><br />
-- <code>user_id</code>: Links to user UUID<br />
-- <code>input_message_id</code> / <code>output_message_id</code>: Links to message UUIDs<br />
-- <code>input_tokens_count</code> / <code>output_tokens_count</code>: Token counts<br />
+- <code>user_id</code>: Links to user ID<br />
+- <code>input_message_id</code> / <code>output_message_id</code>: Links to message IDs<br />
+- <code>input_tokens_count</code> / <code>output_tokens_count</code>: Base token counts from content<br />
+- <code>extra_input_tokens_count</code> / <code>extra_output_tokens_count</code>: Additional tokens from categorization/other services<br />
 - <code>status</code>: Request status (0-3)<br />
 - <code>selected_model</code> / <code>selected_provider</code>: AI model information<br />
 - <code>query_category</code>: Query categorization<br />
 - <code>model_selection_type</code>: Auto/Manual selection<br />
-- <code>sm_count</code> / <code>upm_count</code>: Standard/Ultra-Premium message counts</p>
+- <code>ai_model_id</code>: Foreign key to AI model used<br />
+- <code>cost</code> / <code>credits</code>: Base cost and credits<br />
+- <code>extra_cost</code> / <code>extra_credits</code>: Additional costs and credits<br />
+- <code>total_cost</code> / <code>total_credits</code>: Total cost and credits</p>
 <h3 id="2-repository-layer-apprepositoriesquery_usage_repositorypy">2. Repository Layer (<code>app/repositories/query_usage_repository.py</code>)<a class="headerlink" href="#2-repository-layer-apprepositoriesquery_usage_repositorypy" title="Link to this section">&para;</a></h3>
 <p><strong>Key Features:</strong><br />
 - CRUD operations for query usage records<br />
@@ -37,8 +41,8 @@
 - Error handling and validation</p>
 <p><strong>Core Methods:</strong><br />
 - <code>_count_tokens()</code>: Accurate token counting with fallback<br />
-- <code>_calculate_sm_upm_counts()</code>: SM/UPM calculation algorithm<br />
-- <code>create_query_usage_record()</code>: Complete usage record creation<br />
+- <code>_calculate_costs()</code>: Cost and credits calculation based on model pricing<br />
+- <code>create_query_usage_record()</code>: Complete usage record creation with model UUID linking<br />
 - <code>get_query_usage_statistics()</code>: Comprehensive statistics</p>
 <h3 id="4-api-routes-approutesv1query_usage_routespy">4. API Routes (<code>app/routes/v1/query_usage_routes.py</code>)<a class="headerlink" href="#4-api-routes-approutesv1query_usage_routespy" title="Link to this section">&para;</a></h3>
 <p><strong>Endpoints:</strong><br />
@@ -56,29 +60,20 @@
 - <code>QueryUsageUpdate</code>: Update data validation<br />
 - <code>QueryUsageResponse</code>: API response formatting<br />
 - <code>QueryUsageListResponse</code>: Paginated response structure</p>
-<h2 id="token-calculation-logic">Token Calculation Logic<a class="headerlink" href="#token-calculation-logic" title="Link to this section">&para;</a></h2>
-<h3 id="smupm-calculation-algorithm">SM/UPM Calculation Algorithm<a class="headerlink" href="#smupm-calculation-algorithm" title="Link to this section">&para;</a></h3>
-<p><strong>Definitions:</strong><br />
-- 1 Standard Message (SM) = 500 tokens<br />
-- 1 Ultra-Premium Message (UPM) = 5,000 tokens</p>
-<p><strong>Calculation Rules:</strong></p>
-<ol>
-<li>
-<p><strong>If total tokens &lt; 5,000:</strong><br />
-<code>SM count = total_tokens / 500
-   UPM count = 0</code></p>
-</li>
-<li>
-<p><strong>If total tokens ≥ 5,000:</strong><br />
-<code>remainder_for_sm = total_tokens % 5000
-   UPM count = (total_tokens - remainder_for_sm) / 5000
-   SM count = remainder_for_sm / 500</code></p>
-</li>
-</ol>
+<h2 id="cost-calculation-logic">Cost Calculation Logic<a class="headerlink" href="#cost-calculation-logic" title="Link to this section">&para;</a></h2>
+<h3 id="cost-and-credits-calculation-algorithm">Cost and Credits Calculation Algorithm<a class="headerlink" href="#cost-and-credits-calculation-algorithm" title="Link to this section">&para;</a></h3>
+<p><strong>Calculation Formula:</strong></p>
+<pre><code>cost = (input_tokens / 1,000,000) * input_cost_per_million + 
+       (output_tokens / 1,000,000) * output_cost_per_million
+credits = cost
+total_cost = cost + extra_cost
+total_credits = credits + extra_credits
+</code></pre>
+<p><strong>Model Linking:</strong><br />
+The system accepts a model UUID during record creation, resolves it to the model ID, and links the query usage record to the AI model via <code>ai_model_id</code> foreign key. This enables accurate cost calculation based on the model's pricing information.</p>
 <p><strong>Examples:</strong><br />
-- 1,700 tokens: SM = 3.4, UPM = 0<br />
-- 400 tokens: SM = 0.8, UPM = 0<br />
-- 17,050 tokens: SM = 4.1, UPM = 3</p>
+- 1,000 input tokens + 2,000 output tokens with model costing $0.5/$1.5 per million: cost = $0.0035<br />
+- 500 input tokens + 1,000 output tokens with model costing $1.0/$2.0 per million: cost = $0.0025</p>
 <h2 id="integration-with-ai-content-generation">Integration with AI Content Generation<a class="headerlink" href="#integration-with-ai-content-generation" title="Link to this section">&para;</a></h2>
 <h3 id="automatic-tracking">Automatic Tracking<a class="headerlink" href="#automatic-tracking" title="Link to this section">&para;</a></h3>
 <p>The query usage tracking is automatically integrated into the AI content generation endpoint (<code>POST /ai/generate</code>):</p>
@@ -126,8 +121,8 @@
     &quot;declined_queries&quot;: 2,
     &quot;total_input_tokens&quot;: 15000,
     &quot;total_output_tokens&quot;: 45000,
-    &quot;total_sm_count&quot;: 120.5,
-    &quot;total_upm_count&quot;: 12.0,
+    &quot;total_cost&quot;: 0.0125,
+    &quot;total_credits&quot;: 0.0125,
     &quot;average_tokens_per_query&quot;: 400.0
   }
 }
@@ -288,7 +283,8 @@ async function getUserQueryUsages(userUuid, token, page = 1, limit = 20) {
 <h3 id="key-benefits">Key Benefits<a class="headerlink" href="#key-benefits" title="Link to this section">&para;</a></h3>
 <ul>
 <li><strong>Accurate Token Counting</strong>: Precise token calculation using industry-standard libraries</li>
-<li><strong>Flexible Billing</strong>: SM/UPM system for different pricing tiers</li>
+<li><strong>Cost-Based Billing</strong>: Direct cost calculation based on model pricing</li>
+<li><strong>Model Linking</strong>: Direct foreign key relationship with AI models for accurate pricing</li>
 <li><strong>Comprehensive Analytics</strong>: Detailed usage statistics and patterns</li>
 <li><strong>Security</strong>: Robust authentication and authorization</li>
 <li><strong>Scalability</strong>: Efficient database design and pagination</li>

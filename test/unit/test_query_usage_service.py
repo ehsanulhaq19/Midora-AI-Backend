@@ -67,36 +67,41 @@ class TestQueryUsageService:
             # Should fallback to approximate count (4 chars per token)
             assert result == 2  # "Hello world" has 11 chars, 11 // 4 = 2
 
-    def test_calculate_sm_upm_counts_under_5000(self, service):
-        """Test SM/UPM calculation for tokens under 5000."""
-        result = service._calculate_sm_upm_counts(1700)
+    def test_calculate_costs_with_model(self, service):
+        """Test cost calculation with AI model."""
+        from unittest.mock import Mock
+        ai_model = Mock()
+        ai_model.input_cost_per_million = "0.5"
+        ai_model.output_cost_per_million = "1.5"
         
-        assert result["sm_count"] == 3.4  # 1700 / 500
-        assert result["upm_count"] == 0.0
+        result = service._calculate_costs(1000, 2000, ai_model)
+        
+        expected_cost = (1000 / 1_000_000.0) * 0.5 + (2000 / 1_000_000.0) * 1.5
+        assert result["cost"] == round(expected_cost, 6)
+        assert result["credits"] == round(expected_cost, 6)
+        assert result["total_cost"] == round(expected_cost, 6)
+        assert result["total_credits"] == round(expected_cost, 6)
 
-    def test_calculate_sm_upm_counts_under_5000_small(self, service):
-        """Test SM/UPM calculation for small token count."""
-        result = service._calculate_sm_upm_counts(400)
+    def test_calculate_costs_without_model(self, service):
+        """Test cost calculation without AI model."""
+        result = service._calculate_costs(1000, 2000, None)
         
-        assert result["sm_count"] == 0.8  # 400 / 500
-        assert result["upm_count"] == 0.0
+        assert result["cost"] == 0.0
+        assert result["credits"] == 0.0
+        assert result["total_cost"] == 0.0
+        assert result["total_credits"] == 0.0
 
-    def test_calculate_sm_upm_counts_over_5000(self, service):
-        """Test SM/UPM calculation for tokens over 5000."""
-        result = service._calculate_sm_upm_counts(17050)
+    def test_calculate_costs_zero_tokens(self, service):
+        """Test cost calculation with zero tokens."""
+        from unittest.mock import Mock
+        ai_model = Mock()
+        ai_model.input_cost_per_million = "0.5"
+        ai_model.output_cost_per_million = "1.5"
         
-        # remainder_for_sm = 17050 % 5000 = 2050
-        # upm_count = (17050 - 2050) / 5000 = 3
-        # sm_count = 2050 / 500 = 4.1
-        assert result["sm_count"] == 4.1
-        assert result["upm_count"] == 3.0
-
-    def test_calculate_sm_upm_counts_exact_5000(self, service):
-        """Test SM/UPM calculation for exactly 5000 tokens."""
-        result = service._calculate_sm_upm_counts(5000)
+        result = service._calculate_costs(0, 0, ai_model)
         
-        assert result["sm_count"] == 0.0  # 5000 % 5000 = 0, 0 / 500 = 0
-        assert result["upm_count"] == 1.0  # (5000 - 0) / 5000 = 1
+        assert result["cost"] == 0.0
+        assert result["credits"] == 0.0
 
     def test_create_query_usage_record_success(self, service, mock_repository):
         """Test successful query usage record creation."""
@@ -114,29 +119,43 @@ class TestQueryUsageService:
                 "user_id": "user-uuid",
                 "input_tokens_count": 150,
                 "output_tokens_count": 300,
+                "extra_input_tokens_count": 0,
+                "extra_output_tokens_count": 0,
                 "status": "success",
-                "sm_count": 0.9,
-                "upm_count": 0.0
+                "cost": 0.0005,
+                "credits": 0.0005,
+                "total_cost": 0.0005,
+                "total_credits": 0.0005
             }
             mock_repository.create_query_usage.return_value = mock_usage
             
-            result = service.create_query_usage_record(
-                user_uuid="user-uuid",
-                input_content="Hello",
-                output_content="Hi there!",
-                selected_model="gpt-3.5-turbo",
-                selected_provider="OpenAI",
-                query_category="general",
-                status=STATUS_SUCCESS
-            )
-            
-            assert result["success"] is True
-            assert "token_info" in result
-            assert result["token_info"]["input_tokens"] == 150
-            assert result["token_info"]["output_tokens"] == 300
-            assert result["token_info"]["total_tokens"] == 450
-            assert result["token_info"]["sm_count"] == 0.9
-            assert result["token_info"]["upm_count"] == 0.0
+            with patch.object(service, '_calculate_costs') as mock_calculate_costs:
+                mock_calculate_costs.return_value = {
+                    "cost": 0.0005,
+                    "credits": 0.0005,
+                    "extra_cost": 0.0,
+                    "extra_credits": 0.0,
+                    "total_cost": 0.0005,
+                    "total_credits": 0.0005
+                }
+                
+                result = service.create_query_usage_record(
+                    user_id=1,
+                    input_content="Hello",
+                    output_content="Hi there!",
+                    selected_model_uuid=None,
+                    selected_model="gpt-3.5-turbo",
+                    selected_provider="OpenAI",
+                    query_category="general",
+                    status=STATUS_SUCCESS
+                )
+                
+                assert result["success"] is True
+                assert "token_info" in result
+                assert result["token_info"]["input_tokens"] == 150
+                assert result["token_info"]["output_tokens"] == 300
+                assert result["token_info"]["total_tokens"] == 450
+                assert "cost_info" in result
 
     def test_create_query_usage_record_failure(self, service, mock_repository):
         """Test query usage record creation failure."""
@@ -146,18 +165,25 @@ class TestQueryUsageService:
         with patch.object(service, '_count_tokens') as mock_count_tokens:
             mock_count_tokens.side_effect = [150, 300]
             
-            result = service.create_query_usage_record(
-                user_uuid="user-uuid",
-                input_content="Hello",
-                output_content="Hi there!",
-                selected_model="gpt-3.5-turbo",
-                selected_provider="OpenAI",
-                query_category="general",
-                status=STATUS_SUCCESS
-            )
-            
-            assert result["success"] is False
-            assert result["error"]["type"] == ERROR_QUERY_USAGE_CREATION_FAILED
+            with patch.object(service, '_calculate_costs') as mock_calculate_costs:
+                mock_calculate_costs.return_value = {
+                    "cost": 0.0, "credits": 0.0, "extra_cost": 0.0,
+                    "extra_credits": 0.0, "total_cost": 0.0, "total_credits": 0.0
+                }
+                
+                result = service.create_query_usage_record(
+                    user_id=1,
+                    input_content="Hello",
+                    output_content="Hi there!",
+                    selected_model_uuid=None,
+                    selected_model="gpt-3.5-turbo",
+                    selected_provider="OpenAI",
+                    query_category="general",
+                    status=STATUS_SUCCESS
+                )
+                
+                assert result["success"] is False
+                assert result["error"]["type"] == ERROR_QUERY_USAGE_CREATION_FAILED
 
     def test_get_query_usage_by_uuid_success(self, service, mock_repository):
         """Test successful query usage retrieval by UUID."""
@@ -241,22 +267,28 @@ class TestQueryUsageService:
         mock_usage1.status = STATUS_SUCCESS
         mock_usage1.input_tokens_count = 100
         mock_usage1.output_tokens_count = 200
-        mock_usage1.sm_count = 0.6
-        mock_usage1.upm_count = 0.0
+        mock_usage1.extra_input_tokens_count = 0
+        mock_usage1.extra_output_tokens_count = 0
+        mock_usage1.total_cost = 0.0006
+        mock_usage1.total_credits = 0.0006
         
         mock_usage2 = Mock()
         mock_usage2.status = STATUS_SUCCESS
         mock_usage2.input_tokens_count = 150
         mock_usage2.output_tokens_count = 300
-        mock_usage2.sm_count = 0.9
-        mock_usage2.upm_count = 0.0
+        mock_usage2.extra_input_tokens_count = 0
+        mock_usage2.extra_output_tokens_count = 0
+        mock_usage2.total_cost = 0.0009
+        mock_usage2.total_credits = 0.0009
         
         mock_usage3 = Mock()
         mock_usage3.status = STATUS_FAILURE
         mock_usage3.input_tokens_count = 50
         mock_usage3.output_tokens_count = 0
-        mock_usage3.sm_count = 0.1
-        mock_usage3.upm_count = 0.0
+        mock_usage3.extra_input_tokens_count = 0
+        mock_usage3.extra_output_tokens_count = 0
+        mock_usage3.total_cost = 0.0001
+        mock_usage3.total_credits = 0.0001
         
         mock_repository.get_query_usages_by_user_encoded_uuid.return_value = [
             mock_usage1, mock_usage2, mock_usage3
@@ -271,8 +303,8 @@ class TestQueryUsageService:
         assert result["data"]["declined_queries"] == 0
         assert result["data"]["total_input_tokens"] == 300
         assert result["data"]["total_output_tokens"] == 500
-        assert result["data"]["total_sm_count"] == 1.6
-        assert result["data"]["total_upm_count"] == 0.0
+        assert result["data"]["total_cost"] == 0.0016
+        assert result["data"]["total_credits"] == 0.0016
         assert result["data"]["average_tokens_per_query"] == 266.67
 
     def test_get_query_usage_statistics_empty(self, service, mock_repository):

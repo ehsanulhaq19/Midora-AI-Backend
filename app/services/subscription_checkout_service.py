@@ -7,6 +7,7 @@ from app.repositories.subscription_repository import SubscriptionRepository
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.repositories.payment_repository import PaymentRepository
 from app.repositories.subscription_history_repository import SubscriptionHistoryRepository
+from app.repositories.user_credits_repository import UserCreditsRepository
 from app.services.payment_gateway.payment_service import PaymentService
 from app.services.email_service import EmailService
 from app.services.uuid_service import uuid_service
@@ -14,6 +15,7 @@ from app.schemas.subscription import SubscriptionCreate, SubscriptionUpdate, Sub
 from app.schemas.subscription_plan import SubscriptionPlanResponse
 from app.schemas.payment import PaymentCreate
 from app.schemas.subscription_history import SubscriptionHistoryCreate
+from app.schemas.user_credits import UserCreditsCreate
 from app.models.subscription import SubscriptionStatus, BillingCycle
 from app.models.payment import PaymentStatus, PaymentMethod, PaymentProvider
 from app.models.subscription_history import SubscriptionAction
@@ -49,6 +51,7 @@ class SubscriptionCheckoutService:
         self.plan_repo = SubscriptionPlanRepository(db)
         self.payment_repo = PaymentRepository(db)
         self.history_repo = SubscriptionHistoryRepository(db)
+        self.credits_repo = UserCreditsRepository(db)
         self.payment_service = PaymentService()
         self.email_service = EmailService()
     
@@ -270,6 +273,12 @@ class SubscriptionCheckoutService:
             
             self.history_repo.create_history(history_data)
             
+            self._create_user_credits_for_subscription(
+                user_id=user_id,
+                subscription_id=db_subscription.id,
+                plan_id=plan.id
+            )
+            
             self._send_subscription_email(
                 user_id=user_id,
                 subscription=db_subscription,
@@ -357,6 +366,9 @@ class SubscriptionCheckoutService:
             
             self.history_repo.create_history(history_data)
             
+            # Soft delete current user credits
+            self.credits_repo.soft_delete_all_user_credits(subscription.user_id)
+            
             # Activate free plan subscription after canceling paid subscription
             free_plan = self.plan_repo.get_plan_by_name("Free")
             if free_plan:
@@ -382,6 +394,34 @@ class SubscriptionCheckoutService:
                         stripe_customer_id=None
                     )
                     free_subscription = self.subscription_repo.create_subscription(free_subscription_data)
+                
+                # Handle user credits for free plan
+                from app.models.user_credits import UserCredits
+                from datetime import timezone
+                
+                # Check if user has credits for free subscription (including soft deleted)
+                existing_free_credits = self.db.query(UserCredits).filter(
+                    UserCredits.user_id == subscription.user_id,
+                    UserCredits.subscription_id == free_subscription.id
+                ).first()
+                
+                if existing_free_credits:
+                    # Restore soft deleted credits by removing deleted_at
+                    existing_free_credits.deleted_at = None
+                    self.db.commit()
+                    self.db.refresh(existing_free_credits)
+                    logger.info(f"Restored user credits for free plan: user_id={subscription.user_id}")
+                else:
+                    # Create new user credits for free plan
+                    credits_per_month = int(free_plan.credits_per_month) if free_plan.credits_per_month else 0
+                    free_credits_data = UserCreditsCreate(
+                        user_id=subscription.user_id,
+                        subscription_id=free_subscription.id,
+                        credits_available=float(credits_per_month),
+                        credits_used=0.0
+                    )
+                    self.credits_repo.create_credits(free_credits_data)
+                    logger.info(f"Created user credits for free plan: user_id={subscription.user_id}")
             
             self._send_subscription_email(
                 user_id=subscription.user_id,
@@ -804,6 +844,48 @@ class SubscriptionCheckoutService:
                 f"Failed to get active subscription: {str(e)}"
             )
     
+    def _create_user_credits_for_subscription(
+        self,
+        user_id: int,
+        subscription_id: int,
+        plan_id: int
+    ) -> None:
+        """
+        Create user credits for a subscription.
+        
+        This method:
+        1. Soft deletes all existing active user credits for the user
+        2. Creates a new user credits record linked to the subscription
+        3. Sets credits_available from the subscription plan's credits_per_month
+        4. Sets credits_used to 0
+        
+        Args:
+            user_id: User ID
+            subscription_id: Subscription ID
+            plan_id: Subscription plan ID
+        """
+        try:
+            self.credits_repo.soft_delete_all_user_credits(user_id)
+            
+            plan = self.plan_repo.get_plan_by_id(plan_id)
+            if not plan:
+                logger.error(f"Plan not found for plan_id: {plan_id}")
+                return
+            
+            credits_per_month = int(plan.credits_per_month) if plan.credits_per_month else 0
+            
+            credits_data = UserCreditsCreate(
+                user_id=user_id,
+                subscription_id=subscription_id,
+                credits_available=float(credits_per_month),
+                credits_used=0.0
+            )
+            
+            self.credits_repo.create_credits(credits_data)
+            logger.info(f"Created user credits for user_id: {user_id}, subscription_id: {subscription_id}")
+        except Exception as e:
+            logger.error(f"Error creating user credits for subscription: {str(e)}")
+
     def _send_subscription_email(
         self,
         user_id: int,

@@ -24,7 +24,9 @@ RESPONSE GUIDELINES:
 - Attractive and user-friendly - use formatting and visual elements
 - Brief but comprehensive - balance conciseness with usefulness
 - Context-aware - tailor the style to the query type
-- Max 400 characters
+- Max 4000 characters
+
+CRITICAL: Respond immediately and directly. DO NOT use phrases like "I'll answer shortly", "It may take some time", "I'll create", "I'll generate", or any future time references. Provide the complete response right now without indicating that you will do something later. Start answering the query immediately with the actual content.
 
 Remember: Balance professionalism with engagement. Must use emojis thoughtfully to enhance understanding and make the content more attractive, but always prioritize clarity and accuracy."""
 
@@ -39,6 +41,11 @@ CRITICAL REQUIREMENTS:
 3. The content between <FileStart> and <FileEnd> will be saved directly to the file - make sure it's clean and ready.
 4. You can include helpful explanations before <FileStart> and after <FileEnd> to guide the user.
 5. Do NOT include the tags themselves in the file content - they are markers only.
+
+IMMEDIATE RESPONSE REQUIREMENT:
+- Provide the complete file content immediately. DO NOT use phrases like "I'll create", "I'll generate", "I'll prepare", "It may take some time", "I'll answer shortly", or any future time references.
+- Start providing the actual content right now. If you include explanatory text, make it present tense (e.g., "Here is the file content:" instead of "I'll create a file with:").
+- The file content should be ready and complete in your response - do not indicate that you will create it later.
 
 CONTENT STRUCTURE:
 1. Optional: Brief explanation of what the file contains (before <FileStart>)
@@ -58,7 +65,8 @@ FORMAT-SPECIFIC DIRECTIONS:
 REMEMBER: 
 - Only the content between <FileStart> and <FileEnd> will be saved to the file.
 - Use the tags exactly as shown: <FileStart> and <FileEnd>
-- The tags themselves will be removed before saving - do not worry about them appearing in the file."""
+- The tags themselves will be removed before saving - do not worry about them appearing in the file.
+- Provide the complete content immediately - no future time references or phrases indicating you will do something later."""
 
 
 def build_file_export_system_prompt(file_format: str) -> str:
@@ -108,14 +116,14 @@ def build_file_export_system_prompt(file_format: str) -> str:
             "- The separator row (| --- | --- |) must be INSIDE the tags\n\n"
 
             "CORRECT FORMAT EXAMPLE:\n"
-            "I'll create an Excel file with the following data:\n"
+            "Here is the Excel file content:\n"
             "<FileStart>\n"
             "| Column 1 | Column 2 | Column 3 |\n"
             "| --- | --- | --- |\n"
             "| Data 1 | Data 2 | Data 3 |\n"
             "| Data 4 | Data 5 | Data 6 |\n"
             "<FileEnd>\n"
-            "The file has been generated successfully!\n\n"
+            "The file content is ready.\n\n"
 
             "INCORRECT FORMAT (DO NOT USE):\n"
             "- CSV format: Column 1, Column 2, Column 3\n"

@@ -396,21 +396,22 @@ class TestModelSelectionType:
                 }):
                     with patch.object(streaming_service.user_repo, 'get_user_by_email', return_value=Mock(id=2)):
                         with patch.object(streaming_service.message_service, 'create_message', return_value={"success": True, "data": {"message": {"id": 123}}}):
-                            with patch.object(streaming_service.query_usage_service, 'create_query_usage_record') as mock_usage:
-                                async for chunk in streaming_service._handle_manual_mode(
-                                    user_query="test",
-                                    user_id=1,
-                                    conversation_uuid="uuid",
-                                    conversation_original_uuid="orig-uuid",
-                                    user_message_uuid="message-uuid",
-                                    user_message_data={"id": 1, "uuid": "message-uuid"},
-                                    ai_model_uuid="model-uuid"
-                                ):
-                                    pass
-                                
-                                assert mock_usage.called
-                                call_kwargs = mock_usage.call_args[1]
-                                assert call_kwargs['model_selection_type'] == 1
+                                with patch.object(streaming_service.query_usage_service, 'create_query_usage_record') as mock_usage:
+                                    async for chunk in streaming_service._handle_manual_mode(
+                                        user_query="test",
+                                        user_id=1,
+                                        conversation_uuid="uuid",
+                                        conversation_original_uuid="orig-uuid",
+                                        user_message_uuid="message-uuid",
+                                        user_message_data={"id": 1, "uuid": "message-uuid"},
+                                        ai_model_uuid="model-uuid"
+                                    ):
+                                        pass
+                                    
+                                    assert mock_usage.called
+                                    call_kwargs = mock_usage.call_args[1]
+                                    assert call_kwargs['model_selection_type'] == 1
+                                    assert 'selected_model_uuid' in call_kwargs
 
     @pytest.mark.asyncio
     async def test_auto_mode_sets_selection_type_0(self, streaming_service):

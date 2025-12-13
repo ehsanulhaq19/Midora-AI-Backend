@@ -11,6 +11,7 @@ from app.repositories.subscription_plan_repository import SubscriptionPlanReposi
 from app.repositories.user_repository import UserRepository
 from app.services.email_service import EmailService
 from app.services.subscription_email_service import get_subscription_email_template
+from app.models.subscription import BillingCycle
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,34 @@ def subscription_overdue_reminders_command():
                     continue
                 
                 plan = plan_repo.get_plan_by_id(subscription.plan_id)
-                plan_name = plan.name if plan else "Unknown Plan"
+                if not plan:
+                    logger.warning(f"Plan not found for subscription: {subscription.id}")
+                    continue
+                
+                plan_name = plan.name
+                
+                def safe_float(value):
+                    """Safely convert value to float, defaulting to 0.0 if None or invalid."""
+                    if value is None:
+                        return 0.0
+                    try:
+                        return float(value)
+                    except (ValueError, TypeError):
+                        return 0.0
+                
+                is_free_plan = False
+                if subscription.billing_cycle == BillingCycle.MONTHLY:
+                    monthly_price = safe_float(plan.monthly_price)
+                    if monthly_price == 0.0:
+                        is_free_plan = True
+                elif subscription.billing_cycle == BillingCycle.ANNUAL:
+                    annual_price = safe_float(plan.annual_price)
+                    if annual_price == 0.0:
+                        is_free_plan = True
+                
+                if is_free_plan:
+                    logger.info(f"Skipping overdue reminder for free plan subscription {subscription.id} (user {user.id})")
+                    continue
                 
                 from datetime import datetime, date
                 period_end = subscription.current_period_end

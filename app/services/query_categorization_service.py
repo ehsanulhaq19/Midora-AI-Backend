@@ -241,6 +241,7 @@ class QueryCategorizationService:
                     ERROR_QUERY_CATEGORIZATION_FAILED,
                     "Failed to retrieve query categories"
                 )
+            
             categories = all_categories_result.get("data", [])
             category_names = [cat.name for cat in categories]
             category_names.append("unethical")
@@ -249,6 +250,7 @@ class QueryCategorizationService:
                 categories=categories_text,
                 recent_messages_context=recent_messages_context if recent_messages_context else ""
             )
+
             start_time = time.time()
             categorization_result = await self.local_llm_service.generate_content(
                 user_query=query,
@@ -260,6 +262,7 @@ class QueryCategorizationService:
             end_time = time.time()
             print("----------------------------------time taken for categorization----------------------------------", end_time - start_time)
             logger.info(f"OpenAI categorization result: {categorization_result}")
+            
             if categorization_result.get("error"):
                 logger.error(f"OpenAI categorization failed: {categorization_result.get('error')}")
                 return create_error_response(
@@ -319,17 +322,6 @@ class QueryCategorizationService:
                     "rank": 0,
                     "ai_message": ai_message or "I cannot assist with this request as it may involve harmful, illegal, or unethical content.",
                     "output_file_format": output_file_format,
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens
-                }
-            if rank <= 30:
-                return {
-                    "type": "success_low_rank",
-                    "query_category": category,
-                    "rank": rank,
-                    "ai_message": ai_message,
-                    "output_file_format": output_file_format,
-                    "models": [],
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens
                 }

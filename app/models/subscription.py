@@ -51,6 +51,8 @@ class Subscription(BaseModel):
     plan = relationship("SubscriptionPlan", back_populates="subscriptions")
     payments = relationship("Payment", back_populates="subscription")
     subscription_history = relationship("SubscriptionHistory", back_populates="subscription")
+    user_credits = relationship("UserCredits", back_populates="subscription")
+    query_usages = relationship("QueryUsage", back_populates="subscription")
 
     def __repr__(self):
         """

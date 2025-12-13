@@ -17,13 +17,11 @@ init_database()
 logger = __import__('logging').getLogger(__name__)
 logger.info("Starting Midora.ai API application...")
 
-check_migration_status()
-
-migration_success = run_database_migrations()
-if not migration_success:
-    logger.warning("Database migrations failed, but continuing with application startup")
-
 if False:
+    check_migration_status()
+    migration_success = run_database_migrations()
+    if not migration_success:
+        logger.warning("Database migrations failed, but continuing with application startup")
     run_startup_commands()
 
 app = FastAPI(

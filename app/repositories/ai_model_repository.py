@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import and_
 from app.models.ai_model import AiModel
 from app.models.ai_service_provider import AiServiceProvider
 from typing import Optional, List, Dict, Any
@@ -150,19 +151,6 @@ class AiModelRepository:
         """
         return self.db.query(AiModel).options(joinedload(AiModel.service_provider)).all()
 
-    def get_models_by_category(self, generation_category: str) -> List[AiModel]:
-        """
-        Get all AI models that support a specific generation category.
-        
-        Args:
-            generation_category: Generation category (e.g., "text", "multimodal")
-            
-        Returns:
-            List[AiModel]: List of model objects supporting the category
-        """
-        return self.db.query(AiModel).options(joinedload(AiModel.service_provider)).filter(
-            AiModel.generation_category.contains([generation_category])
-        ).all()
 
     def create_model(self, model_data: AiModelCreate) -> AiModel:
         """
@@ -176,12 +164,10 @@ class AiModelRepository:
         """
         db_model = AiModel(
             model_name=model_data.model_name,
-            capability=model_data.capability,
             input_cost_per_million=model_data.input_cost_per_million,
             output_cost_per_million=model_data.output_cost_per_million,
             provider=model_data.provider,
             api_model_name=model_data.api_model_name,
-            generation_category=model_data.generation_category,
             image_path=model_data.image_path,
             is_fallback_model=model_data.is_fallback_model,
             is_default_model=model_data.is_default_model,

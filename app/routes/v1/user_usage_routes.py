@@ -4,14 +4,16 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services.auth_service import AuthService
 from app.services.user_usage_service import UserUsageService
+from app.services.user_credits_service import UserCreditsService
 from app.schemas.user_usage import UserUsageCreate, UserUsageUpdate, UserUsageResponse
+from app.utils.response_handler import create_success_response
 from app.constants.error_types import (
     ERROR_ADMIN_ACCESS_REQUIRED,
     ERROR_UNAUTHORIZED,
     ERROR_DATA_ACCESS_DENIED
 )
 
-router = APIRouter(prefix="/user-usage", tags=["User Usage Management"])
+router = APIRouter()
 security = HTTPBearer()
 
 @router.post("", response_model=UserUsageResponse, summary="Create user usage record")
@@ -61,6 +63,59 @@ async def create_user_usage(
         )
     
     return result["data"]
+
+@router.get("/credits-and-subscription", summary="Get user credits and subscription info")
+async def get_user_credits_and_subscription(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Get user credits and subscription information.
+    
+    Returns:
+        - User available credits
+        - User used credits
+        - User current plan name
+        - User next billing date
+        - User active subscription plan details
+    
+    Accessible by both admin and normal users. Normal users can only access their own information.
+    
+    Args:
+        credentials: HTTP Bearer token credentials
+        db: Database session
+        
+    Returns:
+        Dict containing user credits and subscription information
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.require_admin_or_user_access(credentials.credentials)
+    
+    if not user_info:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "success": False,
+                "error": {
+                    "type": ERROR_UNAUTHORIZED,
+                    "message": "Authentication required to access user credits and subscription info",
+                    "status_code": 403,
+                    "error_id": "USER_CREDITS_GET_001"
+                }
+            }
+        )
+    
+    credits_service = UserCreditsService(db)
+    result = credits_service.get_user_credits_and_subscription_info(user_info["id"])
+    
+    if not result.get("success"):
+        error = result.get("error", {})
+        raise HTTPException(
+            status_code=error.get("status_code", 500),
+            detail=error.get("message", "Failed to retrieve user credits and subscription info")
+        )
+    
+    return create_success_response(result["data"])
 
 @router.get("/{usage_uuid}", response_model=UserUsageResponse, summary="Get a specific user usage record")
 async def get_user_usage(
@@ -371,4 +426,4 @@ async def delete_user_usage(
             detail=error.get("message", "Failed to delete user usage")
         )
     
-    return {"message": result["message"]} 
+    return {"message": result["message"]}

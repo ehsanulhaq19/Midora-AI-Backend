@@ -434,7 +434,6 @@ class TestAIServicesLLMIntegration:
             assert "model_name" in model
             assert "api_model_name" in model
             assert "provider" in model
-            assert "capability" in model
 
     def test_services_get_model_info(self, claude_service, openai_service, 
                                    deepseek_service, gemini_service):

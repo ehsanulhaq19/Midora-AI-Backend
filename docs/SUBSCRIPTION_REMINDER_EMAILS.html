@@ -1,0 +1,177 @@
+<h1 id="subscription-reminder-emails-documentation">Subscription Reminder Emails Documentation<a class="headerlink" href="#subscription-reminder-emails-documentation" title="Link to this section">&para;</a></h1>
+<p>This document describes the subscription reminder email system implementation for the Midora.ai backend.</p>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The subscription reminder email system sends automated email reminders to users about their subscription status. The system includes two types of reminders:</p>
+<ol>
+<li><strong>Payment Reminders</strong>: Sent to users whose subscriptions are expiring soon (7, 3, and 1 days before expiry)</li>
+<li><strong>Overdue Reminders</strong>: Sent to users whose subscriptions are past due for 7+ days</li>
+</ol>
+<p><strong>Important</strong>: Email reminders are automatically skipped for users with free (0 cost) plan subscriptions to avoid unnecessary notifications.</p>
+<h2 id="free-plan-detection">Free Plan Detection<a class="headerlink" href="#free-plan-detection" title="Link to this section">&para;</a></h2>
+<p>The system automatically detects free plan subscriptions and skips sending reminder emails. A subscription is considered free if:</p>
+<ul>
+<li>The subscription has a <strong>MONTHLY</strong> billing cycle and the plan's <code>monthly_price</code> is 0.0</li>
+<li>The subscription has an <strong>ANNUAL</strong> billing cycle and the plan's <code>annual_price</code> is 0.0</li>
+</ul>
+<p>When a free plan is detected, the system logs an informational message and continues processing other subscriptions without sending an email.</p>
+<h2 id="directory-structure">Directory Structure<a class="headerlink" href="#directory-structure" title="Link to this section">&para;</a></h2>
+<pre><code>app/commands/cron/
+├── __init__.py
+├── subscription_payment_reminders.py
+└── subscription_overdue_reminders.py
+</code></pre>
+<h2 id="command-files">Command Files<a class="headerlink" href="#command-files" title="Link to this section">&para;</a></h2>
+<h3 id="1-subscription_payment_reminderspy">1. subscription_payment_reminders.py<a class="headerlink" href="#1-subscription_payment_reminderspy" title="Link to this section">&para;</a></h3>
+<p><strong>Purpose</strong>: Sends payment reminder emails to users whose subscriptions are expiring soon.</p>
+<p><strong>Function</strong>: <code>subscription_payment_reminders_command()</code></p>
+<p><strong>Description</strong>:<br />
+- Fetches active subscriptions expiring in 7, 3, or 1 days<br />
+- For each subscription, checks if it's a free plan<br />
+- Skips email sending for free plan subscriptions<br />
+- Sends payment reminder emails to users with paid subscriptions<br />
+- Logs all actions for monitoring and debugging</p>
+<p><strong>Reminder Schedule</strong>:<br />
+- 7 days before expiry<br />
+- 3 days before expiry<br />
+- 1 day before expiry</p>
+<p><strong>Email Template</strong>: <code>payment_reminder</code></p>
+<p><strong>Email Subject Format</strong>: <code>"Payment Reminder: Your {plan_name} subscription renews in {days} day(s)"</code></p>
+<h3 id="2-subscription_overdue_reminderspy">2. subscription_overdue_reminders.py<a class="headerlink" href="#2-subscription_overdue_reminderspy" title="Link to this section">&para;</a></h3>
+<p><strong>Purpose</strong>: Sends reminder emails to users whose subscriptions are past due for 7+ days.</p>
+<p><strong>Function</strong>: <code>subscription_overdue_reminders_command()</code></p>
+<p><strong>Description</strong>:<br />
+- Fetches past_due subscriptions that are overdue by 7+ days<br />
+- For each subscription, checks if it's a free plan<br />
+- Skips email sending for free plan subscriptions<br />
+- Sends overdue reminder emails to users with paid subscriptions<br />
+- Logs all actions for monitoring and debugging</p>
+<p><strong>Email Template</strong>: <code>payment_overdue</code></p>
+<p><strong>Email Subject Format</strong>: <code>"Payment Overdue: Update your payment method for {plan_name}"</code></p>
+<h2 id="implementation-details">Implementation Details<a class="headerlink" href="#implementation-details" title="Link to this section">&para;</a></h2>
+<h3 id="free-plan-check-logic">Free Plan Check Logic<a class="headerlink" href="#free-plan-check-logic" title="Link to this section">&para;</a></h3>
+<p>Both reminder commands implement the following logic to detect free plans:</p>
+<pre><code class="language-python">def safe_float(value):
+    """Safely convert value to float, defaulting to 0.0 if None or invalid."""
+    if value is None:
+        return 0.0
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return 0.0
+
+is_free_plan = False
+if subscription.billing_cycle == BillingCycle.MONTHLY:
+    monthly_price = safe_float(plan.monthly_price)
+    if monthly_price == 0.0:
+        is_free_plan = True
+elif subscription.billing_cycle == BillingCycle.ANNUAL:
+    annual_price = safe_float(plan.annual_price)
+    if annual_price == 0.0:
+        is_free_plan = True
+
+if is_free_plan:
+    logger.info(f"Skipping reminder for free plan subscription {subscription.id} (user {user.id})")
+    continue
+</code></pre>
+<h3 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Link to this section">&para;</a></h3>
+<p>The reminder commands use the following services and repositories:</p>
+<ul>
+<li><strong>SubscriptionRepository</strong>: Fetches subscriptions based on expiry or overdue status</li>
+<li><strong>SubscriptionPlanRepository</strong>: Retrieves plan details including pricing</li>
+<li><strong>UserRepository</strong>: Gets user information for email sending</li>
+<li><strong>EmailService</strong>: Sends email notifications</li>
+<li><strong>SubscriptionEmailService</strong>: Provides email template rendering</li>
+</p>
+<h2 id="integration">Integration<a class="headerlink" href="#integration" title="Link to this section">&para;</a></h2>
+<h3 id="cron-job-scheduler">Cron Job Scheduler<a class="headerlink" href="#cron-job-scheduler" title="Link to this section">&para;</a></h3>
+<p>The reminder commands are integrated into the cron job scheduler system through <code>app/commands/cron/run_cron_jobs.py</code>:</p>
+<pre><code class="language-python">from app.commands.cron.subscription_payment_reminders import subscription_payment_reminders_command
+from app.commands.cron.subscription_overdue_reminders import subscription_overdue_reminders_command
+
+def run_subscription_payment_reminders():
+    subscription_payment_reminders_command()
+
+def run_subscription_overdue_reminders():
+    subscription_overdue_reminders_command()
+</code></pre>
+<p>These functions are scheduled to run at appropriate intervals (typically daily) by the cron scheduler.</p>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<p>Each command implements comprehensive error handling:</p>
+<ul>
+<li><strong>Database Session Management</strong>: Proper session creation and cleanup using try-finally blocks</li>
+<li><strong>Individual Subscription Processing</strong>: Errors in processing one subscription don't stop processing of others</li>
+<li><strong>Missing Data Handling</strong>: Gracefully handles missing users or plans with warning logs</li>
+<li><strong>Exception Logging</strong>: All errors are logged with detailed context for debugging</li>
+<li><strong>Price Conversion Safety</strong>: Safe float conversion handles None values and type errors</li>
+</ul>
+<h2 id="logging">Logging<a class="headerlink" href="#logging" title="Link to this section">&para;</a></h2>
+<p>The system logs the following events:</p>
+<ul>
+<li><strong>Info</strong>: Successful email sends, skipped free plans, total emails sent</li>
+<li><strong>Warning</strong>: Missing users or plans for subscriptions</li>
+<li><strong>Error</strong>: Exceptions during email sending or command execution</li>
+</ul>
+<p>Example log messages:</p>
+<pre><code>INFO: Skipping payment reminder for free plan subscription 123 (user 456)
+INFO: Payment reminder sent to user 789 for subscription 101 (7 days remaining)
+INFO: Payment reminder emails sent: 15
+ERROR: Error sending payment reminder for subscription 102: Connection timeout
+</code></pre>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<p>Comprehensive unit tests are available in <code>test/unit/test_subscription_reminder_commands.py</code>.</p>
+<p>Run the tests:</p>
+<pre><code class="language-bash">pytest test/unit/test_subscription_reminder_commands.py -v
+</code></pre>
+<p><strong>Test Coverage</strong>:</p>
+<ul>
+<li>Payment reminders skipped for free monthly plans</li>
+<li>Payment reminders skipped for free annual plans</li>
+<li>Payment reminders sent for paid plans</li>
+<li>Payment reminders skipped when monthly price is 0 but annual is not (for monthly subscriptions)</li>
+<li>Overdue reminders skipped for free monthly plans</li>
+<li>Overdue reminders skipped for free annual plans</li>
+<li>Overdue reminders sent for paid plans</li>
+<li>Overdue reminders skipped when annual price is 0 but monthly is not (for annual subscriptions)</li>
+</ul>
+<h2 id="files-modified">Files Modified<a class="headerlink" href="#files-modified" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong><code>app/commands/cron/subscription_payment_reminders.py</code></strong> - Added free plan detection logic</li>
+<li><strong><code>app/commands/cron/subscription_overdue_reminders.py</code></strong> - Added free plan detection logic</li>
+</ol>
+<h2 id="files-created">Files Created<a class="headerlink" href="#files-created" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong><code>test/unit/test_subscription_reminder_commands.py</code></strong> - Unit tests for reminder commands</li>
+<li><strong><code>docs/SUBSCRIPTION_REMINDER_EMAILS.html</code></strong> - This documentation file</li>
+</ol>
+<h2 id="benefits">Benefits<a class="headerlink" href="#benefits" title="Link to this section">&para;</a></h2>
+<h3 id="1-user-experience">1. User Experience<a class="headerlink" href="#1-user-experience" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Free plan users don't receive unnecessary payment reminders</li>
+<li>Reduces email noise for users who don't need to take action</li>
+<li>Improves overall user satisfaction</li>
+</ul>
+<h3 id="2-system-efficiency">2. System Efficiency<a class="headerlink" href="#2-system-efficiency" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Reduces unnecessary email sending operations</li>
+<li>Lowers email service costs</li>
+<li>Improves cron job execution time</li>
+</ul>
+<h3 id="3-maintainability">3. Maintainability<a class="headerlink" href="#3-maintainability" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Clear and consistent free plan detection logic</li>
+<li>Comprehensive logging for monitoring</li>
+<li>Well-tested implementation</li>
+</ul>
+<h2 id="notes">Notes<a class="headerlink" href="#notes" title="Link to this section">&para;</a></h2>
+<ul>
+<li>The free plan check is performed for each subscription individually, ensuring accurate detection based on the specific billing cycle</li>
+<li>Price values are safely converted to float to handle database Numeric types and potential None values</li>
+<li>The system only checks the price relevant to the subscription's billing cycle (monthly price for monthly subscriptions, annual price for annual subscriptions)</li>
+<li>Free plan detection happens before any email template rendering or sending, optimizing performance</li>
+<li>All skipped reminders are logged for audit and monitoring purposes</li>
+</ul>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>
+

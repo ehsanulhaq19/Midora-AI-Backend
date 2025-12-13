@@ -81,13 +81,20 @@ class TestQueryUsageAPI:
             "output_message_id": "output-msg-uuid",
             "input_tokens_count": 150,
             "output_tokens_count": 300,
+            "extra_input_tokens_count": 0,
+            "extra_output_tokens_count": 0,
             "status": "success",
             "selected_model": "gpt-3.5-turbo",
             "selected_provider": "OpenAI",
             "query_category": "general",
             "model_selection_type": "auto",
-            "sm_count": 0.9,
-            "upm_count": 0.0,
+            "ai_model_id": 1,
+            "cost": 0.0009,
+            "credits": 0.0009,
+            "extra_cost": 0.0,
+            "extra_credits": 0.0,
+            "total_cost": 0.0009,
+            "total_credits": 0.0009,
             "created_at": "2024-01-01T12:00:00Z",
             "updated_at": "2024-01-01T12:00:00Z"
         }
@@ -232,8 +239,8 @@ class TestQueryUsageAPI:
                         "declined_queries": 2,
                         "total_input_tokens": 15000,
                         "total_output_tokens": 45000,
-                        "total_sm_count": 120.5,
-                        "total_upm_count": 12.0,
+                        "total_cost": 0.0125,
+                        "total_credits": 0.0125,
                         "average_tokens_per_query": 400.0
                     },
                     "message": "Retrieved statistics for 150 query usage records"
@@ -253,8 +260,8 @@ class TestQueryUsageAPI:
                 assert data["data"]["declined_queries"] == 2
                 assert data["data"]["total_input_tokens"] == 15000
                 assert data["data"]["total_output_tokens"] == 45000
-                assert data["data"]["total_sm_count"] == 120.5
-                assert data["data"]["total_upm_count"] == 12.0
+                assert data["data"]["total_cost"] == 0.0125
+                assert data["data"]["total_credits"] == 0.0125
                 assert data["data"]["average_tokens_per_query"] == 400.0
 
     def test_get_user_query_usage_statistics_unauthorized(self, invalid_token):
@@ -304,8 +311,8 @@ class TestQueryUsageAPI:
                         "declined_queries": 0,
                         "total_input_tokens": 0,
                         "total_output_tokens": 0,
-                        "total_sm_count": 0.0,
-                        "total_upm_count": 0.0,
+                        "total_cost": 0.0,
+                        "total_credits": 0.0,
                         "average_tokens_per_query": 0.0
                     },
                     "message": "No query usage records found for user"
@@ -320,8 +327,8 @@ class TestQueryUsageAPI:
                 data = response.json()
                 assert data["success"] is True
                 assert data["data"]["total_queries"] == 0
-                assert data["data"]["total_sm_count"] == 0.0
-                assert data["data"]["total_upm_count"] == 0.0
+                assert data["data"]["total_cost"] == 0.0
+                assert data["data"]["total_credits"] == 0.0
 
     def test_query_usage_service_error_handling(self, mock_auth_service, valid_user_token, sample_user_data):
         """Test error handling when query usage service fails."""

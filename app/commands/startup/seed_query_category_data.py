@@ -1,6 +1,6 @@
 import logging
 from sqlalchemy.orm import Session
-from typing import Dict, Any
+from typing import Dict, Any, Tuple
 from app.core.database import SessionLocal
 from app.services.query_category_service import QueryCategoryService
 from app.services.ai_model_query_category_service import AiModelQueryCategoryService
@@ -31,8 +31,10 @@ def seed_query_category_data_command():
             data = result.get("data", {})
             logger.info(f"Query Category data seeding: {result.get('message')}")
             logger.info(f"Cleaned {data.get('categories_cleaned', 0)} old query categories")
-            logger.info(f"Created {data.get('categories_created', 0)} query categories, "
-                       f"{data.get('relationships_created', 0)} model-category relationships.")
+            logger.info(f"Created {data.get('categories_created', 0)} query categories")
+            logger.info(f"Relationships: {data.get('relationships_created', 0)} created, "
+                       f"{data.get('relationships_updated', 0)} updated, "
+                       f"{data.get('relationships_removed', 0)} removed")
             if data.get('errors'):
                 logger.warning(f"Encountered {len(data.get('errors', []))} errors during seeding")
         else:
@@ -68,12 +70,15 @@ class QueryCategoryDataSeeder:
         1. Clean old categories related to QUERY_CATEGORIES
         2. Process CATEGORY_AI_MAPPING data
         3. Create/update categories, providers, models, and relationships
+        4. Remove relationships that exist in DB but not in CATEGORY_AI_MAPPING
         """
         try:
             results = {
                 "categories_cleaned": 0,
                 "categories_created": 0,
                 "relationships_created": 0,
+                "relationships_updated": 0,
+                "relationships_removed": 0,
                 "errors": []
             }
 
@@ -89,6 +94,13 @@ class QueryCategoryDataSeeder:
                         results["categories_cleaned"] += 1
                     else:
                         logger.warning(f"Failed to delete old category {category.name}: {delete_result.get('error_message', 'Unknown error')}")
+
+            # Get all existing relationships to track what should be removed
+            all_existing_relationships = self.ai_model_query_category_service.ai_model_query_category_repo.get_all_ai_model_query_categories()
+            
+            # Build a set of expected relationships from CATEGORY_AI_MAPPING
+            # Format: (category_name.lower(), api_model_name.lower(), service_provider_name.lower())
+            expected_relationships = set()
 
             # Step 2: Process CATEGORY_AI_MAPPING
             for category_mapping in CATEGORY_AI_MAPPING:
@@ -141,8 +153,15 @@ class QueryCategoryDataSeeder:
                             logger.warning(f"AI model '{model_name}' not found. Skipping.")
                             continue
 
+                        # Track this relationship as expected
+                        expected_relationships.add((
+                            category_name.lower(),
+                            model_name.lower(),
+                            service_provider_name.lower()
+                        ))
+
                         # Step 8: Create or update relationship
-                        relationship_created = self._create_or_update_relationship(
+                        relationship_created, relationship_updated = self._create_or_update_relationship(
                             ai_model_id=ai_model.id,
                             query_category_id=category.id,
                             ai_service_provider_id=service_provider.id,
@@ -158,6 +177,34 @@ class QueryCategoryDataSeeder:
                         
                         if relationship_created:
                             results["relationships_created"] += 1
+                        elif relationship_updated:
+                            results["relationships_updated"] += 1
+
+            # Step 9: Remove relationships that exist in DB but not in CATEGORY_AI_MAPPING
+            for relationship in all_existing_relationships:
+                # Get category, model, and provider names
+                category = relationship.query_category
+                ai_model = relationship.ai_model
+                service_provider = relationship.ai_service_provider
+                
+                if not category or not ai_model or not service_provider:
+                    continue
+                
+                # Check if this relationship is expected
+                relationship_key = (
+                    category.name.lower(),
+                    ai_model.api_model_name.lower(),
+                    service_provider.name.lower()
+                )
+                
+                if relationship_key not in expected_relationships:
+                    # Remove this relationship
+                    delete_result = self.ai_model_query_category_service.delete_ai_model_query_category(relationship.id)
+                    if delete_result.get("success"):
+                        results["relationships_removed"] += 1
+                        logger.info(f"Removed relationship: {category.name} <-> {service_provider.name} <-> {ai_model.api_model_name}")
+                    else:
+                        logger.warning(f"Failed to remove relationship: {delete_result.get('error_message', 'Unknown error')}")
 
             # Check if there were errors
             if results["errors"]:
@@ -261,7 +308,7 @@ class QueryCategoryDataSeeder:
         model_name: str,
         provider_name: str,
         results: Dict[str, Any]
-    ) -> bool:
+    ) -> Tuple[bool, bool]:
         """
         Create or update AI model query category relationship.
         
@@ -279,16 +326,40 @@ class QueryCategoryDataSeeder:
             results: Results dictionary to track errors
             
         Returns:
-            bool: True if created, False otherwise
+            tuple[bool, bool]: (created, updated) - True if created, True if updated, both False if failed
         """
         existing_relationship = self.ai_model_query_category_service.get_relationship_by_model_category_provider(
             ai_model_id, query_category_id, ai_service_provider_id
         )
         
         if existing_relationship["success"] and existing_relationship["data"]:
-            logger.info(f"Relationship already exists: {category_name} <-> {provider_name} <-> {model_name}. Skipping.")
-            return False
+            # Update existing relationship
+            from app.schemas.ai_model_query_category import AiModelQueryCategoryUpdate
+            
+            relationship = existing_relationship["data"]
+            update_data = AiModelQueryCategoryUpdate(
+                ai_provider_max_rank=ai_provider_max_rank,
+                ai_provider_min_rank=ai_provider_min_rank,
+                ai_model_max_rank=ai_model_max_rank,
+                ai_model_min_rank=ai_model_min_rank
+            )
+            
+            update_result = self.ai_model_query_category_service.update_ai_model_query_category(
+                relationship.id, update_data
+            )
+            
+            if update_result["success"]:
+                logger.info(f"Updated relationship: {category_name} <-> {provider_name} <-> {model_name} "
+                           f"(Provider ranks: {ai_provider_min_rank}-{ai_provider_max_rank}, "
+                           f"Model ranks: {ai_model_min_rank}-{ai_model_max_rank})")
+                return (False, True)
+            else:
+                error_msg = update_result.get("error_message", "Unknown error")
+                results["errors"].append(f"Failed to update relationship {category_name} <-> {provider_name} <-> {model_name}: {error_msg}")
+                logger.error(f"Failed to update relationship: {error_msg}")
+                return (False, False)
 
+        # Create new relationship
         relationship_create_data = AiModelQueryCategoryCreate(
             ai_model_id=ai_model_id,
             query_category_id=query_category_id,
@@ -305,9 +376,9 @@ class QueryCategoryDataSeeder:
             logger.info(f"Created relationship: {category_name} <-> {provider_name} <-> {model_name} "
                        f"(Provider ranks: {ai_provider_min_rank}-{ai_provider_max_rank}, "
                        f"Model ranks: {ai_model_min_rank}-{ai_model_max_rank})")
-            return True
+            return (True, False)
         else:
             error_msg = relationship_result.get("error_message", "Unknown error")
             results["errors"].append(f"Failed to create relationship {category_name} <-> {provider_name} <-> {model_name}: {error_msg}")
             logger.error(f"Failed to create relationship: {error_msg}")
-            return False
+            return (False, False)

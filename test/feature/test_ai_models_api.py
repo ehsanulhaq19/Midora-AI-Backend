@@ -64,12 +64,10 @@ class TestAiModelsAPI:
         model.id = 1
         model.uuid = "test-model-uuid"
         model.model_name = "TestModel"
-        model.capability = "Test capability"
         model.input_cost_per_million = "1.00"
         model.output_cost_per_million = "2.00"
         model.provider = "TestProvider"
         model.api_model_name = "test-model"
-        model.generation_category = ["text"]
         model.image_path = "/test/image.png"
         model.is_fallback_model = False
         model.is_default_model = True
@@ -79,12 +77,10 @@ class TestAiModelsAPI:
             "uuid": "test-model-uuid",
             "encoded_uuid": "encoded-model-uuid",
             "model_name": "TestModel",
-            "capability": "Test capability",
             "input_cost_per_million": "1.00",
             "output_cost_per_million": "2.00",
             "provider": "TestProvider",
             "api_model_name": "test-model",
-            "generation_category": ["text"],
             "image_path": "/test/image.png",
             "is_fallback_model": False,
             "is_default_model": True,
@@ -207,12 +203,10 @@ class TestAiModelsAPI:
         # Arrange
         model_data = {
             "model_name": "TestModel",
-            "capability": "Test capability",
             "input_cost_per_million": "1.00",
             "output_cost_per_million": "2.00",
             "provider": "TestProvider",
             "api_model_name": "test-model",
-            "generation_category": ["text"],
             "image_path": "/test/image.png",
             "is_fallback_model": False,
             "is_default_model": True,
@@ -328,14 +322,12 @@ class TestAiModelsAPI:
         encoded_uuid = "encoded-model-uuid"
         update_data = {
             "model_name": "UpdatedModel",
-            "capability": "Updated capability"
         }
         
         updated_model = mock_ai_model
         updated_model.to_dict.return_value = {
             **mock_ai_model.to_dict(),
-            "model_name": "UpdatedModel",
-            "capability": "Updated capability"
+            "model_name": "UpdatedModel"
         }
         
         with patch('app.routes.v1.ai_model_routes.AiModelService') as mock_service_class:

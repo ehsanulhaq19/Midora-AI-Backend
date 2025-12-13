@@ -47,12 +47,10 @@ class AiModelsDatabaseService:
             
             model_data = {
                 "model_name": model.model_name,
-                "capability": model.capability,
                 "input_cost_per_million": model.input_cost_per_million,
                 "output_cost_per_million": model.output_cost_per_million,
                 "provider": model.provider,
                 "api_model_name": model.api_model_name,
-                "generation_category": model.generation_category,
                 "image_path": model.image_path,
                 "is_fallback_model": model.is_fallback_model,
                 "is_default_model": model.is_default_model

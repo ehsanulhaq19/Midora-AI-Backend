@@ -5,6 +5,7 @@ Unified interface for all AI providers using direct API libraries
 
 import os
 import asyncio
+import json
 from typing import Dict, Any, Optional, List, AsyncGenerator
 from app.core.config import settings
 # LLM Service uses database service for all model and provider data
@@ -113,6 +114,19 @@ class LLMService:
         if self.ai_models_service:
             return self.ai_models_service.get_max_tokens_for_model(model_name, provider)
         return 4000  # Default fallback
+    
+    def _is_gpt5_model(self, api_model_name: str) -> bool:
+        """
+        Check if the model is a GPT-5 model that uses chat/completions endpoint
+        with max_completion_tokens parameter
+        
+        Args:
+            api_model_name: API model name
+            
+        Returns:
+            True if model is GPT-5 chat model (nano, mini, 5.1), False otherwise
+        """
+        return api_model_name in ["gpt-5-pro", "gpt-5-nano", "gpt-5-mini", "gpt-5.1"]
 
     def _calculate_optimal_max_tokens(self, model_name: str, provider: str,
                                       context_messages: List[Dict[str, str]] = None) -> int:
@@ -144,19 +158,77 @@ class LLMService:
 
     async def _generate_openai(self, messages: List[Dict], api_model_name: str, 
                              max_tokens: int, temperature: float) -> Dict[str, Any]:
-        """Generate content using OpenAI API"""
+        """
+        Generate content using OpenAI API
+        
+        Args:
+            messages: List of message dictionaries
+            api_model_name: API model name
+            max_tokens: Maximum tokens for response
+            temperature: Temperature parameter
+            
+        Returns:
+            Dictionary with text, usage, and raw response
+        """
         try:
-            response = await self.clients["OpenAI"].chat.completions.create(
-                model=api_model_name,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature
-            )
-            return {
-                "text": response.choices[0].message.content,
-                "usage": response.usage.dict() if response.usage else None,
-                "raw": response
-            }
+            if self._is_gpt5_model(api_model_name):
+                input_text = ""
+                for msg in messages:
+                    role = msg.get("role", "user")
+                    content = msg.get("content", "")
+                    if role == "system":
+                        input_text += f"System: {content}\n\n"
+                    elif role == "user":
+                        input_text += f"User: {content}\n\n"
+                    elif role == "assistant":
+                        input_text += f"Assistant: {content}\n\n"
+                input_text = input_text.rstrip("\n")
+                
+                if HTTPX_AVAILABLE:
+                    import httpx
+                    async with httpx.AsyncClient() as client:
+                        response = await client.post(
+                            "https://api.openai.com/v1/responses",
+                            headers={
+                                "Authorization": f"Bearer {settings.openai_api_key}",
+                                "Content-Type": "application/json"
+                            },
+                            json={
+                                "model": api_model_name,
+                                "input": input_text,
+                                "max_output_tokens": max_tokens,
+                                "reasoning": {
+                                    "effort": "high"
+                                }
+                            },
+                            timeout=60.0
+                        )
+                        response.raise_for_status()
+                        result = response.json()
+                        
+                        return {
+                            "text": result.get("output", ""),
+                            "usage": {
+                                "prompt_tokens": result.get("usage", {}).get("input_tokens", 0),
+                                "completion_tokens": result.get("usage", {}).get("output_tokens", 0),
+                                "total_tokens": result.get("usage", {}).get("total_tokens", 0)
+                            },
+                            "raw": result
+                        }
+                else:
+                    return {"error": "httpx library required for gpt-5-pro model"}
+            else:
+                response = await self.clients["OpenAI"].chat.completions.create(
+                    model=api_model_name,
+                    messages=messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature
+                )
+                return {
+                    "text": response.choices[0].message.content,
+                    "usage": response.usage.dict() if response.usage else None,
+                    "raw": response
+                }
         except Exception as e:
             return {"error": f"OpenAI API error: {str(e)}"}
 
@@ -269,12 +341,17 @@ class LLMService:
         if not self._validate_model(model_name, provider):
             return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
 
-        if provider not in self.clients:
-            return {"error": f"{provider} client not available. Check API key and library installation."}
-
         api_model_name = self._get_api_model_name(model_name, provider)
         if not api_model_name:
             return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
+
+        if provider == "OpenAI" and (self._is_gpt5_model(api_model_name)):
+            if not HTTPX_AVAILABLE:
+                return {"error": "httpx library required for GPT-5 models. Install with: pip install httpx"}
+            if not settings.openai_api_key:
+                return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
+        elif provider not in self.clients:
+            return {"error": f"{provider} client not available. Check API key and library installation."}
 
         if max_tokens is None:
             max_tokens = self._calculate_optimal_max_tokens(model_name, provider, context_messages)
@@ -321,12 +398,17 @@ class LLMService:
         if not self._validate_model(model_name, provider):
             return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
 
-        if provider not in self.clients:
-            return {"error": f"{provider} client not available. Check API key and library installation."}
-
         api_model_name = self._get_api_model_name(model_name, provider)
         if not api_model_name:
             return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
+
+        if provider == "OpenAI" and (self._is_gpt5_model(api_model_name)):
+            if not HTTPX_AVAILABLE:
+                return {"error": "httpx library required for GPT-5 models. Install with: pip install httpx"}
+            if not settings.openai_api_key:
+                return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
+        elif provider not in self.clients:
+            return {"error": f"{provider} client not available. Check API key and library installation."}
 
         if max_tokens is None:
             max_tokens = self._calculate_optimal_max_tokens(model_name, provider, context_messages)
@@ -336,16 +418,82 @@ class LLMService:
             async def stream_generator() -> AsyncGenerator[str, None]:
                 try:
                     if provider == "OpenAI":
-                        stream = await self.clients["OpenAI"].chat.completions.create(
-                            model=api_model_name,
-                            messages=messages,
-                            max_tokens=max_tokens,
-                            temperature=temperature,
-                            stream=True
-                        )
-                        async for chunk in stream:
-                            if chunk.choices[0].delta.content:
-                                yield chunk.choices[0].delta.content
+                        if self._is_gpt5_model(api_model_name):
+                            input_text = ""
+                            for msg in messages:
+                                role = msg.get("role", "user")
+                                content = msg.get("content", "")
+                                if role == "system":
+                                    input_text += f"System: {content}\n\n"
+                                elif role == "user":
+                                    input_text += f"User: {content}\n\n"
+                                elif role == "assistant":
+                                    input_text += f"Assistant: {content}\n\n"
+                            input_text = input_text.rstrip("\n")
+                            
+                            if HTTPX_AVAILABLE:
+                                import httpx
+                                try:
+                                    async with httpx.AsyncClient() as client:
+                                        response = await client.post(
+                                            "https://api.openai.com/v1/responses",
+                                            headers={
+                                                "Authorization": f"Bearer {settings.openai_api_key}",
+                                                "Content-Type": "application/json"
+                                            },
+                                            json={
+                                                "model": api_model_name,
+                                                "input": input_text,
+                                                "max_output_tokens": max_tokens,
+                                                "reasoning": {
+                                                    "effort": "high"
+                                                }
+                                            },
+                                            timeout=60.0
+                                        )
+                                        
+                                        if response.status_code != 200:
+                                            try:
+                                                error_data = response.json()
+                                                error_msg = error_data.get("error", {}).get("message", f"HTTP {response.status_code}")
+                                                yield f"Error: {error_msg}"
+                                                return
+                                            except:
+                                                yield f"Error: HTTP {response.status_code} - {response.text}"
+                                                return
+                                        
+                                        result = response.json()
+                                        output_text = result.get("output", "")
+                                        
+                                        if output_text:
+                                            chunk_size = 50
+                                            for i in range(0, len(output_text), chunk_size):
+                                                chunk = output_text[i:i + chunk_size]
+                                                yield chunk
+                                                await asyncio.sleep(0.01)
+                                except httpx.HTTPStatusError as e:
+                                    try:
+                                        error_data = e.response.json()
+                                        error_msg = error_data.get("error", {}).get("message", str(e))
+                                        yield f"Error: {error_msg}"
+                                    except:
+                                        yield f"Error: {str(e)}"
+                                except Exception as e:
+                                    yield f"Error: {str(e)}"
+                            else:
+                                yield "Error: httpx library required for gpt-5-pro streaming"
+                        
+                        else:
+                            stream = await self.clients["OpenAI"].chat.completions.create(
+                                model=api_model_name,
+                                messages=messages,
+                                max_tokens=max_tokens,
+                                temperature=temperature,
+                                stream=True
+                            )
+                            async for chunk in stream:
+                                if chunk.choices[0].delta.content:
+                                    yield chunk.choices[0].delta.content
 
                     elif provider == "Claude":
                         system_message = ""

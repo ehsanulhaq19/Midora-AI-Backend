@@ -58,10 +58,8 @@ class TestAIModelsAPI:
             assert "technical_name" in model
             assert "provider_name" in model
             assert "image_path" in model
-            assert "capability" in model
             assert "input_cost_per_million" in model
             assert "output_cost_per_million" in model
-            assert "generation_category" in model
 
     def test_get_ai_models_by_provider_success(self, mock_auth, mock_db):
         """Test successful retrieval of AI models by provider"""
@@ -140,7 +138,6 @@ class TestAIModelsAPI:
         assert gpt4o_model["image_path"] == "/images/providers/openai.png"
         assert gpt4o_model["input_cost_per_million"] == 5.00
         assert gpt4o_model["output_cost_per_million"] == 15.00
-        assert "text" in gpt4o_model["generation_category"]
 
     def test_all_providers_have_models(self, mock_auth, mock_db):
         """Test that all expected providers have models"""
@@ -177,20 +174,3 @@ class TestAIModelsAPI:
             assert model["input_cost_per_million"] >= 0
             assert model["output_cost_per_million"] >= 0
 
-    def test_model_categories_are_valid(self, mock_auth, mock_db):
-        """Test that all models have valid generation categories"""
-        response = client.get(
-            "/api/v1/ai/models",
-            headers={"Authorization": "Bearer test-token"}
-        )
-        
-        assert response.status_code == 200
-        data = response.json()
-        
-        valid_categories = ["text", "image", "code", "audio", "video"]
-        
-        for model in data["data"]:
-            assert isinstance(model["generation_category"], list)
-            assert len(model["generation_category"]) > 0
-            for category in model["generation_category"]:
-                assert category in valid_categories

@@ -51,12 +51,10 @@ class TestAiModelService:
         # Arrange
         model_data = AiModelCreate(
             model_name="TestModel",
-            capability="Test capability",
             input_cost_per_million="1.00",
             output_cost_per_million="2.00",
             provider="TestProvider",
             api_model_name="test-model",
-            generation_category=["text"],
             image_path="/test/image.png",
             is_fallback_model=False,
             is_default_model=True,
@@ -71,7 +69,6 @@ class TestAiModelService:
             "uuid": "test-uuid",
             "encoded_uuid": "encoded-uuid",
             "model_name": "TestModel",
-            "capability": "Test capability",
             "provider": "TestProvider",
             "api_model_name": "test-model",
             "is_default_model": True,
@@ -126,12 +123,10 @@ class TestAiModelService:
         # Arrange
         model_data = AiModelCreate(
             model_name="ExistingModel",
-            capability="Test capability",
             input_cost_per_million="1.00",
             output_cost_per_million="2.00",
             provider="TestProvider",
             api_model_name="test-model",
-            generation_category=["text"],
             service_provider_id=1
         )
         

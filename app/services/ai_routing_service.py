@@ -179,11 +179,21 @@ class AIRoutingService:
                 system_prompt=system_prompt
             )
             
+            from app.services.uuid_service import uuid_service
+            model_uuid = None
+            if "model_uuid" in model_info:
+                model_uuid = model_info.get("model_uuid")
+            elif "model_id" in model_info:
+                model = self.ai_models_service.model_repo.get_model_by_id(model_info.get("model_id"))
+                if model and model.uuid:
+                    model_uuid = uuid_service.encode_uuid(model.uuid)
+            
             return {
                 "success": True,
                 "stream": stream_generator,
                 "provider_name": provider_name,
                 "model_name": model_info.get("model_name"),
+                "model_uuid": model_uuid
             }
             
         except Exception as e:
@@ -386,11 +396,13 @@ class AIRoutingService:
                     system_prompt=system_prompt
                 )
                 
+                from app.services.uuid_service import uuid_service
                 return {
                     "stream": stream_generator,
                     "query_category": category,
                     "selected_provider": provider.name,
                     "selected_model": model.model_name,
+                    "selected_model_uuid": uuid_service.encode_uuid(model.uuid) if model.uuid else None,
                     "model_used": model.model_name,
                     "rank": categorization_result.get("rank", 0)
                 }
@@ -435,7 +447,7 @@ class AIRoutingService:
                     "output_tokens": output_tokens,
                     "output_file_format": output_file_format
                 }
-            
+            print("-----------models-------", models)
             # c) High rank (> 30) - Try models in order
             if models and len(models) > 0:
                 return {

@@ -26,6 +26,8 @@ from app.models.subscription import Subscription, SubscriptionStatus, BillingCyc
 from app.models.payment import Payment, PaymentStatus, PaymentMethod, PaymentProvider
 from app.models.subscription_history import SubscriptionHistory, SubscriptionAction
 from app.models.ai_model_estimate import AiModelEstimate
+from app.models.subscription_setting import SubscriptionSetting
+from app.models.user_credits import UserCredits
 
 __all__ = [
     "User", "VerifyToken", "VERIFY_TOKEN_TYPES", "Conversation", "ConversationUser", 
@@ -37,5 +39,6 @@ __all__ = [
     "Project", "ProjectFile", "ProjectConversation", "ProjectEmbedding",
     "SubscriptionPlan", "ApiAccessType", "Subscription", "SubscriptionStatus", "BillingCycle",
     "Payment", "PaymentStatus", "PaymentMethod", "PaymentProvider",
-    "SubscriptionHistory", "SubscriptionAction", "AiModelEstimate"
+    "SubscriptionHistory", "SubscriptionAction", "AiModelEstimate",
+    "SubscriptionSetting", "UserCredits"
 ]
