@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Optional
 from app.core.database import get_db
 from app.services.auth_service import AuthService
 from app.services.conversation_service import ConversationService
@@ -27,6 +27,7 @@ async def get_conversations(
     page: int = Query(1, ge=1, description="Page number"),
     per_page: int = Query(10, ge=1, le=100, description="Items per page"),
     order_by: str = Query("created_at", description="Field to order by (e.g., 'id', '-id', 'name', '-name', 'created_at', '-created_at')"),
+    message_search: Optional[str] = Query(None, description="Search query to find conversations by message content"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
@@ -34,11 +35,13 @@ async def get_conversations(
     Get conversations for the authenticated user with pagination and ordering.
     
     Returns conversations where the user is a participant, ordered by the specified field.
+    If message_search is provided, searches for conversations containing similar messages.
     
     Args:
         page: Page number for pagination (default: 1)
         per_page: Number of items per page (default: 10, max: 100)
         order_by: Field to order by (default: "created_at"). Use "-" prefix for descending order
+        message_search: Optional search query to find conversations by message content
         credentials: HTTP Bearer token credentials
         db: Database session
         
@@ -56,12 +59,21 @@ async def get_conversations(
         )
     
     conversation_service = ConversationService(db)
-    result = conversation_service.get_conversations_for_user(
-        user_id=user_info["id"],
-        page=page,
-        per_page=per_page,
-        order_by=order_by
-    )
+    
+    if message_search:
+        result = await conversation_service.search_conversations_by_message(
+            user_id=user_info["id"],
+            search_query=message_search,
+            page=page,
+            per_page=per_page
+        )
+    else:
+        result = conversation_service.get_conversations_for_user(
+            user_id=user_info["id"],
+            page=page,
+            per_page=per_page,
+            order_by=order_by
+        )
     
     # Handle service response and get the data
     conversations_data = handle_service_response(result)
@@ -175,9 +187,10 @@ async def delete_conversation(
     db: Session = Depends(get_db)
 ):
     """
-    Delete a conversation.
+    Soft delete a conversation.
     
     Only the creator of the conversation can delete it.
+    This will also remove all vector embeddings from the vector database and conversation_embedding table.
     
     Args:
         conversation_uuid: Encoded UUID of the conversation
@@ -191,38 +204,137 @@ async def delete_conversation(
     user_info = auth_service.get_current_user(credentials.credentials)
     
     if not user_info:
-        raise HTTPException(
-            status_code=401,
-            detail={
-                "success": False,
-                "error": {
-                    "type": ERROR_INVALID_TOKEN,
-                    "message": "Invalid or expired token",
-                    "status_code": 401,
-                    "error_id": "CONV_DELETE_001"
-                }
-            }
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_DELETE_001"
         )
     
     try:
         decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
     except ValueError:
-        error_response = create_error_response(
-            ERROR_INVALID_ENCODED_UUID,
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
             error_id="CONV_DELETE_002"
         )
-        raise HTTPException(status_code=400, detail=error_response)
     
     conversation_service = ConversationService(db)
-    result = conversation_service.delete_conversation(
+    result = await conversation_service.delete_conversation(
         conversation_uuid=decoded_uuid,
         user_id=user_info["id"]
     )
     
     if not result["success"]:
-        raise HTTPException(
-            status_code=400,
-            detail=result
+        raise_http_exception(
+            error_type=result.get("error_type", ERROR_CONVERSATION_DELETION_FAILED),
+            custom_message=result.get("error_message"),
+            error_id=result.get("error_id", "CONV_DELETE_003")
         )
     
-    return result 
+    return {
+        "success": True,
+        "data": {
+            "message": result.get("message", "Conversation deleted successfully")
+        }
+    }
+
+@router.post("/{conversation_uuid}/archive", response_model=SuccessResponse[ConversationResponse])
+async def archive_conversation(
+    conversation_uuid: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Archive a conversation.
+    
+    Only the creator of the conversation can archive it.
+    Archived conversations will not appear in GET API responses.
+    
+    Args:
+        conversation_uuid: Encoded UUID of the conversation
+        credentials: HTTP Bearer token credentials
+        db: Database session
+        
+    Returns:
+        ConversationResponse: Archived conversation details
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+    
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_ARCHIVE_001"
+        )
+    
+    try:
+        decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
+            error_id="CONV_ARCHIVE_002"
+        )
+    
+    conversation_service = ConversationService(db)
+    result = conversation_service.archive_conversation(
+        conversation_uuid=decoded_uuid,
+        user_id=user_info["id"]
+    )
+    
+    conversation_data = handle_service_response(result)
+    
+    return {
+        "success": True,
+        "data": conversation_data
+    }
+
+@router.post("/{conversation_uuid}/unarchive", response_model=SuccessResponse[ConversationResponse])
+async def unarchive_conversation(
+    conversation_uuid: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Unarchive a conversation.
+    
+    Only the creator of the conversation can unarchive it.
+    
+    Args:
+        conversation_uuid: Encoded UUID of the conversation
+        credentials: HTTP Bearer token credentials
+        db: Database session
+        
+    Returns:
+        ConversationResponse: Unarchived conversation details
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+    
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_UNARCHIVE_001"
+        )
+    
+    try:
+        decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
+            error_id="CONV_UNARCHIVE_002"
+        )
+    
+    conversation_service = ConversationService(db)
+    result = conversation_service.unarchive_conversation(
+        conversation_uuid=decoded_uuid,
+        user_id=user_info["id"]
+    )
+    
+    conversation_data = handle_service_response(result)
+    
+    return {
+        "success": True,
+        "data": conversation_data
+    } 

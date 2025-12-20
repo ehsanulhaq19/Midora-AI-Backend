@@ -4,7 +4,7 @@ from app.models.conversation import Conversation
 from app.models.message import Message
 from app.models.conversation_user import ConversationUser
 from typing import Optional, List, Dict, Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 class ConversationRepository:
     """
@@ -58,29 +58,53 @@ class ConversationRepository:
                 )
                 self.db.add(conversation_user)
 
-    def get_conversation_by_uuid(self, conversation_uuid: str) -> Optional[Conversation]:
+    def get_conversation_by_uuid(self, conversation_uuid: str, include_deleted: bool = False, include_archived: bool = False) -> Optional[Conversation]:
         """
         Get conversation by UUID.
         
         Args:
             conversation_uuid: UUID of the conversation
+            include_deleted: Whether to include deleted conversations
+            include_archived: Whether to include archived conversations
             
         Returns:
             Optional[Conversation]: Conversation object if found, None otherwise
         """
-        return self.db.query(Conversation).filter(Conversation.uuid == conversation_uuid).first()
+        query = self.db.query(Conversation).filter(Conversation.uuid == conversation_uuid)
+        
+        if not include_deleted:
+            query = query.filter(Conversation.deleted_at.is_(None))
+        
+        if not include_archived:
+            query = query.filter(
+                (Conversation.is_archived == False) | (Conversation.is_archived.is_(None))
+            )
+        
+        return query.first()
 
-    def get_conversation_by_id(self, conversation_id: int) -> Optional[Conversation]:
+    def get_conversation_by_id(self, conversation_id: int, include_deleted: bool = False, include_archived: bool = False) -> Optional[Conversation]:
         """
         Get conversation by ID.
         
         Args:
             conversation_id: ID of the conversation
+            include_deleted: Whether to include deleted conversations
+            include_archived: Whether to include archived conversations
             
         Returns:
             Optional[Conversation]: Conversation object if found, None otherwise
         """
-        return self.db.query(Conversation).filter(Conversation.id == conversation_id).first()
+        query = self.db.query(Conversation).filter(Conversation.id == conversation_id)
+        
+        if not include_deleted:
+            query = query.filter(Conversation.deleted_at.is_(None))
+        
+        if not include_archived:
+            query = query.filter(
+                (Conversation.is_archived == False) | (Conversation.is_archived.is_(None))
+            )
+        
+        return query.first()
 
     def get_conversations_for_user(self, user_id: int, page: int = 1, per_page: int = 10, order_by: str = "created_at") -> Dict[str, Any]:
         """
@@ -114,7 +138,9 @@ class ConversationRepository:
             Conversation.id == project_linked_subquery.c.conversation_id
         ).filter(
             ConversationUser.user_id == user_id,
-            project_linked_subquery.c.conversation_id.is_(None)
+            project_linked_subquery.c.conversation_id.is_(None),
+            Conversation.deleted_at.is_(None),
+            (Conversation.is_archived == False) | (Conversation.is_archived.is_(None))
         )
         
         # Apply ordering
@@ -164,12 +190,15 @@ class ConversationRepository:
         Returns:
             bool: True if user is creator, False otherwise
         """
-        conversation = self.db.query(Conversation).filter(Conversation.id == conversation_id).first()
+        conversation = self.db.query(Conversation).filter(
+            Conversation.id == conversation_id,
+            Conversation.deleted_at.is_(None)
+        ).first()
         return conversation and conversation.created_by == user_id
 
     def delete_conversation(self, conversation_id: int) -> bool:
         """
-        Delete a conversation.
+        Soft delete a conversation by setting deleted_at timestamp.
         
         Args:
             conversation_id: ID of the conversation to delete
@@ -177,9 +206,50 @@ class ConversationRepository:
         Returns:
             bool: True if deletion successful, False otherwise
         """
-        conversation = self.db.query(Conversation).filter(Conversation.id == conversation_id).first()
+        conversation = self.db.query(Conversation).filter(
+            Conversation.id == conversation_id,
+            Conversation.deleted_at.is_(None)
+        ).first()
         if conversation:
-            self.db.delete(conversation)
+            conversation.deleted_at = datetime.now(timezone.utc)
+            return True
+        return False
+    
+    def archive_conversation(self, conversation_id: int) -> bool:
+        """
+        Archive a conversation by setting is_archived to True.
+        
+        Args:
+            conversation_id: ID of the conversation to archive
+            
+        Returns:
+            bool: True if archiving successful, False otherwise
+        """
+        conversation = self.db.query(Conversation).filter(
+            Conversation.id == conversation_id,
+            Conversation.deleted_at.is_(None)
+        ).first()
+        if conversation:
+            conversation.is_archived = True
+            return True
+        return False
+    
+    def unarchive_conversation(self, conversation_id: int) -> bool:
+        """
+        Unarchive a conversation by setting is_archived to False.
+        
+        Args:
+            conversation_id: ID of the conversation to unarchive
+            
+        Returns:
+            bool: True if unarchiving successful, False otherwise
+        """
+        conversation = self.db.query(Conversation).filter(
+            Conversation.id == conversation_id,
+            Conversation.deleted_at.is_(None)
+        ).first()
+        if conversation:
+            conversation.is_archived = False
             return True
         return False
 
@@ -210,7 +280,11 @@ class ConversationRepository:
         Returns:
             bool: True if update successful, False otherwise
         """
-        conversation = self.db.query(Conversation).filter(Conversation.id == conversation_id).first()
+        conversation = self.db.query(Conversation).filter(
+            Conversation.id == conversation_id,
+            Conversation.deleted_at.is_(None),
+            (Conversation.is_archived == False) | (Conversation.is_archived.is_(None))
+        ).first()
         if conversation:
             conversation.name = new_name.strip()
             return True
@@ -262,4 +336,10 @@ class ConversationRepository:
         Returns:
             Optional[Conversation]: Conversation object if found, None otherwise
         """
-        return self.db.query(Conversation).join(Message, Conversation.id == Message.conversation_id).filter(Message.uuid == message_uuid).first()
+        return self.db.query(Conversation).join(
+            Message, Conversation.id == Message.conversation_id
+        ).filter(
+            Message.uuid == message_uuid,
+            Conversation.deleted_at.is_(None),
+            (Conversation.is_archived == False) | (Conversation.is_archived.is_(None))
+        ).first()

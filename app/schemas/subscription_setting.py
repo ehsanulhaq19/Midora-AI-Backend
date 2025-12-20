@@ -23,6 +23,7 @@ class SubscriptionSettingResponse(BaseResponseSchema):
     """
     Schema for subscription setting response.
     """
+    uuid: str
     subscription_plan_id: int
     subscription_plan_name: Optional[str] = None
     credits_limit_cost: float

@@ -25,7 +25,7 @@ def subscription_overdue_reminders_command():
         subscription_repo = SubscriptionRepository(db)
         plan_repo = SubscriptionPlanRepository(db)
         user_repo = UserRepository(db)
-        email_service = EmailService()
+        email_service = EmailService(db)
         
         subscriptions = subscription_repo.get_past_due_subscriptions_overdue_by_days(7)
         

@@ -37,7 +37,7 @@ class OTPService:
         self.db = db
         self.user_repository = UserRepository(db)
         self.otp_repository = OTPRepository(db)
-        self.email_service = EmailService()
+        self.email_service = EmailService(db)
 
     def generate_otp(self, length: int = 6) -> str:
         """

@@ -1,5 +1,6 @@
-from sqlalchemy import Column, String, Integer, ForeignKey
+from sqlalchemy import Column, String, Integer, ForeignKey, DateTime, Boolean
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 from app.models.base import BaseModel
 
 class Conversation(BaseModel):
@@ -13,6 +14,8 @@ class Conversation(BaseModel):
 
     name = Column(String(255), nullable=False)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=True, default=None)
+    is_archived = Column(Boolean, nullable=True, default=False)
     
     # Relationships
     creator = relationship("User", foreign_keys=[created_by])
@@ -43,6 +46,8 @@ class Conversation(BaseModel):
             "encoded_uuid": base_dict["encoded_uuid"],
             "name": self.name,
             "created_by": self.created_by,
+            "deleted_at": self.deleted_at.isoformat() if self.deleted_at else None,
+            "is_archived": self.is_archived,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

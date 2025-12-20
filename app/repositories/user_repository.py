@@ -149,6 +149,46 @@ class UserRepository:
         """
         return self.db.query(User).all()
 
+    def get_users_paginated(self, skip: int = 0, limit: int = 20, email_search: Optional[str] = None) -> tuple[List[User], int]:
+        """
+        Get users with pagination and optional email search.
+        
+        Args:
+            skip: Number of records to skip
+            limit: Maximum number of records to return
+            email_search: Optional email search term
+            
+        Returns:
+            tuple: (List of user objects, total count)
+        """
+        query = self.db.query(User)
+        
+        if email_search:
+            query = query.filter(User.email.ilike(f"%{email_search}%"))
+        
+        total = query.count()
+        users = query.order_by(User.created_at.desc()).offset(skip).limit(limit).all()
+        
+        return users, total
+
+    def activate_user(self, user_id: int) -> bool:
+        """
+        Activate a user by clearing deleted_at and setting is_active to True.
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            bool: True if activation successful, False otherwise
+        """
+        user = self.get_user_by_id(user_id)
+        if user:
+            user.deleted_at = None
+            user.is_active = True
+            self.db.commit()
+            return True
+        return False
+
     def create_user(self, user_data: UserCreate) -> User:
         """
         Create a new user.
@@ -322,3 +362,55 @@ class UserRepository:
             self.db.refresh(user)
             return user
         return None
+
+    def update_user_profile(self, user_id: int, first_name: Optional[str] = None, 
+                           last_name: Optional[str] = None, password: Optional[str] = None,
+                           profile_picture: Optional[str] = None) -> Optional[User]:
+        """
+        Update user profile fields.
+        
+        Args:
+            user_id: User's internal ID
+            first_name: Optional first name to update
+            last_name: Optional last name to update
+            password: Optional password to update
+            profile_picture: Optional profile picture URL to update
+            
+        Returns:
+            Optional[User]: Updated user object if successful, None otherwise
+        """
+        user = self.get_user_by_id(user_id)
+        if not user:
+            return None
+        
+        if first_name is not None:
+            user.first_name = first_name.title() if first_name else ""
+        if last_name is not None:
+            user.last_name = last_name.title() if last_name else ""
+        if password is not None:
+            user.hashed_password = self.get_password_hash(password)
+        if profile_picture is not None:
+            user.profile_picture = profile_picture
+        
+        self.db.commit()
+        self.db.refresh(user)
+        return user
+
+    def soft_delete_user(self, user_id: int) -> bool:
+        """
+        Soft delete a user by setting deleted_at timestamp.
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            bool: True if soft delete successful, False otherwise
+        """
+        from datetime import datetime
+        user = self.get_user_by_id(user_id)
+        if user:
+            user.deleted_at = datetime.utcnow()
+            user.is_active = False
+            self.db.commit()
+            return True
+        return False

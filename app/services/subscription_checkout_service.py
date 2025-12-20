@@ -53,7 +53,7 @@ class SubscriptionCheckoutService:
         self.history_repo = SubscriptionHistoryRepository(db)
         self.credits_repo = UserCreditsRepository(db)
         self.payment_service = PaymentService()
-        self.email_service = EmailService()
+        self.email_service = EmailService(db)
     
     def start_subscription(
         self,
@@ -285,6 +285,18 @@ class SubscriptionCheckoutService:
                 event_type="created"
             )
             
+            from app.services.invoice_service import InvoiceService
+            invoice_service = InvoiceService(self.db)
+            payments = self.payment_repo.get_payments_by_subscription_id(db_subscription.id)
+            payment_id = payments[0].id if payments else None
+            invoice_result = invoice_service.create_invoice_for_subscription(
+                subscription_id=db_subscription.id,
+                payment_id=payment_id
+            )
+            
+            if not invoice_result.get("success"):
+                logger.warning(f"Failed to create invoice for subscription {db_subscription.id}: {invoice_result.get('error_message')}")
+            
             return {
                 "success": True,
                 "data": SubscriptionResponse(**db_subscription.to_dict()),
@@ -342,7 +354,7 @@ class SubscriptionCheckoutService:
                     subscription_id=subscription.stripe_subscription_id,
                     cancel_at_period_end=True
                 )
-                
+                print("------cancel_result-------", cancel_result)
                 if not cancel_result.get("success"):
                     return create_error_response(
                         ERROR_PAYMENT_FAILED,

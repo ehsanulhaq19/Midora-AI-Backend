@@ -25,7 +25,7 @@ def subscription_payment_reminders_command():
         subscription_repo = SubscriptionRepository(db)
         plan_repo = SubscriptionPlanRepository(db)
         user_repo = UserRepository(db)
-        email_service = EmailService()
+        email_service = EmailService(db)
         
         reminder_days = [7, 3, 1]
         total_sent = 0

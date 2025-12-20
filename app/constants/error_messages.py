@@ -15,6 +15,7 @@ ERROR_MESSAGES = {
     ERROR_INVALID_CREDENTIALS: "Incorrect email or password.",
     ERROR_ACCOUNT_DISABLED: "Your account has been disabled. Please contact support.",
     ERROR_ACCOUNT_LOCKED: "Your account has been locked due to multiple failed login attempts.",
+    ERROR_ACCOUNT_DELETED: "Your account has been deleted and is no longer accessible.",
     ERROR_INSUFFICIENT_PERMISSIONS: "You do not have sufficient permissions to perform this action.",
     
     ERROR_NOT_VERIFIED_USER: "Please verify your email before accessing this feature.",
@@ -165,6 +166,10 @@ ERROR_MESSAGES = {
     ERROR_CONVERSATION_CREATION_FAILED: "Failed to create conversation. Please try again.",
     ERROR_MESSAGE_CREATION_FAILED: "Failed to create message. Please try again.",
     ERROR_CONVERSATION_DELETION_FAILED: "Failed to delete conversation. Please try again.",
+    ERROR_CONVERSATION_ARCHIVE_FAILED: "Failed to archive conversation. Please try again.",
+    ERROR_CONVERSATION_UNARCHIVE_FAILED: "Failed to unarchive conversation. Please try again.",
+    ERROR_CONVERSATION_ALREADY_ARCHIVED: "Conversation is already archived.",
+    ERROR_CONVERSATION_NOT_ARCHIVED: "Conversation is not archived.",
     ERROR_MESSAGE_DELETION_FAILED: "Failed to delete message. Please try again.",
     ERROR_MESSAGE_UPDATE_FAILED: "Failed to update message. Please try again.",
     ERROR_INVALID_CONVERSATION_NAME: "Invalid conversation name provided.",

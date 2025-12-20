@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, SmallInteger, JSON
+from sqlalchemy import Column, String, Boolean, SmallInteger, JSON, DateTime
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
 
@@ -23,12 +23,14 @@ class User(BaseModel):
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
     is_onboarded = Column(Boolean, default=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
     access_token_hash = Column(String, nullable=True)
     refresh_token_hash = Column(String, nullable=True)
     access_token_expires_at = Column(String, nullable=True)
     refresh_token_expires_at = Column(String, nullable=True)
     user_type = Column(SmallInteger, default=USER_TYPE_USER, nullable=True)
     meta_data = Column(JSON, nullable=True)
+    profile_picture = Column(String, nullable=True)
 
     verify_tokens = relationship("VerifyToken", back_populates="user")
     user_roles = relationship("UserRole", back_populates="user")
@@ -39,6 +41,7 @@ class User(BaseModel):
     payments = relationship("Payment", back_populates="user")
     subscription_history = relationship("SubscriptionHistory", back_populates="user")
     user_credits = relationship("UserCredits", back_populates="user")
+    invoice_subscriptions = relationship("InvoiceSubscription", back_populates="user")
 
     def __repr__(self):
         """
@@ -73,8 +76,10 @@ class User(BaseModel):
             "is_active": self.is_active,
             "is_verified": self.is_verified,
             "is_onboarded": self.is_onboarded,
+            "deleted_at": self.deleted_at.isoformat() if self.deleted_at else None,
             "user_type": user_type_str,
             "meta_data": self.meta_data,
+            "profile_picture": self.profile_picture,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

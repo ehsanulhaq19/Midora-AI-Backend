@@ -197,6 +197,17 @@ async def google_sso_callback(code: str, state: str = None, db: Session = Depend
         sso_service = SSOService(db)
         result = sso_service.authenticate_with_google(code)
         
+        # Check if result is an error response
+        if isinstance(result, dict) and "success" in result and not result["success"]:
+            frontend_url = f"{settings.frontend_web_app_url}/signup"
+            query_params = {
+                "error": "sso_error",
+                "error_type": result.get("error_type", "SSO_ERROR"),
+                "error_message": result.get("error_message", "SSO authentication failed")
+            }
+            redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+            return RedirectResponse(url=redirect_url, status_code=302)
+        
         # Handle service response and get the data
         auth_data = handle_service_response(result)
         
@@ -216,7 +227,8 @@ async def google_sso_callback(code: str, state: str = None, db: Session = Depend
         frontend_url = f"{settings.frontend_web_app_url}/signup"
         query_params = {
             "error": "sso_error",
-            "message": str(e)
+            "error_type": "SSO_ERROR",
+            "error_message": str(e)
         }
         
         redirect_url = f"{frontend_url}?{urlencode(query_params)}"
@@ -239,6 +251,17 @@ async def microsoft_sso_callback(code: str, state: str = None, db: Session = Dep
         sso_service = SSOService(db)
         result = sso_service.authenticate_with_microsoft(code)
         
+        # Check if result is an error response
+        if isinstance(result, dict) and "success" in result and not result["success"]:
+            frontend_url = f"{settings.frontend_web_app_url}/signup"
+            query_params = {
+                "error": "sso_error",
+                "error_type": result.get("error_type", "SSO_ERROR"),
+                "error_message": result.get("error_message", "SSO authentication failed")
+            }
+            redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+            return RedirectResponse(url=redirect_url, status_code=302)
+        
         # Handle service response and get the data
         auth_data = handle_service_response(result)
         
@@ -258,7 +281,8 @@ async def microsoft_sso_callback(code: str, state: str = None, db: Session = Dep
         frontend_url = f"{settings.frontend_web_app_url}/signup"
         query_params = {
             "error": "sso_error",
-            "message": str(e)
+            "error_type": "SSO_ERROR",
+            "error_message": str(e)
         }
         
         redirect_url = f"{frontend_url}?{urlencode(query_params)}"
@@ -281,6 +305,17 @@ async def github_sso_callback(code: str, state: str = None, db: Session = Depend
         sso_service = SSOService(db)
         result = sso_service.authenticate_with_github(code)
         
+        # Check if result is an error response
+        if isinstance(result, dict) and "success" in result and not result["success"]:
+            frontend_url = f"{settings.frontend_web_app_url}/signup"
+            query_params = {
+                "error": "sso_error",
+                "error_type": result.get("error_type", "SSO_ERROR"),
+                "error_message": result.get("error_message", "SSO authentication failed")
+            }
+            redirect_url = f"{frontend_url}?{urlencode(query_params)}"
+            return RedirectResponse(url=redirect_url, status_code=302)
+        
         # Handle service response and get the data
         auth_data = handle_service_response(result)
         
@@ -300,7 +335,8 @@ async def github_sso_callback(code: str, state: str = None, db: Session = Depend
         frontend_url = f"{settings.frontend_web_app_url}/signup"
         query_params = {
             "error": "sso_error",
-            "message": str(e)
+            "error_type": "SSO_ERROR",
+            "error_message": str(e)
         }
         
         redirect_url = f"{frontend_url}?{urlencode(query_params)}"
@@ -330,3 +366,34 @@ async def onboard_user(
     onboarding_data = handle_service_response(result)
     
     return create_success_response(onboarding_data)
+
+@router.delete("/delete-account", response_model=SimpleSuccessResponse)
+async def delete_account(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Soft delete the current user's account and cancel all active subscriptions.
+    
+    Args:
+        credentials: JWT access token
+        db: Database session
+        
+    Returns:
+        SimpleSuccessResponse: Success response indicating account deletion
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+    
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="DELETE_004"
+        )
+    
+    result = auth_service.soft_delete_user(user_info["id"])
+    
+    delete_data = handle_service_response(result)
+    
+    return create_success_response(delete_data)

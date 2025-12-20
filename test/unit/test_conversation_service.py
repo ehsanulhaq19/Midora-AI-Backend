@@ -15,7 +15,10 @@ from app.constants.error_types import (
     ERROR_CONVERSATION_DELETION_FAILED,
     ERROR_EMPTY_CONVERSATION_NAME,
     ERROR_CONVERSATION_NAME_TOO_LONG,
-    ERROR_INVALID_PARAMETER
+    ERROR_INVALID_PARAMETER,
+    ERROR_EMPTY_MESSAGE_CONTENT,
+    ERROR_EMBEDDING_GENERATION_FAILED,
+    ERROR_EMBEDDING_SEARCH_FAILED
 )
 
 class TestConversationService:
@@ -500,4 +503,164 @@ class TestConversationService:
         # Assert
         assert result["valid"] is False
         assert result["error"]["type"] == ERROR_INVALID_PARAMETER
-        assert result["error"]["error_id"] == "CONV_ORDER_001" 
+        assert result["error"]["error_id"] == "CONV_ORDER_001"
+    
+    @pytest.mark.asyncio
+    async def test_search_conversations_by_message_empty_query(self, conversation_service):
+        """Test search conversations with empty query"""
+        # Arrange
+        user_id = 1
+        search_query = ""
+        page = 1
+        per_page = 10
+        
+        # Act
+        result = await conversation_service.search_conversations_by_message(
+            user_id, search_query, page, per_page
+        )
+        
+        # Assert
+        assert result["success"] is False
+        assert result["error_type"] == ERROR_EMPTY_MESSAGE_CONTENT
+        assert result["error_id"] == "CONV_SEARCH_001"
+    
+    @pytest.mark.asyncio
+    async def test_search_conversations_by_message_no_conversations(self, conversation_service):
+        """Test search conversations when user has no conversations"""
+        # Arrange
+        user_id = 1
+        search_query = "test query"
+        page = 1
+        per_page = 10
+        
+        mock_repository_result = {
+            "conversations": [],
+            "total": 0,
+            "page": 1,
+            "per_page": 1000,
+            "total_pages": 0
+        }
+        
+        conversation_service.conversation_repository.get_conversations_for_user.return_value = mock_repository_result
+        
+        # Act
+        result = await conversation_service.search_conversations_by_message(
+            user_id, search_query, page, per_page
+        )
+        
+        # Assert
+        assert result["success"] is True
+        assert result["data"]["items"] == []
+        assert result["data"]["total"] == 0
+    
+    @pytest.mark.asyncio
+    async def test_search_conversations_by_message_embedding_generation_failed(self, conversation_service):
+        """Test search conversations when embedding generation fails"""
+        # Arrange
+        user_id = 1
+        search_query = "test query"
+        page = 1
+        per_page = 10
+        
+        mock_repository_result = {
+            "conversations": [mock_conversation],
+            "total": 1,
+            "page": 1,
+            "per_page": 1000,
+            "total_pages": 1
+        }
+        
+        conversation_service.conversation_repository.get_conversations_for_user.return_value = mock_repository_result
+        
+        with patch('app.services.conversation_service.vector_db_service.generate_embedding') as mock_generate:
+            mock_generate.side_effect = Exception("Embedding generation failed")
+            
+            # Act
+            result = await conversation_service.search_conversations_by_message(
+                user_id, search_query, page, per_page
+            )
+            
+            # Assert
+            assert result["success"] is False
+            assert result["error_type"] == ERROR_EMBEDDING_GENERATION_FAILED
+            assert result["error_id"] == "CONV_SEARCH_002"
+    
+    @pytest.mark.asyncio
+    async def test_search_conversations_by_message_success(self, conversation_service, mock_conversation):
+        """Test successful search conversations by message"""
+        # Arrange
+        user_id = 1
+        search_query = "test query"
+        page = 1
+        per_page = 10
+        
+        mock_repository_result = {
+            "conversations": [mock_conversation],
+            "total": 1,
+            "page": 1,
+            "per_page": 1000,
+            "total_pages": 1
+        }
+        
+        mock_message = Mock()
+        mock_message.id = 1
+        mock_message.to_dict.return_value = {
+            "uuid": "message-uuid",
+            "content": "test message",
+            "sender_id": 1
+        }
+        
+        conversation_service.conversation_repository.get_conversations_for_user.return_value = mock_repository_result
+        conversation_service.conversation_repository.get_conversation_by_uuid.return_value = mock_conversation
+        conversation_service.message_repository.get_message_by_id.return_value = mock_message
+        
+        mock_search_result = [{
+            "id": "test-id",
+            "distance": 0.1,
+            "metadata": {
+                "message_id": 1,
+                "message_uuid": "message-uuid",
+                "conversation_id": 1
+            },
+            "document": "test message"
+        }]
+        
+        with patch('app.services.conversation_service.vector_db_service.generate_embedding') as mock_generate:
+            mock_generate.return_value = [0.1] * 1536
+            
+            with patch('app.services.conversation_service.vector_db_service.search_conversation_context') as mock_search:
+                mock_search.return_value = mock_search_result
+                
+                # Act
+                result = await conversation_service.search_conversations_by_message(
+                    user_id, search_query, page, per_page
+                )
+                
+                # Assert
+                assert result["success"] is True
+                assert len(result["data"]["items"]) == 1
+                assert result["data"]["items"][0]["name"] == mock_conversation.name
+                assert "related_messages" in result["data"]["items"][0]
+                assert len(result["data"]["items"][0]["related_messages"]) == 1
+                assert "relevance_score" in result["data"]["items"][0]["related_messages"][0]
+    
+    @pytest.mark.asyncio
+    async def test_search_conversations_by_message_exception(self, conversation_service):
+        """Test search conversations when exception occurs"""
+        # Arrange
+        user_id = 1
+        search_query = "test query"
+        page = 1
+        per_page = 10
+        
+        conversation_service.conversation_repository.get_conversations_for_user.side_effect = Exception("Database error")
+        
+        # Act
+        result = await conversation_service.search_conversations_by_message(
+            user_id, search_query, page, per_page
+        )
+        
+        # Assert
+        assert result["success"] is False
+        assert result["error_type"] == ERROR_EMBEDDING_SEARCH_FAILED
+        assert result["error_id"] == "CONV_SEARCH_003" 

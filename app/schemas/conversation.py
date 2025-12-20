@@ -1,7 +1,8 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from datetime import datetime
 from app.schemas.base import BaseResponseSchema, PaginatedResponse
+from app.schemas.message import MessageResponse
 
 class ConversationBase(BaseModel):
     """
@@ -28,6 +29,11 @@ class ConversationResponse(ConversationBase, BaseResponseSchema):
     uuid: str  # This will automatically contain the encoded UUID
     created_at: Optional[datetime]
     updated_at: Optional[datetime]
+    is_archived: Optional[bool] = Field(default=False, description="Whether the conversation is archived")
+    related_messages: Optional[List[Dict[str, Any]]] = Field(
+        default_factory=list, 
+        description="Related messages when searching by message content"
+    )
 
 class ConversationListResponse(PaginatedResponse):
     """

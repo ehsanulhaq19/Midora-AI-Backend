@@ -28,6 +28,10 @@ from app.models.subscription_history import SubscriptionHistory, SubscriptionAct
 from app.models.ai_model_estimate import AiModelEstimate
 from app.models.subscription_setting import SubscriptionSetting
 from app.models.user_credits import UserCredits
+from app.models.invoice import Invoice, InvoiceType
+from app.models.invoice_subscription import InvoiceSubscription
+from app.models.email_log import EmailLog, EmailLogStatus
+from app.models.invoice_subscription_log import InvoiceSubscriptionLog, InvoiceSubscriptionLogStatus
 
 __all__ = [
     "User", "VerifyToken", "VERIFY_TOKEN_TYPES", "Conversation", "ConversationUser", 
@@ -40,5 +44,7 @@ __all__ = [
     "SubscriptionPlan", "ApiAccessType", "Subscription", "SubscriptionStatus", "BillingCycle",
     "Payment", "PaymentStatus", "PaymentMethod", "PaymentProvider",
     "SubscriptionHistory", "SubscriptionAction", "AiModelEstimate",
-    "SubscriptionSetting", "UserCredits"
+    "SubscriptionSetting", "UserCredits",
+    "Invoice", "InvoiceType", "InvoiceSubscription",
+    "EmailLog", "EmailLogStatus", "InvoiceSubscriptionLog", "InvoiceSubscriptionLogStatus"
 ]

@@ -1,0 +1,32 @@
+Model,Input token cost / 1M,Output token cost / 1M,api_model_name
+GPT-3.5 Turbo,0.5,1.5,gpt-3.5-turbo
+GPT - 4.1 nano,0.2,0.8,gpt-4.1-nano
+GPT - 4.1 mini,0.8,3.2,gpt-4.1-mini
+GPT - 5 nano,0.05,0.4,gpt-5-nano
+GPT - 5 mini,0.25,2,gpt-5-mini
+Claude - Haiku 3,0.25,1.25,claude-3-haiku
+Claude - Haiku 3.5,0.8,4,claude-3.5-haiku
+Claude - Haiku 4.5,1,5,claude-4.5-haiku
+Gemini 2.0 Flash-Lite,0.075,0.3,gemini-2.0-flash-lite
+Gemini 2.0 Flash,0.1,0.4,gemini-2.0-flash
+Gemini 2.5 Flash-Lite Preview,0.1,0.4,gemini-2.5-flash-lite-preview
+Gemini 2.5 Flash-Lite,0.1,0.4,gemini-2.5-flash-lite
+Gemini 2.5 Flash Preview,0.3,2.5,gemini-2.5-flash-preview
+Gemini 2.5 Flash,0.3,2.5,gemini-2.5-flash
+Deepseek,0.28,0.42,deepseek
+GPT - o4-mini,4,16,gpt-o4-mini
+GPT - 5 pro,15,120,gpt-5-pro
+GPT - 5 5.1,1.2,10,gpt-5.1
+Claude - Opus 3,15,75,claude-3-opus
+Claude - Opus 4,15,75,claude-4-opus
+Claude - 4.1,15,75,claude-4.1
+Claude - Sonnet 4.5 < 200k tokens,3,15,claude-4.5-sonnet-200k
+Claude - Sonnet 4.5 > 200k tokens,6,22.5,claude-4.5-sonnet-extended
+Claude - Opus 4.5,5,25,claude-4.5-opus
+Gemini 2.5 Pro,1.25,10,gemini-2.5-pro-200k
+Gemini 3 Pro Preview,2,12,gemini-3-pro-preview-200k
+GPT - 4.1,3,12,gpt-4.1
+GPT - 5 5.1,1.2,10,gpt-5.1
+Claude - Sonnet 3.7,3,15,claude-3.7-sonnet
+Gemini 2.5 Pro,1.25,10,gemini-2.5-pro-200k
+Gemini 3 Pro Preview,2,12,gemini-3-pro-preview-200k

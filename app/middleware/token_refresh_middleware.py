@@ -225,6 +225,9 @@ class TokenRefreshMiddleware(BaseHTTPMiddleware):
             if not user:
                 return None
             
+            if user.deleted_at is not None:
+                return None
+            
             new_access_token = auth_service.create_access_token(data={"sub": user.email})
             new_refresh_token = auth_service.create_refresh_token(data={"sub": user.email})
             new_access_token_hash = auth_service.hash_token(new_access_token)

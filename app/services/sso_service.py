@@ -19,7 +19,8 @@ from app.constants.error_types import (
     ERROR_USER_NOT_FOUND,
     ERROR_EMAIL_ALREADY_REGISTERED,
     ERROR_EXTERNAL_SERVICE_ERROR,
-    ERROR_INTERNAL_SERVER_ERROR
+    ERROR_INTERNAL_SERVER_ERROR,
+    ERROR_ACCOUNT_DELETED
 )
 
 class SSOService:
@@ -446,6 +447,14 @@ class SSOService:
                         error_id="SSO_AUTH_001"
                     )
                 
+                # Check if user account is deleted
+                if user.deleted_at is not None:
+                    return create_error_response(
+                        error_type=ERROR_ACCOUNT_DELETED,
+                        custom_message="Your account has been deleted. Please contact support for assistance.",
+                        error_id="SSO_AUTH_004"
+                    )
+                
                 # Update SSO provider info if needed
                 self._update_sso_provider_info(existing_sso, user_info)
                 
@@ -454,6 +463,14 @@ class SSOService:
                 existing_user = self.user_repository.get_user_by_email(user_info.email)
                 
                 if existing_user:
+                    # Check if user account is deleted
+                    if existing_user.deleted_at is not None:
+                        return create_error_response(
+                            error_type=ERROR_ACCOUNT_DELETED,
+                            custom_message="Your account has been deleted. Please contact support for assistance.",
+                            error_id="SSO_AUTH_005"
+                        )
+                    
                     # User exists but not linked to this SSO provider
                     # Create SSO provider link
                     sso_data = {

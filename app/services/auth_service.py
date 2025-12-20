@@ -10,6 +10,7 @@ from app.repositories.user_repository import UserRepository
 from app.repositories.role_repository import RoleRepository
 from app.services.otp_service import OTPService
 from app.services.uuid_service import uuid_service
+from app.services.email_service import EmailService
 from app.schemas.user import UserCreate, UserLogin, Token, RefreshToken, EmailCheckRequest, EmailCheckResponse
 from app.utils.response_handler import (
     handle_validation_error, 
@@ -22,6 +23,7 @@ from app.constants.error_types import (
     ERROR_EMAIL_ALREADY_REGISTERED,
     ERROR_INVALID_CREDENTIALS,
     ERROR_ACCOUNT_DISABLED,
+    ERROR_ACCOUNT_DELETED,
     ERROR_NOT_VERIFIED_USER,
     ERROR_EMAIL_SEND_FAILED,
     ERROR_INVALID_TOKEN,
@@ -31,7 +33,8 @@ from app.constants.error_types import (
     ERROR_EMAIL_NOT_FOUND,
     ERROR_PASSWORD_RESET_FAILED,
     ERROR_INSUFFICIENT_PERMISSIONS,
-    ERROR_ADMIN_ACCESS_REQUIRED
+    ERROR_ADMIN_ACCESS_REQUIRED,
+    ERROR_INTERNAL_SERVER_ERROR
 )
 import hashlib
 from app.schemas.otp import OTPVerificationRequest
@@ -57,6 +60,7 @@ class AuthService:
         self.user_repository = UserRepository(db)
         self.role_repository = RoleRepository(db)
         self.otp_service = OTPService(db)
+        self.email_service = EmailService(db)
 
     def create_access_token(self, data: dict, expires_delta: Optional[timedelta] = None) -> str:
         """
@@ -267,6 +271,12 @@ class AuthService:
                 error_id="LOGIN_002"
             )
 
+        if user.deleted_at is not None:
+            return create_error_response(
+                error_type=ERROR_ACCOUNT_DELETED,
+                error_id="LOGIN_005"
+            )
+
         if not user.is_verified:
             return create_error_response(
                 error_type=ERROR_NOT_VERIFIED_USER,
@@ -334,6 +344,12 @@ class AuthService:
                 error_id="REFRESH_003"
             )
 
+        if user.deleted_at is not None:
+            return create_error_response(
+                error_type=ERROR_ACCOUNT_DELETED,
+                error_id="REFRESH_004"
+            )
+
         new_access_token = self.create_access_token(data={"sub": user.email})
         new_refresh_token = self.create_refresh_token(data={"sub": user.email})
 
@@ -387,6 +403,12 @@ class AuthService:
                 error_id="LOGOUT_003"
             )
 
+        if user.deleted_at is not None:
+            return create_error_response(
+                error_type=ERROR_ACCOUNT_DELETED,
+                error_id="LOGOUT_005"
+            )
+
         success = self.user_repository.clear_user_tokens(user.id)
         if success:
             return {
@@ -433,6 +455,7 @@ class AuthService:
             "last_name": user.last_name,
             "is_active": user.is_active,
             "is_verified": user.is_verified,
+            "profile_picture": user.profile_picture,
         }
 
     def get_current_user_with_roles(self, access_token: str) -> Optional[dict]:
@@ -615,6 +638,150 @@ class AuthService:
                 }
             }
 
+    def soft_delete_user(self, user_id: int) -> Dict[str, Any]:
+        """
+        Soft delete a user account and cancel all active subscriptions.
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            dict: Success response or error response
+        """
+        user = self.user_repository.get_user_by_id(user_id)
+        if not user:
+            return create_error_response(
+                error_type=ERROR_USER_NOT_FOUND,
+                error_id="DELETE_001"
+            )
+
+        if user.deleted_at is not None:
+            return create_error_response(
+                error_type=ERROR_ACCOUNT_DELETED,
+                custom_message="Account is already deleted",
+                error_id="DELETE_002"
+            )
+
+        from app.repositories.subscription_repository import SubscriptionRepository
+        from app.models.subscription import SubscriptionStatus
+        from app.services.payment_gateway.payment_service import PaymentService
+        from app.models.payment import PaymentProvider
+        from datetime import datetime
+        import logging
+
+        logger = logging.getLogger(__name__)
+
+        subscription_repo = SubscriptionRepository(self.db)
+        payment_service = PaymentService()
+
+        active_subscriptions = subscription_repo.get_subscriptions_by_user_id(user_id)
+        
+        for subscription in active_subscriptions:
+            if subscription.status == SubscriptionStatus.ACTIVE:
+                if subscription.stripe_subscription_id:
+                    try:
+                        cancel_result = payment_service.cancel_subscription(
+                            provider=PaymentProvider.STRIPE,
+                            subscription_id=subscription.stripe_subscription_id,
+                            cancel_at_period_end=False
+                        )
+                        
+                        if not cancel_result.get("success"):
+                            logger.warning(
+                                f"Failed to cancel Stripe subscription {subscription.stripe_subscription_id}: "
+                                f"{cancel_result.get('error')}"
+                            )
+                    except Exception as e:
+                        logger.error(f"Error canceling Stripe subscription: {str(e)}")
+                
+                subscription.status = SubscriptionStatus.CANCELED
+                subscription.canceled_at = datetime.utcnow()
+                subscription.cancel_at_period_end = False
+                self.db.commit()
+
+        success = self.user_repository.soft_delete_user(user_id)
+        if not success:
+            return create_error_response(
+                error_type=ERROR_INTERNAL_SERVER_ERROR,
+                custom_message="Failed to delete user account",
+                error_id="DELETE_003"
+            )
+
+        self.user_repository.clear_user_tokens(user_id)
+
+        try:
+            self._send_account_deletion_email(user)
+        except Exception as e:
+            logger.warning(f"Failed to send account deletion email: {str(e)}")
+
+        return {
+            "success": True,
+            "data": {
+                "message": "Account has been successfully deleted"
+            }
+        }
+
+    def _send_account_deletion_email(self, user: User) -> bool:
+        """
+        Send account deletion confirmation email to user.
+        
+        Args:
+            user: User object
+            
+        Returns:
+            bool: True if email sent successfully, False otherwise
+        """
+        try:
+            import os
+            import logging
+            from jinja2 import Template
+            from datetime import datetime
+            
+            logger = logging.getLogger(__name__)
+            
+            template_path = os.path.join(
+                os.path.dirname(__file__),
+                '..',
+                'templates',
+                'emails',
+                'account_deleted.html'
+            )
+            
+            if not os.path.exists(template_path):
+                logger.warning(f"Account deletion email template not found: {template_path}")
+                return False
+            
+            with open(template_path, 'r', encoding='utf-8') as file:
+                template_content = file.read()
+            
+            template = Template(template_content)
+            user_name = f"{user.first_name} {user.last_name}".strip() or user.email
+            
+            html_content = template.render(
+                user_name=user_name,
+                year=datetime.now().year
+            )
+            
+            subject = "Account Deletion Confirmation - Midora AI"
+            
+            email_sent = self.email_service.send_email(
+                to_email=user.email,
+                subject=subject,
+                message=html_content
+            )
+            
+            if email_sent:
+                logger.info(f"Account deletion email sent successfully to {user.email}")
+            else:
+                logger.warning(f"Failed to send account deletion email to {user.email}")
+            
+            return email_sent
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error sending account deletion email: {str(e)}")
+            return False
+
     def forgot_password(self, email: str) -> Dict[str, Any]:
         """
         Initiate forgot password process by sending OTP to user's email.
@@ -693,4 +860,337 @@ class AuthService:
                 "message": "Password has been successfully reset.",
                 "email": user.email
             }
-        } 
+        }
+
+    def activate_user(self, encoded_uuid: str) -> Dict[str, Any]:
+        """
+        Activate a user account and their most recent subscription.
+        
+        Args:
+            encoded_uuid: Encoded user UUID
+            
+        Returns:
+            dict: Success response or error response
+        """
+        try:
+            decoded_uuid = uuid_service.decode_uuid(encoded_uuid)
+            if not decoded_uuid:
+                return create_error_response(
+                    "INVALID_ENCODED_UUID",
+                    "Invalid encoded UUID provided",
+                    error_id="ACTIVATE_001"
+                )
+
+            user = self.user_repository.get_user_by_uuid(decoded_uuid)
+            if not user:
+                return create_error_response(
+                    ERROR_USER_NOT_FOUND,
+                    "User not found",
+                    error_id="ACTIVATE_002"
+                )
+
+            if user.deleted_at is None and user.is_active:
+                return create_error_response(
+                    ERROR_INVALID_INPUT,
+                    "User is already active",
+                    error_id="ACTIVATE_003"
+                )
+
+            success = self.user_repository.activate_user(user.id)
+            if not success:
+                return create_error_response(
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    "Failed to activate user",
+                    error_id="ACTIVATE_004"
+                )
+
+            from app.repositories.user_credits_repository import UserCreditsRepository
+            from app.repositories.subscription_repository import SubscriptionRepository
+            from app.models.subscription import SubscriptionStatus
+
+            credits_repo = UserCreditsRepository(self.db)
+            subscription_repo = SubscriptionRepository(self.db)
+
+            most_recent_credits = credits_repo.get_most_recent_credits_by_user_id(user.id)
+            if most_recent_credits and most_recent_credits.subscription_id:
+                subscription = subscription_repo.get_subscription_by_id(most_recent_credits.subscription_id)
+                if subscription:
+                    subscription.status = SubscriptionStatus.ACTIVE.value
+                    subscription.canceled_at = None
+                    subscription.cancel_at_period_end = False
+                    self.db.commit()
+
+                    if most_recent_credits.deleted_at:
+                        most_recent_credits.deleted_at = None
+                        self.db.commit()
+
+            try:
+                self._send_account_activation_email(user)
+            except Exception as e:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning(f"Failed to send account activation email: {str(e)}")
+
+            return {
+                "success": True,
+                "data": {
+                    "message": "User account has been successfully activated",
+                    "uuid": uuid_service.encode_uuid(user.uuid),
+                    "email": user.email
+                }
+            }
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error activating user: {str(e)}")
+            return create_error_response(
+                ERROR_INTERNAL_SERVER_ERROR,
+                f"Failed to activate user: {str(e)}",
+                error_id="ACTIVATE_005"
+            )
+
+    def _send_account_activation_email(self, user: User) -> bool:
+        """
+        Send account activation confirmation email to user.
+        
+        Args:
+            user: User object
+            
+        Returns:
+            bool: True if email sent successfully, False otherwise
+        """
+        try:
+            import os
+            import logging
+            from jinja2 import Template
+            from datetime import datetime
+            
+            logger = logging.getLogger(__name__)
+            
+            template_path = os.path.join(
+                os.path.dirname(__file__),
+                '..',
+                'templates',
+                'emails',
+                'account_activated.html'
+            )
+            
+            if not os.path.exists(template_path):
+                logger.warning(f"Account activation email template not found: {template_path}")
+                return False
+            
+            with open(template_path, 'r', encoding='utf-8') as file:
+                template_content = file.read()
+            
+            template = Template(template_content)
+            user_name = f"{user.first_name} {user.last_name}".strip() or user.email
+            
+            html_content = template.render(
+                user_name=user_name,
+                year=datetime.now().year
+            )
+            
+            subject = "Account Activated - Midora AI"
+            
+            email_sent = self.email_service.send_email(
+                to_email=user.email,
+                subject=subject,
+                message=html_content
+            )
+            
+            if email_sent:
+                logger.info(f"Account activation email sent successfully to {user.email}")
+            else:
+                logger.warning(f"Failed to send account activation email to {user.email}")
+            
+            return email_sent
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error sending account activation email: {str(e)}")
+            return False
+
+    def admin_delete_user(self, encoded_uuid: str, admin_user: dict) -> Dict[str, Any]:
+        """
+        Admin delete (deactivate) a user account.
+        
+        Args:
+            encoded_uuid: Encoded user UUID
+            admin_user: Admin user information
+            
+        Returns:
+            dict: Success response or error response
+        """
+        try:
+            decoded_uuid = uuid_service.decode_uuid(encoded_uuid)
+            if not decoded_uuid:
+                return create_error_response(
+                    "INVALID_ENCODED_UUID",
+                    "Invalid encoded UUID provided",
+                    error_id="ADMIN_DELETE_001"
+                )
+
+            user = self.user_repository.get_user_by_uuid(decoded_uuid)
+            if not user:
+                return create_error_response(
+                    ERROR_USER_NOT_FOUND,
+                    "User not found",
+                    error_id="ADMIN_DELETE_002"
+                )
+
+            if user.deleted_at is not None:
+                return create_error_response(
+                    ERROR_ACCOUNT_DELETED,
+                    "User account is already deleted",
+                    error_id="ADMIN_DELETE_003"
+                )
+
+            success = self.user_repository.soft_delete_user(user.id)
+            if not success:
+                return create_error_response(
+                    ERROR_INTERNAL_SERVER_ERROR,
+                    "Failed to delete user account",
+                    error_id="ADMIN_DELETE_004"
+                )
+
+            try:
+                self._send_admin_user_deletion_notification(admin_user, user)
+            except Exception as e:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.warning(f"Failed to send admin notification email: {str(e)}")
+
+            return {
+                "success": True,
+                "data": {
+                    "message": "User account has been successfully deactivated",
+                    "uuid": uuid_service.encode_uuid(user.uuid),
+                    "email": user.email
+                }
+            }
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error deleting user (admin): {str(e)}")
+            return create_error_response(
+                ERROR_INTERNAL_SERVER_ERROR,
+                f"Failed to delete user: {str(e)}",
+                error_id="ADMIN_DELETE_005"
+            )
+
+    def _send_admin_user_deletion_notification(self, admin_user: dict, deleted_user: User) -> bool:
+        """
+        Send notification email to admin about user deletion.
+        
+        Args:
+            admin_user: Admin user information
+            deleted_user: Deleted user object
+            
+        Returns:
+            bool: True if email sent successfully, False otherwise
+        """
+        try:
+            import os
+            import logging
+            from jinja2 import Template
+            from datetime import datetime
+            
+            logger = logging.getLogger(__name__)
+            
+            template_path = os.path.join(
+                os.path.dirname(__file__),
+                '..',
+                'templates',
+                'emails',
+                'admin_user_deleted.html'
+            )
+            
+            if not os.path.exists(template_path):
+                logger.warning(f"Admin user deletion notification template not found: {template_path}")
+                return False
+            
+            with open(template_path, 'r', encoding='utf-8') as file:
+                template_content = file.read()
+            
+            template = Template(template_content)
+            admin_name = admin_user.get("first_name", "") or admin_user.get("email", "Admin")
+            deleted_user_name = f"{deleted_user.first_name} {deleted_user.last_name}".strip() or deleted_user.email
+            
+            html_content = template.render(
+                admin_name=admin_name,
+                deleted_user_name=deleted_user_name,
+                deleted_user_email=deleted_user.email,
+                year=datetime.now().year
+            )
+            
+            subject = f"User Account Deactivated - {deleted_user.email}"
+            
+            email_sent = self.email_service.send_email(
+                to_email=admin_user.get("email"),
+                subject=subject,
+                message=html_content
+            )
+            
+            if email_sent:
+                logger.info(f"Admin notification email sent successfully to {admin_user.get('email')}")
+            else:
+                logger.warning(f"Failed to send admin notification email to {admin_user.get('email')}")
+            
+            return email_sent
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error sending admin notification email: {str(e)}")
+            return False
+
+    def get_all_users_paginated(self, page: int = 1, limit: int = 20, email_search: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Get all users with pagination and optional email search.
+        
+        Args:
+            page: Page number (1-based)
+            limit: Number of records per page
+            email_search: Optional email search term
+            
+        Returns:
+            dict: Paginated list of users or error response
+        """
+        try:
+            skip = (page - 1) * limit
+            users, total = self.user_repository.get_users_paginated(skip=skip, limit=limit, email_search=email_search)
+            
+            user_responses = []
+            for user in users:
+                user_dict = user.to_dict()
+                user_responses.append({
+                    "uuid": user_dict["encoded_uuid"],
+                    "email": user.email,
+                    "username": user.username,
+                    "first_name": user.first_name,
+                    "last_name": user.last_name,
+                    "is_active": user.is_active,
+                    "is_verified": user.is_verified,
+                    "deleted_at": user_dict.get("deleted_at"),
+                    "created_at": user_dict.get("created_at"),
+                    "updated_at": user_dict.get("updated_at")
+                })
+            
+            total_pages = (total + limit - 1) // limit if total > 0 else 0
+            
+            return {
+                "success": True,
+                "data": user_responses,
+                "total": total,
+                "page": page,
+                "limit": limit,
+                "total_pages": total_pages
+            }
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error getting users: {str(e)}")
+            return create_error_response(
+                ERROR_INTERNAL_SERVER_ERROR,
+                f"Failed to retrieve users: {str(e)}",
+                error_id="GET_USERS_001"
+            )

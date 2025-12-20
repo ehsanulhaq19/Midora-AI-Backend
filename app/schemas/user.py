@@ -25,6 +25,15 @@ class UserLogin(BaseModel):
     email: EmailStr
     password: str
 
+class UserUpdate(BaseModel):
+    """
+    User update model with optional fields.
+    """
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    password: Optional[str] = None
+    profile_picture: Optional[str] = None
+
 class UserResponse(UserBase, BaseResponseSchema):
     """
     User response model with automatic UUID encoding.
@@ -35,6 +44,7 @@ class UserResponse(UserBase, BaseResponseSchema):
     is_verified: bool
     is_onboarded: bool = False
     meta_data: Optional[Dict[str, Any]] = None
+    profile_picture: Optional[str] = None
 
 class Token(BaseModel):
     """

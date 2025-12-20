@@ -19,13 +19,17 @@ from app.routes.v1.subscription_history_routes import router as subscription_his
 from app.routes.v1.payment_routes import router as payment_router
 from app.routes.v1.system_logs_routes import router as system_logs_router
 from app.routes.v1.subscription_setting_routes import router as subscription_setting_router
+from app.routes.v1.invoice_subscription_routes import router as invoice_subscription_router
+from app.routes.v1.admin.user_routes import router as admin_user_router
+from app.routes.v1.admin.email_log_routes import router as admin_email_log_router
+from app.routes.v1.admin.invoice_subscription_log_routes import router as admin_invoice_subscription_log_router
 from app.websocket.routes import router as websocket_router
 
 router = APIRouter()
 
 router.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 router.include_router(otp_router, prefix="/otp", tags=["OTP Verification"])
-# router.include_router(user_router, prefix="/users", tags=["Users"]) 
+router.include_router(user_router, prefix="/user", tags=["User Management"]) 
 router.include_router(ai_content_router, prefix="/ai", tags=["AI Content"])
 router.include_router(conversation_router, prefix="/conversations", tags=["Conversations"])
 router.include_router(message_router, prefix="/messages", tags=["Messages"])
@@ -50,12 +54,18 @@ router.include_router(subscription_history_router, prefix="/subscription-history
 router.include_router(payment_router, prefix="/payments", tags=["Payment Management"])
 router.include_router(system_logs_router, prefix="/system-logs", tags=["System Logs"])
 router.include_router(subscription_setting_router, tags=["Subscription Setting Management"])
+router.include_router(invoice_subscription_router, prefix="/invoice-subscription", tags=["Invoice Subscription Management"])
 
 # # Query Usage Routes
 # router.include_router(query_usage_router, prefix="/v1", tags=["Query Usage Management"])
 
 # User Usage Routes
 router.include_router(user_usage_router, prefix="/user-usage", tags=["User Usage Management"])
+
+# Admin Routes
+router.include_router(admin_user_router, prefix="/admin", tags=["Admin - User Management"])
+router.include_router(admin_email_log_router, prefix="/admin", tags=["Admin - Email Logs"])
+router.include_router(admin_invoice_subscription_log_router, prefix="/admin", tags=["Admin - Invoice Subscription Logs"])
 
 # WebSocket Routes
 router.include_router(websocket_router, tags=["WebSocket"])

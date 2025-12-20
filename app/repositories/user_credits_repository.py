@@ -82,6 +82,20 @@ class UserCreditsRepository:
             UserCredits.deleted_at.is_(None)
         ).all()
 
+    def get_most_recent_credits_by_user_id(self, user_id: int) -> Optional[UserCredits]:
+        """
+        Get the most recent user credits by user ID (including soft deleted).
+        
+        Args:
+            user_id: User ID
+            
+        Returns:
+            Optional[UserCredits]: Most recent credits object if found, None otherwise
+        """
+        return self.db.query(UserCredits).filter(
+            UserCredits.user_id == user_id
+        ).order_by(UserCredits.created_at.desc()).first()
+
     def soft_delete_all_user_credits(self, user_id: int) -> int:
         """
         Soft delete all active user credits for a user.

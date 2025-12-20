@@ -34,7 +34,7 @@
 <h2 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Link to this section">&para;</a></h2>
 
 <h3 id="get-conversations">Get Conversations<a class="headerlink" href="#get-conversations" title="Link to this section">&para;</a></h3>
-<p>Retrieve conversations for the authenticated user with pagination and ordering support.</p>
+<p>Retrieve conversations for the authenticated user with pagination and ordering support. Supports optional message content search using vector similarity.</p>
 
 <h4 id="request">Request<a class="headerlink" href="#request" title="Link to this section">&para;</a></h4>
 <pre><code>GET /api/v1/conversations
@@ -71,7 +71,14 @@
 <td>string</td>
 <td>No</td>
 <td>"created_at"</td>
-<td>Field to order by. Use "-" prefix for descending order. Valid fields: id, name, created_at, updated_at, created_by</td>
+<td>Field to order by. Use "-" prefix for descending order. Valid fields: id, name, created_at, updated_at, created_by. Ignored when message_search is provided.</td>
+</tr>
+<tr>
+<td>message_search</td>
+<td>string</td>
+<td>No</td>
+<td>null</td>
+<td>Search query to find conversations by message content. When provided, performs vector similarity search across all user's conversations and returns top 20 matching messages grouped by conversation.</td>
 </tr>
 </tbody>
 </table>
@@ -91,6 +98,7 @@
 </ul>
 
 <h4 id="response">Response<a class="headerlink" href="#response" title="Link to this section">&para;</a></h4>
+<p><strong>Standard Response (without message_search):</strong></p>
 <pre><code>{
   "success": true,
   "data": {
@@ -110,6 +118,53 @@
   }
 }
 </code></pre>
+
+<p><strong>Search Response (with message_search):</strong></p>
+<pre><code>{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "uuid": "encoded_uuid_here",
+        "name": "My Conversation",
+        "created_by": 1,
+        "created_at": "2024-01-01T00:00:00Z",
+        "updated_at": "2024-01-01T00:00:00Z",
+        "related_messages": [
+          {
+            "uuid": "message_uuid_here",
+            "content": "Message content that matches the search",
+            "sender_id": 1,
+            "sender": {
+              "id": 1,
+              "email": "user@example.com"
+            },
+            "relevance_score": 0.95,
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          }
+        ]
+      }
+    ],
+    "total": 5,
+    "page": 1,
+    "per_page": 10,
+    "total_pages": 1
+  }
+}
+</code></pre>
+
+<h4 id="message-search-details">Message Search Details<a class="headerlink" href="#message-search-details" title="Link to this section">&para;</a></h4>
+<p>When <code>message_search</code> is provided:</p>
+<ul>
+<li>The system generates an embedding vector for the search query using the configured embedding model</li>
+<li>Searches across all conversations the user has access to</li>
+<li>Finds the top 20 most similar messages based on vector similarity</li>
+<li>Groups results by conversation and includes them in the <code>related_messages</code> field</li>
+<li>Each message includes a <code>relevance_score</code> (0.0 to 1.0) indicating how closely it matches the search query</li>
+<li>Results are sorted by relevance (highest score first)</li>
+<li>Only conversations with matching messages are returned</li>
+</ul>
 
 <h3 id="get-conversation-by-uuid">Get Conversation by UUID<a class="headerlink" href="#get-conversation-by-uuid" title="Link to this section">&para;</a></h3>
 <p>Retrieve a specific conversation by its encoded UUID.</p>
