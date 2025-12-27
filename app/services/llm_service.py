@@ -10,6 +10,7 @@ from typing import Dict, Any, Optional, List, AsyncGenerator
 from app.core.config import settings
 # LLM Service uses database service for all model and provider data
 from app.services.ai_models_database_service import AiModelsDatabaseService
+import tiktoken
 from app.constants.token_constants import (
     DEFAULT_MAX_TOKENS, MAX_TOKEN_LIMITS, DEFAULT_TEMPERATURE,
     CONTEXT_WINDOW_BUFFER, CONTEXT_WINDOW_RATIO
@@ -114,6 +115,84 @@ class LLMService:
         if self.ai_models_service:
             return self.ai_models_service.get_max_tokens_for_model(model_name, provider)
         return 4000  # Default fallback
+    
+    def _count_tokens(self, text: str, model: str = "gpt-3.5-turbo") -> int:
+        """
+        Count tokens in text using tiktoken.
+        
+        Args:
+            text: Text to count tokens for
+            model: Model to use for tokenization (defaults to gpt-3.5-turbo)
+            
+        Returns:
+            int: Number of tokens
+        """
+        try:
+            encoding = tiktoken.encoding_for_model(model)
+            return len(encoding.encode(text))
+        except Exception:
+            # Fallback to approximate token count (roughly 4 characters per token)
+            return len(text) // 4
+    
+    def _calculate_token_counts(
+        self,
+        messages: List[Dict[str, str]],
+        output_text: str,
+        api_model_name: str,
+        usage: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, int]:
+        """
+        Calculate input and output token counts.
+        Uses API usage if available, otherwise falls back to tiktoken counting.
+        
+        Args:
+            messages: List of message dictionaries
+            output_text: Generated output text
+            api_model_name: API model name for tokenization
+            usage: Usage information from API response (if available)
+            
+        Returns:
+            Dict with input_tokens, output_tokens, total_tokens
+        """
+        # If API provides usage information, use it
+        if usage and isinstance(usage, dict):
+            input_tokens = usage.get("prompt_tokens") or usage.get("input_tokens") or 0
+            output_tokens = usage.get("completion_tokens") or usage.get("output_tokens") or 0
+            
+            if input_tokens > 0 and output_tokens > 0:
+                return {
+                    "input_tokens": int(input_tokens),
+                    "output_tokens": int(output_tokens),
+                    "total_tokens": int(usage.get("total_tokens") or (input_tokens + output_tokens))
+                }
+        
+        # Fallback: Count tokens using tiktoken
+        # Build input text from messages
+        input_text = ""
+        for msg in messages:
+            content = msg.get("content", "")
+            if content:
+                input_text += content + "\n"
+        
+        # Use gpt-3.5-turbo as default for tokenization (most common)
+        tokenization_model = "gpt-3.5-turbo"
+        if "gpt-4" in api_model_name.lower():
+            tokenization_model = "gpt-4"
+        elif "claude" in api_model_name.lower():
+            # Claude uses cl100k_base encoding (same as GPT-3.5/4)
+            tokenization_model = "gpt-3.5-turbo"
+        elif "gemini" in api_model_name.lower() or "gemini" in api_model_name:
+            # Gemini uses different tokenization, approximate with gpt-3.5-turbo
+            tokenization_model = "gpt-3.5-turbo"
+        
+        input_tokens = self._count_tokens(input_text, tokenization_model)
+        output_tokens = self._count_tokens(output_text, tokenization_model)
+        
+        return {
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "total_tokens": input_tokens + output_tokens
+        }
     
     def _is_gpt5_model(self, api_model_name: str) -> bool:
         """
@@ -372,10 +451,21 @@ class LLMService:
                 return {"error": f"Unsupported provider: {provider}"}
 
             if "error" not in result:
+                # Calculate token counts
+                token_counts = self._calculate_token_counts(
+                    messages=messages,
+                    output_text=result.get("text", ""),
+                    api_model_name=api_model_name,
+                    usage=result.get("usage")
+                )
+                
                 result.update({
                     "model_used": model_name,
                     "provider": provider,
-                    "api_model_name": api_model_name
+                    "api_model_name": api_model_name,
+                    "input_tokens": token_counts["input_tokens"],
+                    "output_tokens": token_counts["output_tokens"],
+                    "total_tokens": token_counts["total_tokens"]
                 })
             
             return result

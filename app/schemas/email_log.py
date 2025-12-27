@@ -51,3 +51,5 @@ class EmailLogListResponse(BaseModel):
     class Config:
         from_attributes = True
 
+
+

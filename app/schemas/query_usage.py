@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 from app.schemas.base import BaseModelResponse
 
@@ -87,4 +87,44 @@ class QueryUsageListResponse(BaseModel):
     page: int
     limit: int
     total_pages: int
+    message: str
+
+class DailyCreditsUsage(BaseModel):
+    """
+    Schema for daily credits usage entry.
+    """
+    date: str = Field(..., description="Date in ISO format (YYYY-MM-DD)")
+    credits_used: float = Field(..., description="Credits used on this date")
+
+class ModelUsage(BaseModel):
+    """
+    Schema for model usage entry.
+    """
+    model_name: str = Field(..., description="Model name")
+    percentage_used: float = Field(..., description="Percentage of total credits used by this model")
+
+class QueryUsageAnalyticsResponse(BaseModel):
+    """
+    Schema for query usage analytics response.
+    """
+    success: bool
+    data: dict = Field(..., description="Analytics data containing total_credits_used, total_queries, daily_credits_usage, and model_usage")
+    message: str
+
+class QueryUsageListItemResponse(BaseModel):
+    """
+    Schema for query usage list item response.
+    """
+    created_at: datetime = Field(..., description="Query usage creation timestamp")
+    model_name: str = Field(..., description="AI model name or 'Midora AI' for auto selection")
+    total_credits: float = Field(..., description="Total credits used")
+    total_cost: float = Field(..., description="Total cost")
+    subscription_plan_name: Optional[str] = Field(None, description="Linked subscription plan name")
+
+class QueryUsageListItemListResponse(BaseModel):
+    """
+    Schema for query usage list response with date range filtering.
+    """
+    success: bool
+    data: List[QueryUsageListItemResponse] = Field(..., description="List of query usage records")
     message: str

@@ -1,19 +1,22 @@
 from sqlalchemy.orm import Session
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, Optional, Tuple, List
 import logging
+from datetime import datetime
+from collections import defaultdict
 from app.repositories.query_usage_repository import QueryUsageRepository
 from app.repositories.message_repository import MessageRepository
 from app.repositories.ai_model_repository import AiModelRepository
 from app.repositories.subscription_repository import SubscriptionRepository
 from app.repositories.subscription_setting_repository import SubscriptionSettingRepository
-from app.schemas.query_usage import QueryUsageCreate, QueryUsageUpdate, QueryUsageResponse
+from app.schemas.query_usage import QueryUsageCreate, QueryUsageUpdate, QueryUsageResponse, QueryUsageListItemResponse, QueryUsageListItemListResponse
 from app.utils.response_handler import create_error_response
 from app.constants.error_types import (
     ERROR_QUERY_USAGE_NOT_FOUND, 
     ERROR_QUERY_USAGE_CREATION_FAILED,
     ERROR_QUERY_USAGE_UPDATE_FAILED,
     ERROR_QUERY_USAGE_DELETION_FAILED,
-    ERROR_AI_MODEL_NOT_FOUND
+    ERROR_AI_MODEL_NOT_FOUND,
+    ERROR_INVALID_INPUT
 )
 from app.models.query_usage import (
     STATUS_PENDING, STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED,
@@ -638,4 +641,181 @@ class QueryUsageService:
                 ERROR_QUERY_USAGE_UPDATE_FAILED,
                 f"Failed to update query usage with local LLM tokens: {str(e)}",
                 error_id="QUERY_USAGE_UPDATE_LOCAL_LLM_004"
+            )
+
+    def get_query_usage_analytics(
+        self, 
+        encoded_user_uuid: str, 
+        start_time: datetime, 
+        end_time: datetime
+    ) -> Dict[str, Any]:
+        """
+        Get query usage analytics for a user within a date range.
+        
+        Returns:
+            - Total credits used
+            - Total queries made
+            - Daily credits consumption list
+            - Model usage distribution list
+        
+        Args:
+            encoded_user_uuid: Encoded user UUID
+            start_time: Start datetime (inclusive)
+            end_time: End datetime (inclusive)
+            
+        Returns:
+            Dict containing success status and analytics data or error information
+        """
+        try:
+            if start_time >= end_time:
+                return create_error_response(
+                    ERROR_INVALID_INPUT,
+                    "Start time must be before end time",
+                    error_id="QUERY_USAGE_ANALYTICS_001"
+                )
+            
+            query_usages = self.usage_repo.get_query_usages_by_user_encoded_uuid_and_date_range(
+                encoded_user_uuid, start_time, end_time
+            )
+            
+            if not query_usages:
+                return {
+                    "success": True,
+                    "data": {
+                        "total_credits_used": 0.0,
+                        "total_queries": 0,
+                        "daily_credits_usage": [],
+                        "model_usage": []
+                    },
+                    "message": "No query usage records found for the specified date range"
+                }
+            
+            total_credits_used = 0.0
+            total_queries = len(query_usages)
+            daily_credits = defaultdict(float)
+            model_usage_count = defaultdict(float)
+            
+            for usage in query_usages:
+                credits = float(usage.total_credits) if usage.total_credits else 0.0
+                total_credits_used += credits
+                
+                date_key = usage.created_at.date().isoformat()
+                daily_credits[date_key] += credits
+                
+                model_name = "Midora AI"
+                if usage.model_selection_type == MODEL_SELECTION_MANUAL and usage.ai_model_id:
+                    ai_model = self.model_repo.get_model_by_id(usage.ai_model_id)
+                    if ai_model:
+                        model_name = ai_model.model_name
+                
+                model_usage_count[model_name] += credits
+            
+            daily_credits_list = [
+                {
+                    "date": date,
+                    "credits_used": round(credits, 2)
+                }
+                for date, credits in sorted(daily_credits.items())
+            ]
+            
+            total_model_credits = sum(model_usage_count.values())
+            model_usage_list = [
+                {
+                    "model_name": model_name,
+                    "percentage_used": round((credits / total_model_credits * 100) if total_model_credits > 0 else 0, 3)
+                }
+                for model_name, credits in sorted(
+                    model_usage_count.items(), 
+                    key=lambda x: x[1], 
+                    reverse=True
+                )
+            ]
+            
+            return {
+                "success": True,
+                "data": {
+                    "total_credits_used": round(total_credits_used, 2),
+                    "total_queries": total_queries,
+                    "daily_credits_usage": daily_credits_list,
+                    "model_usage": model_usage_list
+                },
+                "message": f"Retrieved analytics for {total_queries} queries"
+            }
+            
+        except Exception as e:
+            logger.error(f"Error retrieving query usage analytics: {str(e)}")
+            return create_error_response(
+                "INTERNAL_SERVER_ERROR",
+                f"Failed to retrieve query usage analytics: {str(e)}",
+                error_id="QUERY_USAGE_ANALYTICS_002"
+            )
+
+    def get_query_usage_list(
+        self,
+        encoded_user_uuid: str,
+        start_time: datetime,
+        end_time: datetime
+    ) -> Dict[str, Any]:
+        """
+        Get query usage list for a user within a date range.
+        
+        Returns list of query usage records with:
+        - created_at
+        - model_name (or 'Midora AI' for auto selection)
+        - total_credits
+        - total_cost
+        - subscription_plan_name
+        
+        Args:
+            encoded_user_uuid: Encoded user UUID
+            start_time: Start datetime (inclusive)
+            end_time: End datetime (inclusive)
+            
+        Returns:
+            Dict containing success status and list of query usage records or error information
+        """
+        try:
+            if start_time >= end_time:
+                return create_error_response(
+                    ERROR_INVALID_INPUT,
+                    "Start time must be before end time",
+                    error_id="QUERY_USAGE_LIST_001"
+                )
+            
+            query_usages = self.usage_repo.get_query_usages_by_user_encoded_uuid_and_date_range_with_relationships(
+                encoded_user_uuid, start_time, end_time
+            )
+            
+            result_list = []
+            for usage in query_usages:
+                model_name = "Midora AI"
+                if usage.model_selection_type == MODEL_SELECTION_MANUAL and usage.ai_model:
+                    model_name = usage.ai_model.model_name
+                
+                subscription_plan_name = None
+                if usage.subscription and usage.subscription.plan:
+                    subscription_plan_name = usage.subscription.plan.name
+                
+                result_list.append(
+                    QueryUsageListItemResponse(
+                        created_at=usage.created_at,
+                        model_name=model_name,
+                        total_credits=float(usage.total_credits) if usage.total_credits else 0.0,
+                        total_cost=float(usage.total_cost) if usage.total_cost else 0.0,
+                        subscription_plan_name=subscription_plan_name
+                    )
+                )
+            
+            return {
+                "success": True,
+                "data": result_list,
+                "message": f"Retrieved {len(result_list)} query usage records"
+            }
+            
+        except Exception as e:
+            logger.error(f"Error retrieving query usage list: {str(e)}")
+            return create_error_response(
+                "INTERNAL_SERVER_ERROR",
+                f"Failed to retrieve query usage list: {str(e)}",
+                error_id="QUERY_USAGE_LIST_002"
             )

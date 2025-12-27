@@ -1,42 +1,48 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
+from datetime import datetime
 from app.core.database import get_db
 from app.services.auth_service import AuthService
 from app.services.query_usage_service import QueryUsageService
-from app.schemas.query_usage import QueryUsageResponse, QueryUsageListResponse
+from app.schemas.query_usage import QueryUsageResponse, QueryUsageListResponse, QueryUsageAnalyticsResponse, QueryUsageListItemListResponse
 from app.constants.error_types import (
     ERROR_ADMIN_ACCESS_REQUIRED,
     ERROR_UNAUTHORIZED,
-    ERROR_DATA_ACCESS_DENIED
+    ERROR_DATA_ACCESS_DENIED,
+    ERROR_INVALID_INPUT
 )
 from app.utils.response_handler import create_error_response
 
-router = APIRouter(prefix="/query-usage", tags=["Query Usage Management"])
+router = APIRouter()
 security = HTTPBearer()
 
-@router.get("/user/{user_uuid}", response_model=QueryUsageListResponse, summary="Get user query usage records")
-async def get_user_query_usages(
-    user_uuid: str,
-    page: int = Query(1, ge=1, description="Page number (1-based)"),
-    limit: int = Query(20, ge=1, le=100, description="Number of records per page"),
+@router.get("/analytics", response_model=QueryUsageAnalyticsResponse, summary="Get user query usage analytics")
+async def get_user_query_usage_analytics(
+    start_time: datetime = Query(..., description="Start datetime (ISO format)"),
+    end_time: datetime = Query(..., description="End datetime (ISO format)"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
     """
-    Get query usage records for a specific user with pagination.
+    Get query usage analytics for the authenticated user within a date range.
     
-    Accessible by both admin and normal users. Normal users can only access their own usage records.
+    Returns:
+        - Total credits used
+        - Total queries made
+        - Daily credits consumption list
+        - Model usage distribution list
+    
+    Accessible by authenticated users. Users can only access their own analytics.
     
     Args:
-        user_uuid: Encoded user UUID
-        page: Page number (1-based)
-        limit: Number of records per page (1-100)
+        start_time: Start datetime (ISO format, inclusive)
+        end_time: End datetime (ISO format, inclusive)
         credentials: HTTP Bearer token credentials
         db: Database session
         
     Returns:
-        Paginated query usage data
+        Query usage analytics data
     """
     auth_service = AuthService(db)
     user_info = auth_service.require_admin_or_user_access(credentials.credentials)
@@ -46,26 +52,34 @@ async def get_user_query_usages(
             status_code=403,
             detail=create_error_response(
                 ERROR_UNAUTHORIZED,
-                "Authentication required to access query usage records",
-                error_id="QUERY_USAGE_GET_001"
+                "Authentication required to access query usage analytics",
+                error_id="QUERY_USAGE_ANALYTICS_001"
             )
         )
     
-    # Check if user is accessing their own data or is admin
-    if user_info.get("user_type") != "admin":
-        # For normal users, they can only access their own data
-        if user_info.get("uuid") != user_uuid:
-            raise HTTPException(
-                status_code=403,
-                detail=create_error_response(
-                    ERROR_DATA_ACCESS_DENIED,
-                    "You can only access your own query usage records",
-                    error_id="QUERY_USAGE_GET_002"
-                )
+    if start_time >= end_time:
+        raise HTTPException(
+            status_code=400,
+            detail=create_error_response(
+                ERROR_INVALID_INPUT,
+                "Start time must be before end time",
+                error_id="QUERY_USAGE_ANALYTICS_002"
             )
+        )
+    
+    user_uuid = user_info.get("uuid")
+    if not user_uuid:
+        raise HTTPException(
+            status_code=403,
+            detail=create_error_response(
+                ERROR_UNAUTHORIZED,
+                "User UUID not found in authentication token",
+                error_id="QUERY_USAGE_ANALYTICS_003"
+            )
+        )
     
     query_usage_service = QueryUsageService(db)
-    result = query_usage_service.get_query_usages_by_user(user_uuid, page, limit)
+    result = query_usage_service.get_query_usage_analytics(user_uuid, start_time, end_time)
     
     if not result["success"]:
         error = result.get("error", {})
@@ -74,26 +88,37 @@ async def get_user_query_usages(
             detail=error
         )
     
-    return QueryUsageListResponse(**result)
+    return QueryUsageAnalyticsResponse(**result)
 
-@router.get("/user/{user_uuid}/statistics", summary="Get user query usage statistics")
-async def get_user_query_usage_statistics(
-    user_uuid: str,
+@router.get("/list", response_model=QueryUsageListItemListResponse, summary="Get user query usage list")
+async def get_user_query_usage_list(
+    start_time: datetime = Query(..., description="Start datetime (ISO format)"),
+    end_time: datetime = Query(..., description="End datetime (ISO format)"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
     """
-    Get query usage statistics for a specific user.
+    Get query usage list for the authenticated user within a date range.
     
-    Accessible by both admin and normal users. Normal users can only access their own statistics.
+    Returns list of query usage records with:
+    - created_at
+    - model_name (or 'Midora AI' for auto selection)
+    - total_credits
+    - total_cost
+    - subscription_plan_name
+    
+    Records are sorted in descending order by created_at.
+    
+    Accessible by authenticated users. Users can only access their own query usage records.
     
     Args:
-        user_uuid: Encoded user UUID
+        start_time: Start datetime (ISO format, inclusive)
+        end_time: End datetime (ISO format, inclusive)
         credentials: HTTP Bearer token credentials
         db: Database session
         
     Returns:
-        Query usage statistics
+        Query usage list data
     """
     auth_service = AuthService(db)
     user_info = auth_service.require_admin_or_user_access(credentials.credentials)
@@ -103,26 +128,34 @@ async def get_user_query_usage_statistics(
             status_code=403,
             detail=create_error_response(
                 ERROR_UNAUTHORIZED,
-                "Authentication required to access query usage statistics",
-                error_id="QUERY_USAGE_STATS_001"
+                "Authentication required to access query usage list",
+                error_id="QUERY_USAGE_LIST_003"
             )
         )
     
-    # Check if user is accessing their own data or is admin
-    if user_info.get("user_type") != "admin":
-        # For normal users, they can only access their own data
-        if user_info.get("uuid") != user_uuid:
-            raise HTTPException(
-                status_code=403,
-                detail=create_error_response(
-                    ERROR_DATA_ACCESS_DENIED,
-                    "You can only access your own query usage statistics",
-                    error_id="QUERY_USAGE_STATS_002"
-                )
+    if start_time >= end_time:
+        raise HTTPException(
+            status_code=400,
+            detail=create_error_response(
+                ERROR_INVALID_INPUT,
+                "Start time must be before end time",
+                error_id="QUERY_USAGE_LIST_004"
             )
+        )
+    
+    user_uuid = user_info.get("uuid")
+    if not user_uuid:
+        raise HTTPException(
+            status_code=403,
+            detail=create_error_response(
+                ERROR_UNAUTHORIZED,
+                "User UUID not found in authentication token",
+                error_id="QUERY_USAGE_LIST_005"
+            )
+        )
     
     query_usage_service = QueryUsageService(db)
-    result = query_usage_service.get_query_usage_statistics(user_uuid)
+    result = query_usage_service.get_query_usage_list(user_uuid, start_time, end_time)
     
     if not result["success"]:
         error = result.get("error", {})
@@ -131,4 +164,4 @@ async def get_user_query_usage_statistics(
             detail=error
         )
     
-    return result
+    return QueryUsageListItemListResponse(**result)

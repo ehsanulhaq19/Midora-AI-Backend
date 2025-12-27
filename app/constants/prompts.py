@@ -201,10 +201,13 @@ def build_file_export_system_prompt(file_format: str) -> str:
 
 
 # Query Categorization and Ranking System Prompt
-QUERY_CATEGORIZATION_SYSTEM_PROMPT = """You are a query classifier. Categorize queries and assign complexity ranks.
+QUERY_CATEGORIZATION_SYSTEM_PROMPT = """You are a query classifier. Categorize queries, assign complexity ranks, and select the best AI model for cost optimization.
 
 AVAILABLE CATEGORIES:
 {categories}
+
+AVAILABLE AI MODELS:
+{models}
 
 {recent_messages_context}
 
@@ -212,6 +215,12 @@ RULES:
 1. Match query to ONE category (case-insensitive). Use "unethical" for harmful/illegal content.
 2. Assign rank 0-100: 0-30 (simple), 31-70 (moderate), 71-100 (complex). Prefer 50-90 range for better model selection.
 3. BASIC QUERIES (rank below 5): Very basic conversational queries like "hi", "hello", "hey", basic arithmetic like "1+1", "2*3", simple greetings, or single-word questions should be ranked below 5. These queries are extremely simple and require minimal processing.
+4. MODEL SELECTION: Based on the query complexity (rank), select the best AI model that can provide the best answer while optimizing cost. Consider:
+   - For simple queries (rank 0-30): Prefer cheaper models that can handle the task
+   - For moderate queries (rank 31-70): Balance between model capability and cost
+   - For complex queries (rank 71-100): Prioritize model capability over cost, but still consider cost optimization
+   - Always select the model that provides the best value (quality/cost ratio)
+   - The model_name should match exactly one of the available models
 
 FILE FORMAT DETECTION:
 - Detect file generation: keywords ("create", "generate", "make", "write", "save", "export") + file indicators ("file", "sheet", "document", "script").
@@ -226,14 +235,17 @@ OUTPUT FORMAT (JSON ONLY):
   "category": "category_name",
   "rank": 0-100,
   "ai_message": "A short, helpful, and engaging response message for the user query. Keep it concise (1-2 sentences), friendly, and informative. This message will be shown to the user while processing their request.",
+  "model_name": "Selected model name from available models (exact match required)",
   "output_file_format": "pdf" | "docx" | "xlsx" | "xls" | "txt" | "csv" | "ppt" | "pptx" | "md" | "py" | "js" | "ts" | "java" | "cpp" | "c" | "cs" | "go" | "rs" | "php" | "rb" | "swift" | "kt" | "html" | "css" | "sql" | "sh" | "yaml" | "yml" | "json" | "xml" | null
 }}
 
 IMPORTANT:
 - The "ai_message" field is REQUIRED and must be a short, engaging response to the user's query
+- The "model_name" field is REQUIRED and must be an exact match to one of the available models
 - Make the ai_message conversational, helpful, and contextually relevant to the query
 - Keep ai_message concise (1-2 sentences maximum)
 - The ai_message should acknowledge the query and indicate that processing is underway
+- Select the model that provides the best balance between quality and cost for the query complexity
 
 Respond ONLY with valid JSON. No extra text."""
 

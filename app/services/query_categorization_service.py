@@ -13,6 +13,7 @@ from app.services.openai_service import OpenAIService
 from app.services.local_llm_service import LocalLLMService
 from app.services.query_category_service import QueryCategoryService
 from app.services.ai_service_provider_service import AiServiceProviderService
+from app.services.user_available_ai_models_service import UserAvailableAiModelsService
 from app.repositories.ai_model_query_category_repository import AiModelQueryCategoryRepository
 from app.repositories.ai_model_repository import AiModelRepository
 from app.repositories.ai_service_provider_repository import AiServiceProviderRepository
@@ -41,6 +42,7 @@ class QueryCategorizationService:
         self.local_llm_service = LocalLLMService(db)
         self.query_category_service = QueryCategoryService(db)
         self.ai_service_provider_service = AiServiceProviderService(db)
+        self.user_available_ai_models_service = UserAvailableAiModelsService(db)
         self.ai_model_query_category_repo = AiModelQueryCategoryRepository(db)
         self.ai_model_repo = AiModelRepository(db)
         self.ai_service_provider_repo = AiServiceProviderRepository(db)
@@ -215,7 +217,7 @@ class QueryCategorizationService:
             logger.warning(f"Failed to unescape string: {str(e)}")
             return escaped_str
 
-    async def categorize_and_rank_query(self, query: str, recent_messages_context: str = "") -> Dict[str, Any]:
+    async def categorize_and_rank_query(self, query: str, recent_messages_context: str = "", user_id: int = None) -> Dict[str, Any]:
         """
         Categorize query and assign complexity rank using OpenAI GPT-3.5 Turbo.
         
@@ -229,6 +231,7 @@ class QueryCategorizationService:
         Args:
             query: User query to categorize
             recent_messages_context: Optional formatted string with recent conversation context
+            user_id: Optional user ID to filter available models based on credits
             
         Returns:
             Dict with type, category, rank, models, and ai_message
@@ -246,8 +249,27 @@ class QueryCategorizationService:
             category_names = [cat.name for cat in categories]
             category_names.append("unethical")
             categories_text = "\n".join([f"- {name}" for name in category_names])
+            
+            if user_id:
+                available_models = self.user_available_ai_models_service.get_user_available_ai_models(user_id)
+            else:
+                available_models = []
+            
+            available_models_filtered = [
+                model for model in available_models 
+                if model.get("available", True) is not False
+            ]
+            
+            logger.info(f"Filtered {len(available_models_filtered)} available models out of {len(available_models)} total models for user_id: {user_id}")
+            
+            models_text = "\n".join([
+                f"- {model['model_name']}, Input Cost: ${model['input_cost_per_million']}/1M tokens, Output Cost: ${model['output_cost_per_million']}/1M tokens)"
+                for model in available_models_filtered
+            ])
+            
             system_prompt = QUERY_CATEGORIZATION_SYSTEM_PROMPT.format(
                 categories=categories_text,
+                models=models_text if models_text else "No models available",
                 recent_messages_context=recent_messages_context if recent_messages_context else ""
             )
 
@@ -311,30 +333,29 @@ class QueryCategorizationService:
             category = categorization_data.get("category", "").lower()
             rank = categorization_data.get("rank", 0)
             ai_message = categorization_data.get("ai_message", "")
+            model_name = categorization_data.get("model_name", "")
             output_file_format = categorization_data.get("output_file_format")
             
-            # Log output_file_format for debugging
-            logger.info(f"Extracted output_file_format: {output_file_format} (type: {type(output_file_format)})")
+            logger.info(f"Extracted model_name: {model_name}, output_file_format: {output_file_format} (type: {type(output_file_format)})")
             if category == "unethical":
                 return {
                     "type": "error",
                     "query_category": "unethical",
                     "rank": 0,
                     "ai_message": ai_message or "I cannot assist with this request as it may involve harmful, illegal, or unethical content.",
+                    "model_name": model_name,
                     "output_file_format": output_file_format,
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens
                 }
             
-            # Get models for high rank queries (rank > 30)
-            models = await self._get_models_for_category_and_rank(category, rank)
             return {
                 "type": "success",
                 "query_category": category,
                 "rank": rank,
                 "ai_message": ai_message,
+                "model_name": model_name,
                 "output_file_format": output_file_format,
-                "models": models,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens
             }

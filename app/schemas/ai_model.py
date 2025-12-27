@@ -42,6 +42,7 @@ class AiModelResponse(AiModelBase, BaseResponseSchema):
     image_path: Optional[str] = None
     is_fallback_model: bool = False
     is_default_model: bool = False
+    available: Optional[bool] = True
 
 
 class AiModelListResponse(BaseModel):

@@ -65,9 +65,11 @@ class PaymentRepository:
             subscription_id: Subscription's internal ID
             
         Returns:
-            List[Payment]: List of payment objects for the subscription
+            List[Payment]: List of payment objects for the subscription ordered by created_at desc
         """
-        return self.db.query(Payment).filter(Payment.subscription_id == subscription_id).all()
+        return self.db.query(Payment).filter(
+            Payment.subscription_id == subscription_id
+        ).order_by(Payment.created_at.desc()).all()
 
     def create_payment(self, payment_data: PaymentCreate) -> Payment:
         """
@@ -91,7 +93,8 @@ class PaymentRepository:
             provider_type=payment_data.provider_type,
             provider_subscription_id=payment_data.provider_subscription_id,
             provider_status=payment_data.provider_status,
-            response_payload=payment_data.response_payload
+            response_payload=payment_data.response_payload,
+            user_payment_method_id=payment_data.user_payment_method_id
         )
         self.db.add(db_payment)
         self.db.commit()

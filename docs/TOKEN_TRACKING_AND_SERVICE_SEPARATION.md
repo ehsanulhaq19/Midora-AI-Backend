@@ -16,10 +16,7 @@ Enhanced the AI content streaming system with comprehensive token tracking from 
 - `generate_stream()`: Main orchestration
 - `_handle_manual_mode()`: Manual mode flow
 - `_handle_auto_mode()`: Auto mode flow
-- `_handle_unethical_query()`: Unethical query streaming
-- `_handle_low_rank_query()`: Low rank streaming
-- `_handle_high_rank_query()`: High rank streaming with model iteration
-- `_handle_fallback_query()`: Fallback streaming
+- `_handle_very_low_rank_query()`: Very low rank (≤ 5) streaming
 
 **Logic Included**:
 - ✅ Stream message formatting
@@ -191,13 +188,14 @@ async def _handle_auto_mode(...):
     categorization_input_tokens = result.get("input_tokens", 0)
     categorization_output_tokens = result.get("output_tokens", 0)
     
-    # Pass to handlers
-    async for chunk in self._handle_low_rank_query(
-        ...,
-        categorization_input_tokens,
-        categorization_output_tokens
-    ):
-        yield chunk
+    # Pass to handler if rank is very low
+    if rank <= 5:
+        async for chunk in self._handle_very_low_rank_query(
+            ...,
+            categorization_input_tokens,
+            categorization_output_tokens
+        ):
+            yield chunk
 ```
 
 #### All Handlers Updated

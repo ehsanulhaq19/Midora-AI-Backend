@@ -131,24 +131,6 @@ class AIRoutingService:
                 f"Failed to generate content: {str(e)}"
             )
 
-    def _handle_unethical_query(self, query: str) -> Dict[str, Any]:
-        """
-        Handle unethical queries by returning an appropriate response
-        
-        Args:
-            query: User query
-            
-        Returns:
-            Response indicating the query cannot be processed
-        """
-        return {
-            "success": False,
-            "error": {
-                "error_type": "UNETHICAL_QUERY",
-                "message": "I cannot assist with this request as it may involve harmful, illegal, or unethical content."
-            }
-        }
-
     async def try_generate_with_model(self, model_info: Dict[str, Any], user_query: str, max_output_tokens: int = None, system_prompt: Optional[str] = None) -> Dict[str, Any]:
         """
         Try to generate content with a specific model.
@@ -358,26 +340,27 @@ class AIRoutingService:
 
     async def generate_content_stream(self, user_query: str, ai_model_uuid: str = None, max_output_tokens: int = None, system_prompt: Optional[str] = None, categorization_result: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
-        Generate streaming content with ranking-based model selection.
+        Generate streaming content with model selection.
         
         Flow:
         1. If ai_model_uuid is provided, use that specific model
-        2. If not provided:
-           a. Categorize and rank query using DeepSeek
-           b. If unethical: Return error with ai_message
-           c. If rank ≤ 30: Return ai_message directly (no streaming)
-           d. If rank > 30: Try models in ranking order, fallback to ai_message if all fail
+        2. If not provided, check for model_name in categorization_result
+           a. If model_name is provided, use that model
+           b. If not provided, return low_rank_direct_answer with ai_message
         
         Args:
             user_query: User query
             ai_model_uuid: Optional encoded UUID of specific AI model to use
             max_output_tokens: Maximum tokens for response (optional)
+            system_prompt: Optional system prompt
+            categorization_result: Optional categorization result containing model_name
             
         Returns:
             Dict containing stream generator and metadata or direct response
         """
         try:
-            # Flow 1: Use specific model if UUID is provided
+            from app.services.uuid_service import uuid_service
+            
             if ai_model_uuid:
                 model_result = self._get_model_by_uuid(ai_model_uuid)
                 if not model_result.get("success"):
@@ -386,7 +369,7 @@ class AIRoutingService:
                 model = model_result["model"]
                 provider = model_result["provider"]
                 
-                category = categorization_result.get("query_category", "general")
+                category = categorization_result.get("query_category", "general") if categorization_result else "general"
                 
                 stream_generator = self._generate_stream_with_provider(
                     provider=provider.name,
@@ -396,84 +379,73 @@ class AIRoutingService:
                     system_prompt=system_prompt
                 )
                 
-                from app.services.uuid_service import uuid_service
                 return {
+                    "success": True,
                     "stream": stream_generator,
                     "query_category": category,
                     "selected_provider": provider.name,
                     "selected_model": model.model_name,
                     "selected_model_uuid": uuid_service.encode_uuid(model.uuid) if model.uuid else None,
                     "model_used": model.model_name,
-                    "rank": categorization_result.get("rank", 0)
+                    "rank": categorization_result.get("rank", 0) if categorization_result else 0
                 }
             
-            result_type = categorization_result.get("type")
+            if not categorization_result:
+                openai_info = self.query_categorization_service.get_default_openai_model()
+                return {
+                    "success": True,
+                    "type": "low_rank_direct_answer",
+                    "content": "I apologize, but I'm unable to process your request. Please try again.",
+                    "query_category": "general",
+                    "selected_provider": openai_info.get("provider_name", "OpenAI"),
+                    "selected_model": openai_info.get("model_name", "GPT-3.5 Turbo"),
+                    "rank": 0
+                }
+            
+            model_name = categorization_result.get("model_name")
             query_category = categorization_result.get("query_category", "general")
             rank = categorization_result.get("rank", 0)
             ai_message = categorization_result.get("ai_message", "")
-            models = categorization_result.get("models", [])
-            input_tokens = categorization_result.get("input_tokens", 0)
-            output_tokens = categorization_result.get("output_tokens", 0)
-            output_file_format = categorization_result.get("output_file_format", None)
+            output_file_format = categorization_result.get("output_file_format")
+            
+            if model_name:
+                from app.repositories.ai_model_repository import AiModelRepository
+                model_repo = AiModelRepository(self.db_session)
+                model = model_repo.get_model_by_name(model_name)
+                if model and model.is_active:
+                    provider_name = model.provider
+                    stream_generator = self._generate_stream_with_provider(
+                        provider=provider_name,
+                        query=user_query,
+                        max_tokens=max_output_tokens,
+                        model_name=model.model_name,
+                        system_prompt=system_prompt
+                    )
+                    
+                    return {
+                        "success": True,
+                        "stream": stream_generator,
+                        "query_category": query_category,
+                        "selected_provider": provider_name,
+                        "selected_model": model.model_name,
+                        "selected_model_uuid": uuid_service.encode_uuid(model.uuid) if model.uuid else None,
+                        "model_used": model.model_name,
+                        "rank": rank,
+                        "output_file_format": output_file_format
+                    }
             
             openai_info = self.query_categorization_service.get_default_openai_model()
-            
-            # a) Unethical query
-            if result_type == "error":
-                return {
-                    "type": "error_unethical",
-                    "error": ai_message,
-                    "is_unethical": True,
-                    "query_category": query_category,
-                    "selected_provider": openai_info.get("provider_name", "OpenAI"),
-                    "selected_model": openai_info.get("model_name", "GPT-3.5 Turbo"),
-                    "rank": rank,
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens,
-                    "output_file_format": output_file_format
-                }
-            
-            # b) Low rank (≤ 30) - Return OpenAI answer directly
-            if result_type == "success_low_rank" or rank <= 30:
-                return {
-                    "type": "low_rank_direct_answer",
-                    "content": ai_message,
-                    "query_category": query_category,
-                    "selected_provider": openai_info.get("provider_name", "OpenAI"),
-                    "selected_model": openai_info.get("model_name", "GPT-3.5 Turbo"),
-                    "model_used": openai_info.get("model_name", "GPT-3.5 Turbo"),
-                    "rank": rank,
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens,
-                    "output_file_format": output_file_format
-                }
-            print("-----------models-------", models)
-            # c) High rank (> 30) - Try models in order
-            if models and len(models) > 0:
-                return {
-                    "type": "model_list",
-                    "models": models,
-                    "query_category": query_category,
-                    "rank": rank,
-                    "fallback_message": ai_message,
-                    "user_query": user_query,
-                    "max_output_tokens": max_output_tokens,
-                    "input_tokens": input_tokens,
-                    "output_tokens": output_tokens,
-                    "output_file_format": output_file_format
-                }
-            
-            # d) No models available - Return fallback message
             return {
-                "type": "fallback",
-                "content": ai_message if ai_message else "I apologize, but I'm unable to find a suitable model for your request. Please try again or rephrase your question.",
+                "success": True,
+                "type": "low_rank_direct_answer",
+                "content": ai_message,
                 "query_category": query_category,
                 "selected_provider": openai_info.get("provider_name", "OpenAI"),
                 "selected_model": openai_info.get("model_name", "GPT-3.5 Turbo"),
                 "model_used": openai_info.get("model_name", "GPT-3.5 Turbo"),
                 "rank": rank,
-                "input_tokens": input_tokens,
-                "output_tokens": output_tokens,
+                "input_tokens": categorization_result.get("input_tokens", 0),
+                "output_tokens": categorization_result.get("output_tokens", 0),
                 "output_file_format": output_file_format
             }
             

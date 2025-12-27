@@ -24,6 +24,7 @@ from app.models.project_embedding import ProjectEmbedding
 from app.models.subscription_plan import SubscriptionPlan, ApiAccessType
 from app.models.subscription import Subscription, SubscriptionStatus, BillingCycle
 from app.models.payment import Payment, PaymentStatus, PaymentMethod, PaymentProvider
+from app.models.user_payment_method import UserPaymentMethod, PaymentMethodType
 from app.models.subscription_history import SubscriptionHistory, SubscriptionAction
 from app.models.ai_model_estimate import AiModelEstimate
 from app.models.subscription_setting import SubscriptionSetting
@@ -43,6 +44,7 @@ __all__ = [
     "Project", "ProjectFile", "ProjectConversation", "ProjectEmbedding",
     "SubscriptionPlan", "ApiAccessType", "Subscription", "SubscriptionStatus", "BillingCycle",
     "Payment", "PaymentStatus", "PaymentMethod", "PaymentProvider",
+    "UserPaymentMethod", "PaymentMethodType",
     "SubscriptionHistory", "SubscriptionAction", "AiModelEstimate",
     "SubscriptionSetting", "UserCredits",
     "Invoice", "InvoiceType", "InvoiceSubscription",

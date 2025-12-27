@@ -1,6 +1,9 @@
+import logging
 from sqlalchemy.orm import Session
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from app.repositories.ai_service_provider_repository import AiServiceProviderRepository
+
+logger = logging.getLogger(__name__)
 from app.schemas.ai_service_provider import (
     AiServiceProviderCreate, AiServiceProviderUpdate, AiServiceProviderResponse,
     AiServiceProviderListResponse, AiServiceProviderDetailResponse
@@ -220,15 +223,64 @@ class AiServiceProviderService:
                 f"Failed to get default model for provider: {str(e)}"
             )
 
-    def get_all_service_providers_with_active_models(self) -> Dict[str, Any]:
+    def get_all_service_providers_with_active_models(self, user_id: Optional[int] = None) -> Dict[str, Any]:
         """
         Get all AI service providers with their active models in a single database operation.
+        Includes availability status for each model based on user credits if user_id is provided.
         
+        Args:
+            user_id: Optional user ID to check model availability based on credits
+            
         Returns:
             Dict containing success status and list of providers with their active models or error information
         """
         try:
             providers_data = self.provider_repo.get_all_service_providers_with_active_models()
+            
+            if user_id:
+                from app.services.user_available_ai_models_service import UserAvailableAiModelsService
+                user_models_service = UserAvailableAiModelsService(self.db)
+                user_available_models = user_models_service.get_user_available_ai_models(user_id)
+                
+                available_models_dict = {}
+                for model in user_available_models:
+                    model_uuid = model.get("uuid")
+                    encoded_model_uuid = model.get("encoded_uuid")
+                    if model_uuid:
+                        available_models_dict[encoded_model_uuid] = {
+                            "available": model.get("available", True)
+                        }
+                
+                for provider in providers_data:
+                    if "active_models" in provider:
+                        updated_models = []
+                        for model in provider["active_models"]:
+                            try:
+                                if hasattr(model, 'model_dump'):
+                                    model_dict = model.model_dump()
+                                elif hasattr(model, 'dict'):
+                                    model_dict = model.dict()
+                                elif isinstance(model, dict):
+                                    model_dict = model.copy()
+                                else:
+                                    model_dict = {}
+                                
+                                model_uuid = model_dict.get("uuid")
+                                if model_uuid and model_uuid in available_models_dict:
+                                    model_dict["available"] = available_models_dict[model_uuid]["available"]
+                                else:
+                                    model_dict["available"] = True
+                                
+                                updated_models.append(model_dict)
+                            except Exception as e:
+                                logger.error(f"Error processing model for availability: {str(e)}")
+                                if isinstance(model, dict):
+                                    model_dict = model.copy()
+                                else:
+                                    model_dict = {}
+                                model_dict["available"] = True
+                                updated_models.append(model_dict)
+                        provider["active_models"] = updated_models
             
             return {
                 "success": True,

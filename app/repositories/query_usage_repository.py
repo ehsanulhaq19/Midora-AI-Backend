@@ -1,9 +1,12 @@
-from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import desc, and_
 from app.models.query_usage import QueryUsage
+from app.models.subscription import Subscription
 from app.schemas.query_usage import QueryUsageCreate, QueryUsageUpdate
 from typing import Optional, List, Dict, Any
 from app.services.uuid_service import uuid_service
+from app.repositories.user_repository import UserRepository
+from datetime import datetime
 
 class QueryUsageRepository:
     """
@@ -21,6 +24,7 @@ class QueryUsageRepository:
             db: SQLAlchemy database session
         """
         self.db = db
+        self.user_repo = UserRepository(db)
 
     def create_query_usage(self, usage_data: QueryUsageCreate) -> QueryUsage:
         """
@@ -78,8 +82,11 @@ class QueryUsageRepository:
         Returns:
             List[QueryUsage]: List of query usage instances
         """
+        user = self.user_repo.get_user_by_uuid(user_uuid)
+        if not user:
+            return []
         return self.db.query(QueryUsage)\
-            .filter(QueryUsage.user_id == user_uuid)\
+            .filter(QueryUsage.user_id == user.id)\
             .order_by(desc(QueryUsage.created_at))\
             .offset(skip)\
             .limit(limit)\
@@ -154,7 +161,10 @@ class QueryUsageRepository:
         Returns:
             int: Total count of query usages
         """
-        return self.db.query(QueryUsage).filter(QueryUsage.user_id == user_uuid).count()
+        user = self.user_repo.get_user_by_uuid(user_uuid)
+        if not user:
+            return 0
+        return self.db.query(QueryUsage).filter(QueryUsage.user_id == user.id).count()
 
     def get_total_query_usages_by_user_encoded_uuid(self, encoded_user_uuid: str) -> int:
         """
@@ -237,3 +247,119 @@ class QueryUsageRepository:
             int: Total count of query usages
         """
         return self.db.query(QueryUsage).count()
+
+    def get_query_usages_by_user_and_date_range(
+        self, 
+        user_uuid: str, 
+        start_time: datetime, 
+        end_time: datetime
+    ) -> List[QueryUsage]:
+        """
+        Get query usages for a specific user within a date range.
+        
+        Args:
+            user_uuid: User UUID
+            start_time: Start datetime (inclusive)
+            end_time: End datetime (inclusive)
+            
+        Returns:
+            List[QueryUsage]: List of query usage instances within the date range
+        """
+        user = self.user_repo.get_user_by_uuid(user_uuid)
+        if not user:
+            return []
+        return self.db.query(QueryUsage)\
+            .filter(
+                and_(
+                    QueryUsage.user_id == user.id,
+                    QueryUsage.created_at >= start_time,
+                    QueryUsage.created_at <= end_time
+                )
+            )\
+            .order_by(desc(QueryUsage.created_at))\
+            .all()
+
+    def get_query_usages_by_user_encoded_uuid_and_date_range(
+        self, 
+        encoded_user_uuid: str, 
+        start_time: datetime, 
+        end_time: datetime
+    ) -> List[QueryUsage]:
+        """
+        Get query usages for a specific user by encoded UUID within a date range.
+        
+        Args:
+            encoded_user_uuid: Encoded user UUID
+            start_time: Start datetime (inclusive)
+            end_time: End datetime (inclusive)
+            
+        Returns:
+            List[QueryUsage]: List of query usage instances within the date range
+        """
+        try:
+            original_user_uuid = uuid_service.decode_uuid(encoded_user_uuid)
+            return self.get_query_usages_by_user_and_date_range(
+                original_user_uuid, start_time, end_time
+            )
+        except ValueError:
+            return []
+
+    def get_query_usages_by_user_and_date_range_with_relationships(
+        self, 
+        user_uuid: str, 
+        start_time: datetime, 
+        end_time: datetime
+    ) -> List[QueryUsage]:
+        """
+        Get query usages for a specific user within a date range with relationships loaded.
+        
+        Args:
+            user_uuid: User UUID
+            start_time: Start datetime (inclusive)
+            end_time: End datetime (inclusive)
+            
+        Returns:
+            List[QueryUsage]: List of query usage instances within the date range with relationships loaded
+        """
+        user = self.user_repo.get_user_by_uuid(user_uuid)
+        if not user:
+            return []
+        return self.db.query(QueryUsage)\
+            .options(
+                joinedload(QueryUsage.subscription).joinedload(Subscription.plan),
+                joinedload(QueryUsage.ai_model)
+            )\
+            .filter(
+                and_(
+                    QueryUsage.user_id == user.id,
+                    QueryUsage.created_at >= start_time,
+                    QueryUsage.created_at <= end_time
+                )
+            )\
+            .order_by(desc(QueryUsage.created_at))\
+            .all()
+
+    def get_query_usages_by_user_encoded_uuid_and_date_range_with_relationships(
+        self, 
+        encoded_user_uuid: str, 
+        start_time: datetime, 
+        end_time: datetime
+    ) -> List[QueryUsage]:
+        """
+        Get query usages for a specific user by encoded UUID within a date range with relationships loaded.
+        
+        Args:
+            encoded_user_uuid: Encoded user UUID
+            start_time: Start datetime (inclusive)
+            end_time: End datetime (inclusive)
+            
+        Returns:
+            List[QueryUsage]: List of query usage instances within the date range with relationships loaded
+        """
+        try:
+            original_user_uuid = uuid_service.decode_uuid(encoded_user_uuid)
+            return self.get_query_usages_by_user_and_date_range_with_relationships(
+                original_user_uuid, start_time, end_time
+            )
+        except ValueError:
+            return []

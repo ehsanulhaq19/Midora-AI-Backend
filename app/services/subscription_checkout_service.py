@@ -8,9 +8,19 @@ from app.repositories.subscription_plan_repository import SubscriptionPlanReposi
 from app.repositories.payment_repository import PaymentRepository
 from app.repositories.subscription_history_repository import SubscriptionHistoryRepository
 from app.repositories.user_credits_repository import UserCreditsRepository
+from app.repositories.user_payment_method_repository import UserPaymentMethodRepository
 from app.services.payment_gateway.payment_service import PaymentService
 from app.services.email_service import EmailService
 from app.services.uuid_service import uuid_service
+from app.schemas.user_payment_method import UserPaymentMethodCreate
+from app.models.user_payment_method import PaymentMethodType
+from app.constants.error_types import (
+    ERROR_SUBSCRIPTION_NOT_FOUND,
+    ERROR_SUBSCRIPTION_PLAN_NOT_FOUND,
+    ERROR_PAYMENT_FAILED,
+    ERROR_INVALID_INPUT,
+    ERROR_USER_PAYMENT_METHOD_NOT_FOUND
+)
 from app.schemas.subscription import SubscriptionCreate, SubscriptionUpdate, SubscriptionResponse
 from app.schemas.subscription_plan import SubscriptionPlanResponse
 from app.schemas.payment import PaymentCreate
@@ -52,6 +62,7 @@ class SubscriptionCheckoutService:
         self.payment_repo = PaymentRepository(db)
         self.history_repo = SubscriptionHistoryRepository(db)
         self.credits_repo = UserCreditsRepository(db)
+        self.payment_method_repo = UserPaymentMethodRepository(db)
         self.payment_service = PaymentService()
         self.email_service = EmailService(db)
     
@@ -60,7 +71,8 @@ class SubscriptionCheckoutService:
         user_id: int,
         plan_uuid: str,
         billing_cycle: str,
-        payment_method_id: str,
+        payment_method_id: Optional[str] = None,
+        user_payment_method_uuid: Optional[str] = None,
         stripe_customer_id: Optional[str] = None,
         metadata: Optional[Dict[str, str]] = None
     ) -> Dict[str, Any]:
@@ -71,7 +83,8 @@ class SubscriptionCheckoutService:
             user_id: User ID
             plan_uuid: Encoded plan UUID
             billing_cycle: Billing cycle (monthly or annual)
-            payment_method_id: Payment method ID from payment gateway
+            payment_method_id: Payment method ID from payment gateway (optional if user_payment_method_uuid provided)
+            user_payment_method_uuid: Encoded user payment method UUID (optional if payment_method_id provided)
             stripe_customer_id: Stripe customer ID (optional)
             metadata: Additional metadata (optional)
             
@@ -79,6 +92,80 @@ class SubscriptionCheckoutService:
             Dict containing subscription creation result
         """
         try:
+            user_payment_method_id = None
+            saved_customer_id = None
+            
+            if user_payment_method_uuid:
+                decoded_uuid = uuid_service.decode_uuid(user_payment_method_uuid)
+                if not decoded_uuid:
+                    return create_error_response(
+                        "INVALID_ENCODED_UUID",
+                        "Invalid user payment method UUID provided"
+                    )
+                
+                user_payment_method = self.payment_method_repo.get_user_payment_method_by_uuid(decoded_uuid)
+                if not user_payment_method:
+                    return create_error_response(ERROR_USER_PAYMENT_METHOD_NOT_FOUND)
+                
+                if user_payment_method.deleted_at is not None:
+                    return create_error_response(
+                        ERROR_USER_PAYMENT_METHOD_NOT_FOUND,
+                        "Payment method has been deleted"
+                    )
+                
+                if user_payment_method.user_id != user_id:
+                    return create_error_response(
+                        "DATA_ACCESS_DENIED",
+                        "Access denied: You can only use your own payment methods"
+                    )
+                
+                payment_method_id = user_payment_method.payment_method_id
+                user_payment_method_id = user_payment_method.id
+                saved_customer_id = user_payment_method.customer_id
+            elif payment_method_id:
+                existing_payment_method = self.payment_method_repo.get_user_payment_method_by_payment_method_id(
+                    user_id=user_id,
+                    payment_method_id=payment_method_id,
+                    provider_type=PaymentProvider.STRIPE.value
+                )
+                
+                if existing_payment_method:
+                    user_payment_method_id = existing_payment_method.id
+                    saved_customer_id = existing_payment_method.customer_id
+                else:
+                    try:
+                        payment_method_result = self.payment_service.get_payment_method(
+                            provider=PaymentProvider.STRIPE,
+                            payment_method_id=payment_method_id
+                        )
+                        
+                        if not payment_method_result.get("success"):
+                            logger.warning(f"Failed to retrieve payment method: {payment_method_result.get('error')}")
+                        else:
+                            card_name = payment_method_result.get("card_name")
+                            last_4_digits = payment_method_result.get("last_4_digits")
+                            saved_card_info = payment_method_result.get("saved_card_info", {})
+                            
+                            payment_method_data = UserPaymentMethodCreate(
+                                user_id=user_id,
+                                type=PaymentMethodType.CARD,
+                                card_name=card_name,
+                                last_4_digits=last_4_digits,
+                                saved_card_info=saved_card_info,
+                                payment_method_id=payment_method_id,
+                                provider_type=PaymentProvider.STRIPE.value,
+                                customer_id=None
+                            )
+                            
+                            saved_payment_method = self.payment_method_repo.create_user_payment_method(payment_method_data)
+                            user_payment_method_id = saved_payment_method.id
+                    except Exception as e:
+                        logger.warning(f"Failed to save payment method: {str(e)}")
+            else:
+                return create_error_response(
+                    ERROR_INVALID_INPUT,
+                    "Either payment_method_id or user_payment_method_uuid must be provided"
+                )
             decoded_plan_uuid = uuid_service.decode_uuid(plan_uuid)
             if not decoded_plan_uuid:
                 return create_error_response(
@@ -155,7 +242,11 @@ class SubscriptionCheckoutService:
             
             db_subscription = self.subscription_repo.create_subscription(subscription_data)
             
-            if not stripe_customer_id:
+            if saved_customer_id:
+                stripe_customer_id = saved_customer_id
+                db_subscription.stripe_customer_id = stripe_customer_id
+                self.db.commit()
+            elif not stripe_customer_id:
                 customer_result = self.payment_service.create_customer(
                     provider=PaymentProvider.STRIPE,
                     email=metadata.get("user_email", "") if metadata else "",
@@ -174,6 +265,20 @@ class SubscriptionCheckoutService:
                 stripe_customer_id = customer_result["customer_id"]
                 db_subscription.stripe_customer_id = stripe_customer_id
                 self.db.commit()
+                
+                if user_payment_method_id and not saved_customer_id:
+                    try:
+                        from app.schemas.user_payment_method import UserPaymentMethodUpdate
+                        update_data = UserPaymentMethodUpdate()
+                        update_data_dict = update_data.dict(exclude_unset=True)
+                        update_data_dict["customer_id"] = stripe_customer_id
+                        update_data = UserPaymentMethodUpdate(**update_data_dict)
+                        self.payment_method_repo.update_user_payment_method(
+                            payment_method_id=user_payment_method_id,
+                            update_data=update_data
+                        )
+                    except Exception as e:
+                        logger.warning(f"Failed to update payment method with customer_id: {str(e)}")
             
             attach_result = self.payment_service.attach_payment_method_to_customer(
                 provider=PaymentProvider.STRIPE,
@@ -256,7 +361,8 @@ class SubscriptionCheckoutService:
                 provider_type=PaymentProvider.STRIPE.value,
                 provider_subscription_id=stripe_result["subscription_id"],
                 provider_status="active",
-                response_payload=stripe_result.get("subscription", {})
+                response_payload=stripe_result.get("subscription", {}),
+                user_payment_method_id=user_payment_method_id
             )
             
             self.payment_repo.create_payment(payment_data)
@@ -963,13 +1069,30 @@ class SubscriptionCheckoutService:
             
             from app.services.subscription_email_service import get_subscription_email_template
             
+            card_last_4_digits = None
+            payment_amount = None
+            if hasattr(subscription, 'id'):
+                payments = self.payment_repo.get_payments_by_subscription_id(subscription.id)
+                if payments:
+                    payment = payments[0]
+                    if payment.user_payment_method_id:
+                        user_payment_method = self.payment_method_repo.get_user_payment_method_by_id(
+                            payment.user_payment_method_id
+                        )
+                        if user_payment_method:
+                            card_last_4_digits = user_payment_method.last_4_digits
+                    if payment.amount:
+                        payment_amount = float(payment.amount)
+            
             email_content = get_subscription_email_template(
                 template_name=template_name,
                 user_name=user.first_name or user.email,
                 plan_name=plan_name,
                 subscription=subscription,
                 error_message=error_message,
-                old_plan_id=old_plan_id
+                old_plan_id=old_plan_id,
+                card_last_4_digits=card_last_4_digits,
+                payment_amount=payment_amount
             )
             
             self.email_service.send_email(

@@ -31,10 +31,7 @@ AIContentStreamingService
 ├── generate_stream()              # Main entry point
 ├── _handle_manual_mode()          # Manual mode (UUID provided)
 ├── _handle_auto_mode()            # Auto mode (ranking-based)
-├── _handle_unethical_query()      # Unethical content response
-├── _handle_low_rank_query()       # Low rank (≤ 30) response
-├── _handle_high_rank_query()      # High rank (> 30) response
-└── _handle_fallback_query()       # Fallback response
+└── _handle_very_low_rank_query()  # Very low rank (≤ 5) response
 ```
 
 ### File: `app/services/ai_content_streaming_service.py`
@@ -99,13 +96,10 @@ async def _handle_manual_mode(
 **Purpose**: System selects best model based on categorization and ranking
 
 **Flow**:
-1. Categorize and rank query using DeepSeek
-2. Based on result type:
-   - `error_unethical`: Handle as unethical
-   - `low_rank_direct_answer`: Use DeepSeek answer
-   - `model_list`: Try models in ranking order
-   - `fallback`: Use fallback message
-3. Track as auto selection (type = 0)
+1. Categorize and rank query
+2. If rank ≤ 5: Use `_handle_very_low_rank_query`
+3. Otherwise: Build context, call `generate_content_stream`, and stream response
+4. Track as auto selection (type = 0)
 
 **Key Points**:
 - Full categorization and ranking
@@ -129,78 +123,6 @@ async def _handle_auto_mode(
     # 3. Stream content
     # 4. Save message and usage (type=0)
 ```
-
----
-
-## Dedicated Handler Functions
-
-### 1. _handle_unethical_query()
-
-**When**: Query categorized as unethical
-
-**Actions**:
-- Stream unethical message
-- Record usage with STATUS_DECLINED
-- Use DeepSeek info in response
-
-**Response**:
-```json
-{
-  "type": "unethical",
-  "message": "I cannot assist...",
-  "selected_provider": "DeepSeek",
-  "selected_model": "deepseek-chat"
-}
-```
-
-### 2. _handle_low_rank_query()
-
-**When**: Query rank ≤ 30
-
-**Actions**:
-- Send model selection status
-- Announce DeepSeek as selected model
-- Stream DeepSeek's answer in chunks
-- Record usage with STATUS_SUCCESS
-
-**Benefits**:
-- Fast response
-- Cost-effective (DeepSeek is cheapest)
-- Detailed answer (as per prompt rules)
-
-### 3. _handle_high_rank_query()
-
-**When**: Query rank > 30 with models list
-
-**Actions**:
-- Send model selection status
-- Try each model in ranking order:
-  - Send progress message
-  - Attempt generation
-  - If success: Stream content and break
-  - If fail: Try next model
-- If all fail: Use fallback message
-- Record usage with STATUS_SUCCESS
-
-**Benefits**:
-- Quality assurance (best models for complex tasks)
-- Reliability (multiple fallbacks)
-- Transparency (user sees which model is used)
-
-### 4. _handle_fallback_query()
-
-**When**: No suitable models found
-
-**Actions**:
-- Send model selection status
-- Announce DeepSeek as fallback
-- Stream fallback message
-- Record usage with STATUS_SUCCESS
-
-**Benefits**:
-- Always has an answer
-- Graceful degradation
-- User informed about fallback
 
 ---
 
@@ -379,7 +301,7 @@ GROUP BY model_selection_type, selected_model, selected_provider;
 11. Auto mode sets selection type 0
 
 **Coverage**:
-- All handler functions
+- Handler functions
 - Both modes
 - Error scenarios
 - Success scenarios
@@ -389,12 +311,10 @@ GROUP BY model_selection_type, selected_model, selected_provider;
 
 **Scenarios to Test**:
 1. End-to-end manual mode with valid UUID
-2. End-to-end auto mode with simple query
-3. End-to-end auto mode with complex query
-4. Unethical query in both modes
-5. Model fallback scenario
-6. Invalid UUID handling
-7. Conversation creation flow
+2. End-to-end auto mode with simple query (rank ≤ 5)
+3. End-to-end auto mode with complex query (rank > 5)
+4. Invalid UUID handling
+5. Conversation creation flow
 
 ---
 
@@ -409,7 +329,7 @@ GROUP BY model_selection_type, selected_model, selected_provider;
 ### After Refactoring
 - **Endpoint Code**: ~14 lines
 - **Service Code**: ~350 lines
-- **Functions**: 7 focused functions
+- **Functions**: 3 focused functions
 - **Cyclomatic Complexity**: Low per function
 - **Test Difficulty**: Easy to test
 - **Reusability**: High

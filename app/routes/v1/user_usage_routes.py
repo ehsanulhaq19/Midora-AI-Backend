@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.responses import HTMLResponse
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services.auth_service import AuthService
@@ -12,6 +13,9 @@ from app.constants.error_types import (
     ERROR_UNAUTHORIZED,
     ERROR_DATA_ACCESS_DENIED
 )
+from jinja2 import Environment, FileSystemLoader
+from datetime import datetime
+import os
 
 router = APIRouter()
 security = HTTPBearer()

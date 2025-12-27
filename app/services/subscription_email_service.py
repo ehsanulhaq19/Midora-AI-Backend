@@ -34,7 +34,9 @@ def get_subscription_email_template(
     plan_name: str,
     subscription: Any,
     error_message: Optional[str] = None,
-    old_plan_id: Optional[int] = None
+    old_plan_id: Optional[int] = None,
+    card_last_4_digits: Optional[str] = None,
+    payment_amount: Optional[float] = None
 ) -> str:
     """
     Get subscription email template content from HTML file.
@@ -46,6 +48,8 @@ def get_subscription_email_template(
         subscription: Subscription object
         error_message: Error message (optional)
         old_plan_id: Old plan ID (optional)
+        card_last_4_digits: Last 4 digits of payment card (optional)
+        payment_amount: Total payment amount (optional)
         
     Returns:
         str: Rendered HTML email content
@@ -84,6 +88,10 @@ def get_subscription_email_template(
         elif template_name == "payment_reminder":
             days_remaining = "a few"
         
+        payment_amount_formatted = None
+        if payment_amount is not None:
+            payment_amount_formatted = f"${payment_amount:.2f}"
+        
         render_context = {
             "user_name": user_name,
             "plan_name": plan_name,
@@ -92,7 +100,9 @@ def get_subscription_email_template(
             "period_end": period_end,
             "year": datetime.now().year,
             "error_message": error_message or "Unknown error occurred",
-            "days_remaining": days_remaining or "a few"
+            "days_remaining": days_remaining or "a few",
+            "card_last_4_digits": card_last_4_digits,
+            "payment_amount": payment_amount_formatted
         }
         
         html_content = template.render(**render_context)

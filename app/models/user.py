@@ -42,6 +42,7 @@ class User(BaseModel):
     subscription_history = relationship("SubscriptionHistory", back_populates="user")
     user_credits = relationship("UserCredits", back_populates="user")
     invoice_subscriptions = relationship("InvoiceSubscription", back_populates="user")
+    user_payment_methods = relationship("UserPaymentMethod", back_populates="user")
 
     def __repr__(self):
         """

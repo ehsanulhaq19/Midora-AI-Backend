@@ -152,7 +152,7 @@ class LocalLLMService:
                         "output_tokens": result.get("output_tokens", 0),
                         "total_tokens": result.get("total_tokens", 0)
                     }
-                
+                print("---------result-------------", result)
                 return {
                     "content": result.get("content"),
                     "model_used": result.get("model_used", model_name),

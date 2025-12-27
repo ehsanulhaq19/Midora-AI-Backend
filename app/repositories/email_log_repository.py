@@ -137,3 +137,5 @@ class EmailLogRepository:
             return email_log
         return None
 
+
+

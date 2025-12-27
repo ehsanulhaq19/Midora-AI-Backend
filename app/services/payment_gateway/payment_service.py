@@ -236,6 +236,30 @@ class PaymentService:
             payment_method_id=payment_method_id,
             customer_id=customer_id
         )
+    
+    def get_payment_method(
+        self,
+        provider: PaymentProvider,
+        payment_method_id: str
+    ) -> Dict[str, Any]:
+        """
+        Retrieve a payment method from the specified payment gateway.
+        
+        Args:
+            provider: Payment provider
+            payment_method_id: Payment method ID
+            
+        Returns:
+            Dict containing payment method details
+        """
+        if provider != PaymentProvider.STRIPE:
+            return {
+                "success": False,
+                "error": f"Payment method retrieval not supported for {provider.value}"
+            }
+        
+        service = self._get_service(provider)
+        return service.get_payment_method(payment_method_id=payment_method_id)
 
 
 

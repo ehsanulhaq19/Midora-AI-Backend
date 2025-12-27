@@ -132,99 +132,6 @@ class TestAIContentStreamingService:
             assert any("error" in chunk for chunk in chunks)
             assert any("Invalid" in chunk for chunk in chunks)
 
-    @pytest.mark.asyncio
-    async def test_handle_unethical_query(self, streaming_service):
-        """
-        Test handling unethical query response.
-        """
-        result = {
-            "error": "Cannot assist with unethical requests.",
-            "query_category": "unethical"
-        }
-        
-        chunks = []
-        async for chunk in streaming_service._handle_unethical_query(
-            result=result,
-            user_id=1,
-            conversation_uuid="uuid",
-            user_message_id=1,
-            selected_provider="DeepSeek",
-            selected_model="deepseek-chat",
-            query_category="unethical"
-        ):
-            chunks.append(chunk)
-        
-        assert len(chunks) > 0
-        assert any("unethical" in chunk for chunk in chunks)
-
-    @pytest.mark.asyncio
-    async def test_handle_low_rank_query(self, streaming_service):
-        """
-        Test handling low rank query (≤ 30).
-        """
-        result = {
-            "content": "This is a simple answer.",
-            "query_category": "general",
-            "rank": 20
-        }
-        
-        with patch.object(streaming_service.user_repo, 'get_user_by_email', return_value=Mock(id=2)):
-            with patch.object(streaming_service.message_service, 'create_message', return_value={
-                "success": True,
-                "data": {"message": {"id": 123}}
-            }):
-                chunks = []
-                async for chunk in streaming_service._handle_low_rank_query(
-                    result=result,
-                    user_id=1,
-                    conversation_uuid="uuid",
-                    conversation_original_uuid="original-uuid",
-                    user_message_id=1,
-                    selected_provider="DeepSeek",
-                    selected_model="deepseek-chat",
-                    query_category="general",
-                    rank=20
-                ):
-                    chunks.append(chunk)
-                
-                assert len(chunks) > 0
-                assert any("model_selection" in chunk for chunk in chunks)
-                assert any("content" in chunk for chunk in chunks)
-                assert any("completion" in chunk for chunk in chunks)
-
-    @pytest.mark.asyncio
-    async def test_handle_fallback_query(self, streaming_service):
-        """
-        Test handling fallback scenario.
-        """
-        result = {
-            "content": "Fallback answer provided.",
-            "query_category": "general",
-            "rank": 50
-        }
-        
-        with patch.object(streaming_service.user_repo, 'get_user_by_email', return_value=Mock(id=2)):
-            with patch.object(streaming_service.message_service, 'create_message', return_value={
-                "success": True,
-                "data": {"message": {"id": 123}}
-            }):
-                chunks = []
-                async for chunk in streaming_service._handle_fallback_query(
-                    result=result,
-                    user_id=1,
-                    conversation_uuid="uuid",
-                    conversation_original_uuid="original-uuid",
-                    user_message_id=1,
-                    selected_provider="DeepSeek",
-                    selected_model="deepseek-chat",
-                    query_category="general",
-                    rank=50
-                ):
-                    chunks.append(chunk)
-                
-                assert len(chunks) > 0
-                assert any("model_selection" in chunk for chunk in chunks)
-                assert any("completion" in chunk for chunk in chunks)
 
 
 class TestManualVsAutoMode:
@@ -286,7 +193,6 @@ class TestManualVsAutoMode:
                 "provider_name": "DeepSeek",
                 "model_name": "deepseek-chat"
             }):
-                with patch.object(streaming_service, '_handle_low_rank_query', new_callable=AsyncMock):
                     async for chunk in streaming_service._handle_auto_mode(
                         user_query="test",
                         user_id=1,
@@ -418,32 +324,22 @@ class TestModelSelectionType:
         """
         Test that auto mode sets model_selection_type to 0.
         """
-        with patch.object(streaming_service.ai_routing_service, 'generate_content_stream', new_callable=AsyncMock, return_value={
-            "type": "low_rank_direct_answer",
-            "content": "Answer",
-            "query_category": "general",
-            "selected_provider": "DeepSeek",
-            "selected_model": "deepseek-chat",
-            "rank": 20
-        }):
-            with patch.object(streaming_service.query_categorization_service, 'get_default_deepseek_model', return_value={
-                "provider_name": "DeepSeek",
-                "model_name": "deepseek-chat"
-            }):
-                with patch.object(streaming_service.user_repo, 'get_user_by_email', return_value=Mock(id=2)):
-                    with patch.object(streaming_service.message_service, 'create_message', return_value={"success": True, "data": {"message": {"id": 123}}}):
-                        with patch.object(streaming_service.query_usage_service, 'create_query_usage_record') as mock_usage:
-                            async for chunk in streaming_service._handle_low_rank_query(
-                                result={"content": "Answer", "query_category": "general", "rank": 20},
+        with patch.object(streaming_service.query_usage_service, 'create_query_usage_record') as mock_usage:
+            with patch.object(streaming_service.user_repo, 'get_user_by_email', return_value=Mock(id=2)):
+                with patch.object(streaming_service.message_service, 'get_message_by_uuid', return_value={"success": True, "data": {"id": 100}}):
+                    with patch.object(streaming_service.conversation_service, 'get_conversation_by_uuid', return_value={"success": True, "data": {"id": 1}}):
+                        with patch.object(streaming_service.message_service, 'create_message', return_value={"success": True, "data": {"id": 123, "uuid": "msg-uuid"}}):
+                            async for chunk in streaming_service._handle_very_low_rank_query(
+                                ai_message="Answer",
+                                user_query="test",
                                 user_id=1,
                                 conversation_uuid="uuid",
                                 conversation_original_uuid="orig-uuid",
                                 user_message_uuid="message-uuid",
-                                user_message_data={"id": 1, "uuid": "message-uuid"},
-                                selected_provider="DeepSeek",
-                                selected_model="deepseek-chat",
                                 query_category="general",
-                                rank=20
+                                rank=5,
+                                categorization_input_tokens=10,
+                                categorization_output_tokens=5
                             ):
                                 pass
                             

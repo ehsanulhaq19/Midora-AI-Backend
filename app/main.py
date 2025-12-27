@@ -3,6 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse
+from fastapi import HTTPException
 from app.routes.routes import router
 from app.webhooks.stripe_webhook import router as stripe_webhook_router
 from app.core.database import init_database
@@ -12,6 +14,9 @@ from app.middleware.logging_middleware import LoggingMiddleware
 from app.middleware.token_refresh_middleware import TokenRefreshMiddleware
 from app.middleware.soft_deleted_user_middleware import SoftDeletedUserMiddleware
 from app.scheduler.cron_scheduler import cron_scheduler
+from jinja2 import Environment, FileSystemLoader
+from datetime import datetime
+import os
 
 init_database()
 

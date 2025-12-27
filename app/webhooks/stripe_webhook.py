@@ -2,6 +2,7 @@ from fastapi import APIRouter, Request, HTTPException, Header, Depends
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.services.subscription_checkout_service import SubscriptionCheckoutService
+from app.services.invoice_service import InvoiceService
 from app.repositories.subscription_repository import SubscriptionRepository
 from app.repositories.payment_repository import PaymentRepository
 from app.repositories.subscription_history_repository import SubscriptionHistoryRepository
@@ -160,7 +161,7 @@ async def stripe_webhook(
                     response_payload=event_object
                 )
                 
-                payment_repo.create_payment(payment_data)
+                payment = payment_repo.create_payment(payment_data)
                 
                 history_data = SubscriptionHistoryCreate(
                     user_id=subscription.user_id,
@@ -195,6 +196,17 @@ async def stripe_webhook(
                     subscription=subscription,
                     event_type="renewal_success"
                 )
+                
+                invoice_service = InvoiceService(db)
+                invoice_result = invoice_service.create_invoice_for_subscription(
+                    subscription_id=subscription.id,
+                    payment_id=payment.id
+                )
+                
+                if invoice_result.get("success"):
+                    logger.info(f"Invoice created successfully for subscription: {subscription.id}")
+                else:
+                    logger.error(f"Failed to create invoice for subscription {subscription.id}: {invoice_result.get('error_message', 'Unknown error')}")
                 
                 logger.info(f"Subscription renewal successful: {subscription.id}")
         

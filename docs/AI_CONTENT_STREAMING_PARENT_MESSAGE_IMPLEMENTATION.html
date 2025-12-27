@@ -125,9 +125,8 @@
         <p>The following methods in <code>AIContentStreamingService</code> were updated:</p>
         <ul>
             <li><code>_handle_manual_mode()</code> - Already had parent_message_id support</li>
-            <li><code>_handle_low_rank_query()</code> - Added parent_message_id parameter and usage</li>
-            <li><code>_handle_high_rank_query()</code> - Added parent_message_id parameter and usage</li>
-            <li><code>_handle_fallback_query()</code> - Added parent_message_id parameter and usage</li>
+            <li><code>_handle_auto_mode()</code> - Handles parent_message_id through _save_to_database</li>
+            <li><code>_handle_very_low_rank_query()</code> - Handles parent_message_id through _save_to_database</li>
         </ul>
 
         <h3>2. Data Access Pattern Fix</h3>
@@ -227,23 +226,6 @@ ai_message_result = self.message_service.create_message(
 )
         </div>
 
-        <h3>6. Method Call Updates</h3>
-        <p>All method calls now pass the parent_message_id parameter:</p>
-        <div class="code-block">
-# Before
-async for chunk in self._handle_low_rank_query(
-    result, user_id, conversation_uuid, conversation_original_uuid,
-    user_message_id, default_provider, default_model, query_category, rank,
-    categorization_input_tokens, categorization_output_tokens
-):
-
-# After
-async for chunk in self._handle_low_rank_query(
-    result, user_id, conversation_uuid, conversation_original_uuid,
-    user_message_id, default_provider, default_model, query_category, rank,
-    categorization_input_tokens, categorization_output_tokens, parent_message_id
-):
-        </div>
 
         <h2>API Endpoint</h2>
         <div class="endpoint">

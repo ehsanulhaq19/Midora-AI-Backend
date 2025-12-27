@@ -24,6 +24,7 @@ from app.repositories.subscription_repository import SubscriptionRepository
 from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
 from app.repositories.user_repository import UserRepository
 from app.repositories.payment_repository import PaymentRepository
+from app.repositories.user_payment_method_repository import UserPaymentMethodRepository
 from app.repositories.invoice_subscription_log_repository import InvoiceSubscriptionLogRepository
 from app.schemas.invoice import InvoiceCreate, InvoiceSubscriptionCreate
 from app.schemas.invoice_subscription_log import InvoiceSubscriptionLogCreate
@@ -91,6 +92,7 @@ class InvoiceService:
         self.plan_repo = SubscriptionPlanRepository(db)
         self.user_repo = UserRepository(db)
         self.payment_repo = PaymentRepository(db)
+        self.user_payment_method_repo = UserPaymentMethodRepository(db)
         self.invoice_subscription_log_repo = InvoiceSubscriptionLogRepository(db)
         self.storage_service = StorageFactory.create_storage_service()
     
@@ -157,11 +159,18 @@ class InvoiceService:
             except Exception as log_error:
                 logger.error(f"Error creating invoice subscription log: {str(log_error)}")
             
+            user_payment_method = None
+            if payment and payment.user_payment_method_id:
+                user_payment_method = self.user_payment_method_repo.get_user_payment_method_by_id(
+                    payment.user_payment_method_id
+                )
+            
             invoice_html = self._generate_invoice_html(
                 subscription=subscription,
                 user=user,
                 plan=plan,
-                payment=payment
+                payment=payment,
+                user_payment_method=user_payment_method
             )
             
             invoice_filename = self._generate_invoice_filename(
@@ -341,7 +350,8 @@ class InvoiceService:
         subscription,
         user,
         plan,
-        payment: Optional[Any] = None
+        payment: Optional[Any] = None,
+        user_payment_method: Optional[Any] = None
     ) -> str:
         """
         Generate invoice HTML from template.
@@ -351,6 +361,7 @@ class InvoiceService:
             user: User object
             plan: SubscriptionPlan object
             payment: Payment object (optional)
+            user_payment_method: UserPaymentMethod object (optional)
             
         Returns:
             str: Generated invoice HTML
@@ -371,12 +382,16 @@ class InvoiceService:
         payment_status = "Succeeded"
         payment_provider_invoice_id = None
         discount_applied = None
+        card_last_4_digits = None
         
         if payment:
             payment_method = payment.payment_method.value if payment.payment_method else "Card"
             payment_status = payment.status.value if payment.status else "Succeeded"
             payment_provider_invoice_id = payment.payment_provider_invoice_id
             discount_applied = float(payment.discount_applied) if payment.discount_applied else None
+        
+        if user_payment_method:
+            card_last_4_digits = user_payment_method.last_4_digits
         
         user_name = f"{user.first_name} {user.last_name}"
         user_email = user.email
@@ -398,6 +413,7 @@ class InvoiceService:
             payment_method=payment_method,
             payment_status=payment_status,
             payment_provider_invoice_id=payment_provider_invoice_id,
+            card_last_4_digits=card_last_4_digits,
             year=invoice_date.year
         )
         

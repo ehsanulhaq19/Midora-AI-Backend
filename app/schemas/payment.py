@@ -19,6 +19,7 @@ class PaymentBase(BaseModel):
     provider_subscription_id: Optional[str] = None
     provider_status: Optional[str] = None
     response_payload: Optional[Dict[str, Any]] = None
+    user_payment_method_id: Optional[int] = None
 
 
 class PaymentCreate(PaymentBase):
@@ -44,6 +45,7 @@ class PaymentUpdate(BaseModel):
     provider_subscription_id: Optional[str] = None
     provider_status: Optional[str] = None
     response_payload: Optional[Dict[str, Any]] = None
+    user_payment_method_id: Optional[int] = None
 
 
 class PaymentResponse(PaymentBase, BaseResponseSchema):
@@ -63,4 +65,5 @@ class PaymentResponse(PaymentBase, BaseResponseSchema):
     provider_subscription_id: Optional[str] = None
     provider_status: Optional[str] = None
     response_payload: Optional[Dict[str, Any]] = None
+    user_payment_method_id: Optional[int] = None
 

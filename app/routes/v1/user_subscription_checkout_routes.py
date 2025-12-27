@@ -66,6 +66,7 @@ async def user_subscription_checkout(
         plan_uuid=checkout_data.plan_uuid,
         billing_cycle=checkout_data.billing_cycle,
         payment_method_id=checkout_data.payment_method_id,
+        user_payment_method_uuid=checkout_data.user_payment_method_uuid,
         stripe_customer_id=checkout_data.stripe_customer_id,
         metadata=metadata
     )

@@ -42,6 +42,7 @@ class Payment(BaseModel):
 
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     subscription_id = Column(Integer, ForeignKey("subscriptions.id"), nullable=True)
+    user_payment_method_id = Column(Integer, ForeignKey("user_payment_methods.id"), nullable=True)
     amount = Column(Numeric(10, 2), nullable=False)
     currency = Column(String, default="USD", nullable=False)
     status = Column(SQLEnum(PaymentStatus), nullable=False, default=PaymentStatus.PENDING)
@@ -55,6 +56,7 @@ class Payment(BaseModel):
 
     user = relationship("User", back_populates="payments")
     subscription = relationship("Subscription", back_populates="payments")
+    user_payment_method = relationship("UserPaymentMethod", back_populates="payments")
 
     def __repr__(self):
         """
@@ -91,6 +93,7 @@ class Payment(BaseModel):
             "provider_subscription_id": self.provider_subscription_id,
             "provider_status": self.provider_status,
             "response_payload": self.response_payload,
+            "user_payment_method_id": self.user_payment_method_id,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

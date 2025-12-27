@@ -184,6 +184,12 @@
                 <p>You now have access to all the features included in your new plan. The changes are effective immediately.</p>
                 <div class="details">
                     <p><strong>Note:</strong> You will be billed for the prorated amount on your next billing cycle.</p>
+                    {% if payment_amount %}
+                    <p><strong>Amount Charged:</strong> {{ payment_amount }}</p>
+                    {% endif %}
+                    {% if card_last_4_digits %}
+                    <p><strong>Payment Method:</strong> Card ending in {{ card_last_4_digits }}</p>
+                    {% endif %}
                 </div>
                 <div class="divider"></div>
                 <p style="font-size: 14px; color: #6c757d;">Enjoy your enhanced experience with Midora AI!</p>

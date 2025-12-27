@@ -372,6 +372,59 @@ class StripePaymentService:
                 "error": str(e)
             }
     
+    def get_payment_method(self, payment_method_id: str) -> Dict[str, Any]:
+        """
+        Retrieve a payment method from Stripe.
+        
+        Args:
+            payment_method_id: Stripe payment method ID
+            
+        Returns:
+            Dict containing payment method details
+        """
+        try:
+            payment_method = stripe.PaymentMethod.retrieve(payment_method_id)
+            
+            card_info = None
+            card_name = None
+            last_4_digits = None
+            saved_card_info = {}
+            
+            if hasattr(payment_method, 'card') and payment_method.card:
+                card_info = payment_method.card
+                last_4_digits = card_info.get('last4', '')
+                card_name = f"{card_info.get('brand', '').upper()} •••• {last_4_digits}" if last_4_digits else None
+                saved_card_info = {
+                    "brand": card_info.get('brand'),
+                    "exp_month": card_info.get('exp_month'),
+                    "exp_year": card_info.get('exp_year'),
+                    "last4": card_info.get('last4'),
+                    "country": card_info.get('country')
+                }
+            
+            logger.info(f"Stripe payment method retrieved: {payment_method_id}")
+            return {
+                "success": True,
+                "payment_method": payment_method,
+                "card_info": card_info,
+                "card_name": card_name,
+                "last_4_digits": last_4_digits,
+                "saved_card_info": saved_card_info
+            }
+        except stripe.error.StripeError as e:
+            logger.error(f"Stripe error retrieving payment method: {str(e)}")
+            return {
+                "success": False,
+                "error": str(e),
+                "error_type": type(e).__name__
+            }
+        except Exception as e:
+            logger.error(f"Error retrieving Stripe payment method: {str(e)}")
+            return {
+                "success": False,
+                "error": str(e)
+            }
+    
     def create_price(
         self,
         amount: float,

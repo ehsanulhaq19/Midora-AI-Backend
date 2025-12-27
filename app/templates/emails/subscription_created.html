@@ -204,6 +204,12 @@
                         <li><strong>Status:</strong> Active</li>
                         <li><strong>Current Period Start:</strong> {{ period_start }}</li>
                         <li><strong>Current Period End:</strong> {{ period_end }}</li>
+                        {% if payment_amount %}
+                        <li><strong>Amount Charged:</strong> {{ payment_amount }}</li>
+                        {% endif %}
+                        {% if card_last_4_digits %}
+                        <li><strong>Payment Method:</strong> Card ending in {{ card_last_4_digits }}</li>
+                        {% endif %}
                     </ul>
                 </div>
                 <div class="divider"></div>

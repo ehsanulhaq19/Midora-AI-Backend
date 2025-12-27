@@ -170,13 +170,13 @@ class OpenAIService:
         try:
             # Handle unified LLM service response format
             content = response["text"]
-            # LLM library doesn't provide detailed token usage
+            # Token counts are now calculated in LLM service
             return {
                 "content": content,
                 "model_used": model_name,
-                "input_tokens": 0,
-                "output_tokens": 0,
-                "total_tokens": 0,
+                "input_tokens": response.get("input_tokens", 0),
+                "output_tokens": response.get("output_tokens", 0),
+                "total_tokens": response.get("total_tokens", 0),
                 "error": None
             }
             

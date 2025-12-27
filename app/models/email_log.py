@@ -62,3 +62,5 @@ class EmailLog(BaseModel):
         }
         return email_log_dict
 
+
+

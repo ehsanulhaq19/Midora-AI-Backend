@@ -17,7 +17,8 @@ class SubscriptionCheckoutRequest(BaseModel):
     city: Optional[str] = None
     state: Optional[str] = None
     postal_code: Optional[str] = None
-    payment_method_id: str
+    payment_method_id: Optional[str] = None
+    user_payment_method_uuid: Optional[str] = None
     stripe_customer_id: Optional[str] = None
 
 

@@ -84,19 +84,8 @@ logger.info(f"Attempting to parse categorization JSON: {content_clean[:200]}..."
 logger.info(f"Parsed categorization data: {categorization_data}")
 ```
 
-### 3. Default Fallback in Auto Mode
-Added catch-all for unexpected result types:
-```python
-# In ai_content_streaming_service.py
-logger.warning(f"Unexpected result_type: {result_type}. Using default fallback.")
-fallback_result = {
-    "content": result.get("ai_message") or "I apologize, but I encountered an issue...",
-    "query_category": query_category,
-    "rank": rank
-}
-async for chunk in self._handle_fallback_query(...):
-    yield chunk
-```
+### 3. Simplified Auto Mode
+The auto mode has been simplified to directly handle results from `generate_content_stream` without separate handler functions.
 
 ## Expected Stream Response (After Fix)
 

@@ -183,6 +183,12 @@
                 </div>
                 <div class="details">
                     <p><strong>Subscription will continue until:</strong> {{ period_end }}</p>
+                    {% if payment_amount %}
+                    <p><strong>Amount Charged:</strong> {{ payment_amount }}</p>
+                    {% endif %}
+                    {% if card_last_4_digits %}
+                    <p><strong>Payment Method:</strong> Card ending in {{ card_last_4_digits }}</p>
+                    {% endif %}
                 </div>
                 <p>Thank you for your continued trust in Midora AI.</p>
                 <div class="divider"></div>

@@ -1259,9 +1259,9 @@ class AIContentStreamingService:
                 yield f"data: {json.dumps(chunk_data)}\n\n"
                 await asyncio.sleep(0.02)
     
-    async def _finalize_stream_with_save(
+    async def _save_and_complete_stream(
         self,
-        full_content: str,
+        content: str,
         parsed_file_content: Dict[str, Any],
         user_query: str,
         user_id: int,
@@ -1276,17 +1276,18 @@ class AIContentStreamingService:
         categorization_output_tokens: int,
         output_file_format: str,
         engaging_message: str,
-        file_contents: List[Dict[str, Any]],
-        skip_file_embedding: bool,
+        selected_model_uuid: Optional[str],
         conversation_uuid: str,
         background_tasks: BackgroundTasks = None,
-        selected_model_uuid: Optional[str] = None
+        file_contents: List[Dict[str, Any]] = None,
+        skip_file_embedding: bool = False
     ) -> AsyncGenerator[str, None]:
         """
-        Save content to database and vector DB, then yield completion message.
+        Save content to database, stream additional message, yield completion data, and add background task.
+        This is a common pattern used across multiple handlers.
         
         Args:
-            full_content: Full content to save
+            content: Full content to save
             parsed_file_content: Parsed file content (if file tags present)
             user_query: Original user query
             user_id: User ID
@@ -1301,15 +1302,17 @@ class AIContentStreamingService:
             categorization_output_tokens: Output tokens from categorization
             output_file_format: Output file format (if applicable)
             engaging_message: Engaging message (if applicable)
+            selected_model_uuid: Selected model UUID
+            conversation_uuid: Encoded conversation UUID
+            background_tasks: Background tasks instance
             file_contents: List of file contents
             skip_file_embedding: Whether to skip file embeddings
-            conversation_uuid: Encoded conversation UUID
             
         Yields:
-            SSE formatted completion message
+            SSE formatted messages (additional message chunks and completion data)
         """
         save_result = await self._save_to_database(
-            content=full_content,
+            content=content,
             parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
@@ -1344,7 +1347,7 @@ class AIContentStreamingService:
         yield f"data: {json.dumps(completion_data)}\n\n"
         
         if save_result.get("success") and background_tasks:
-            vector_content = full_content
+            vector_content = content
             if parsed_file_content and parsed_file_content.get("has_file_tags"):
                 vector_content = parsed_file_content.get("before_file_start", "") + \
                                parsed_file_content.get("file_content", "") + \
@@ -1364,39 +1367,6 @@ class AIContentStreamingService:
                 file_contents=file_contents,
                 skip_file_embedding=skip_file_embedding
             )
-    
-    def _get_content_from_result(
-        self,
-        result: Dict[str, Any],
-        streaming_parser: Dict[str, Any] = None
-    ) -> tuple[str, Dict[str, Any]]:
-        """
-        Extract and parse content from result, handling file tags if present.
-        
-        Args:
-            result: Result dictionary
-            streaming_parser: Optional streaming parser for file tag handling
-            
-        Returns:
-            Tuple of (content, parsed_file_content)
-        """
-        content = result.get("ai_message", result.get("content", ""))
-        parsed_file_content = None
-        
-        if content and streaming_parser:
-            parsed_file_content = streaming_parser["get_parsed_content"]()
-            if parsed_file_content.get("has_file_tags"):
-                content = parsed_file_content.get("before_file_start", "") + \
-                         parsed_file_content.get("file_content", "") + \
-                         parsed_file_content.get("after_file_end", "")
-        elif content:
-            parsed_file_content = self._parse_file_content_tags(content)
-            if parsed_file_content.get("has_file_tags"):
-                content = parsed_file_content.get("before_file_start", "") + \
-                         parsed_file_content.get("file_content", "") + \
-                         parsed_file_content.get("after_file_end", "")
-        
-        return content, parsed_file_content
     
     def _build_chat_context_for_categorization(
         self,
@@ -1740,9 +1710,6 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(metadata_data)}\n\n"
         
-        print("---------start retrieve contexts--------")
-        start_time = time.time()
-        # Retrieve contexts from conversation and project
         conversation_contexts, project_contexts = await self._retrieve_all_contexts(
             conversation_original_uuid=conversation_original_uuid,
             project_uuid=project_uuid,
@@ -1751,8 +1718,6 @@ class AIContentStreamingService:
             conversation_top_k=10,
             project_top_k=5
         )
-        end_time = time.time()
-        print("----------------------------------time taken for retrieve contexts----------------------------------", end_time - start_time)
         
         recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
         all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
@@ -1763,8 +1728,6 @@ class AIContentStreamingService:
             if msg.get("uuid") != current_user_message_uuid
         ][:8]
         
-        print("---------start build context prompt--------")
-        start_time = time.time()
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
             recent_messages=recent_messages,
@@ -1772,18 +1735,13 @@ class AIContentStreamingService:
             project_contexts=project_contexts,
             file_contents=file_contents
         )
-        end_time = time.time()
-        print("----------------------------------time taken for build context prompt----------------------------------", end_time - start_time)
-        print("---------start--------")
-        start_time = time.time()
+        
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
             ai_model_uuid=ai_model_uuid,
             system_prompt=file_system_prompt,
             categorization_result=categorization_result
         )
-        end_time = time.time()
-        print("----------------------------------time taken for generate content stream----------------------------------", end_time - start_time)
         if result.get("success") == False or result.get("error"):
             error_data = {
                 "type": "error",
@@ -1861,66 +1819,29 @@ class AIContentStreamingService:
         
         selected_model_uuid = result.get("selected_model_uuid")
         
-        save_result = await self._save_to_database(
+        async for chunk in self._save_and_complete_stream(
             content=full_content,
-            parsed_file_content=parsed_file_content if parsed_file_content and parsed_file_content.get("has_file_tags") else None,
+            parsed_file_content=parsed_file_content,
+            user_query=user_query,
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
-            user_query=user_query,
             selected_model=selected_model,
             selected_provider=selected_provider,
             query_category=query_category,
+            rank=rank,
             model_selection_type=1,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format,
             engaging_message=engaging_message,
-            selected_model_uuid=selected_model_uuid
-        )
-        
-        if save_result.get("success"):
-            additional_message = save_result.get("data", {}).get("additional_message")
-            if additional_message:
-                words = additional_message.split()
-                for word in words:
-                    if word:
-                        chunk_data = {"type": "content", "chunk": word + " "}
-                        yield f"data: {json.dumps(chunk_data)}\n\n"
-                        await asyncio.sleep(0.02)
-        
-        completion_data = {
-            "type": "completion",
-            "model_used": selected_model,
-            "query_category": query_category,
-            "selected_provider": selected_provider,
-            "selected_model": selected_model,
-            "rank": rank,
-            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
-        }
-        yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        if save_result.get("success") and background_tasks:
-            vector_content = full_content
-            if parsed_file_content and parsed_file_content.get("has_file_tags"):
-                vector_content = parsed_file_content.get("before_file_start", "") + \
-                               parsed_file_content.get("file_content", "") + \
-                               parsed_file_content.get("after_file_end", "")
-            
-            background_tasks.add_task(
-                EmbeddingBackgroundService.save_to_vector_db,
-                content=vector_content,
-                user_query=user_query,
-                conversation_original_uuid=conversation_original_uuid,
-                parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
-                ai_message_uuid=save_result.get("data", {}).get("ai_message_uuid"),
-                selected_model=selected_model,
-                selected_provider=selected_provider,
-                query_category=query_category,
-                model_selection_type=1,
-                file_contents=file_contents,
-                skip_file_embedding=skip_file_embedding
-            )
+            selected_model_uuid=selected_model_uuid,
+            conversation_uuid=conversation_uuid,
+            background_tasks=background_tasks,
+            file_contents=file_contents,
+            skip_file_embedding=skip_file_embedding
+        ):
+            yield chunk
 
     async def _handle_auto_mode(
         self,
@@ -1949,9 +1870,6 @@ class AIContentStreamingService:
         Yields:
             SSE formatted stream messages
         """
-        # Retrieve contexts from conversation and project
-        print("---------start retrieve contexts--------")
-        start_time = time.time()
         conversation_contexts, project_contexts = await self._retrieve_all_contexts(
             conversation_original_uuid=conversation_original_uuid,
             project_uuid=project_uuid,
@@ -1960,8 +1878,6 @@ class AIContentStreamingService:
             conversation_top_k=10,
             project_top_k=5
         )
-        end_time = time.time()
-        print("----------------------------------time taken for retrieve contexts----------------------------------", end_time - start_time)
         
         recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=15)
         all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
@@ -1972,20 +1888,13 @@ class AIContentStreamingService:
         ][:12]
         last_5_messages = recent_messages[-5:] if len(recent_messages) > 5 else recent_messages
         
-        print("---------start build chat context for categorization--------")
-        start_time = time.time()
         chat_context = self._build_chat_context_for_categorization(last_5_messages)
-        end_time = time.time()
-        print("----------------------------------time taken for build chat context for categorization----------------------------------", end_time - start_time)
         
-        print("---------start categorize and rank query--------", user_query)
-        start_time = time.time()
         categorization_result = await self.query_categorization_service.categorize_and_rank_query(
             query=user_query,
-            recent_messages_context=chat_context
+            recent_messages_context=chat_context,
+            user_id=user_id
         )
-        end_time = time.time()
-        print("----------------------------------time taken for categorize and rank query----------------------------------", end_time - start_time)
         query_category = categorization_result.get("query_category", "unknown")
         rank = categorization_result.get("rank", 0)
         categorization_input_tokens = categorization_result.get("input_tokens", 0)
@@ -1994,7 +1903,6 @@ class AIContentStreamingService:
         ai_message = categorization_result.get("ai_message", "")
         print("----------------categorization_result-------------", categorization_result)
         if rank <= 5:
-            print("---------start handle very low rank query--------")
             async for chunk in self._handle_very_low_rank_query(
                 ai_message=ai_message,
                 user_query=user_query,
@@ -2012,8 +1920,6 @@ class AIContentStreamingService:
                 yield chunk
             return
         
-        print("---------start build context prompt--------")
-        start_time = time.time()
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
             recent_messages=recent_messages,
@@ -2021,27 +1927,20 @@ class AIContentStreamingService:
             project_contexts=project_contexts,
             file_contents=file_contents
         )
-        end_time = time.time()
-        print("----------------------------------time taken for build context prompt----------------------------------", end_time - start_time)
         
         file_system_prompt = None
-        engaging_message = None
         output_file_format_hint = categorization_result.get("output_file_format")
         if output_file_format_hint:
             file_system_prompt = build_file_export_system_prompt(output_file_format_hint)
         
-        print("---------start generate content stream--------")
-        start_time = time.time()
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
             ai_model_uuid=None,
             system_prompt=file_system_prompt,
             categorization_result=categorization_result
         )
-        end_time = time.time()
-        print("----------------------------------time taken for generate content stream----------------------------------", end_time - start_time)
-        print("----------------result-------------", result)
-        if result.get("success") == False or result.get("error"):
+        
+        if not result.get("success") or result.get("error"):
             error_data = {
                 "type": "error",
                 "error": result.get("error_message") or result.get("error") or "Unknown error occurred"
@@ -2052,340 +1951,58 @@ class AIContentStreamingService:
         result_type = result.get("type")
         query_category = result.get("query_category", categorization_result.get("query_category", "unknown"))
         rank = result.get("rank", categorization_result.get("rank", 0))
-        categorization_input_tokens = result.get("input_tokens", categorization_result.get("input_tokens", 0))
+        categorization_input_tokens = categorization_result.get("input_tokens", categorization_result.get("input_tokens", 0))
         categorization_output_tokens = result.get("output_tokens", categorization_result.get("output_tokens", 0))
         output_file_format = result.get("output_file_format", categorization_result.get("output_file_format"))
-        
-        openai_info = self.query_categorization_service.get_default_openai_model()
-        default_provider = openai_info.get("provider_name", "OpenAI")
-        default_model = openai_info.get("model_name", "GPT-3.5 Turbo")
-        
-        parsed_file_content_auto = None
-        streaming_parser_auto = None
-        
-        if output_file_format:
-            streaming_parser_auto = self._create_streaming_parser()
-        
-        full_content_auto = ""
-        
-        if result_type == "error_unethical":
-            print("---------start handle unethical query--------")
-            async for chunk in self._handle_unethical_query(
-                result, user_id, conversation_uuid, user_message_uuid, user_message_data,
-                default_provider, default_model, query_category,
-                categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, None, project_uuid
-            ):
-                if streaming_parser_auto and chunk.startswith("data: "):
-                    try:
-                        chunk_data = json.loads(chunk[6:].strip())
-                        if chunk_data.get("type") == "content" and "chunk" in chunk_data:
-                            original_chunk = chunk_data["chunk"]
-                            # Accumulate chunk for final parsing (handles split tags)
-                            streaming_parser_auto["add_chunk"](original_chunk)
-                            # Process chunk for streaming (filters tags)
-                            content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
-                            if content_to_yield:
-                                full_content_auto += content_to_yield
-                                chunk_data["chunk"] = content_to_yield
-                                yield f"data: {json.dumps(chunk_data)}\n\n"
-                            continue
-                    except (json.JSONDecodeError, KeyError):
-                        pass
-                yield chunk
-            
-            # Flush remaining streaming buffer after stream completes
-            if streaming_parser_auto:
-                remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
-                if remaining_content:
-                    full_content_auto += remaining_content
-                    chunk_data = {"type": "content", "chunk": remaining_content}
-                    yield f"data: {json.dumps(chunk_data)}\n\n"
-                # Parse full accumulated content (handles split tags)
-                parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
-                if parsed_file_content_auto.get("has_file_tags"):
-                    # Reconstruct message content without tags
-                    full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
-                                      parsed_file_content_auto.get("file_content", "") + \
-                                      parsed_file_content_auto.get("after_file_end", "")
-            return
-        
-        if result_type == "low_rank_direct_answer":
-            print("---------start handle low rank direct answer query--------")
-            async for chunk in self._handle_low_rank_query(
-                result, user_id, conversation_uuid, conversation_original_uuid,
-                user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
-                categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid, background_tasks
-            ):
-                if streaming_parser_auto and chunk.startswith("data: "):
-                    try:
-                        chunk_data = json.loads(chunk[6:].strip())
-                        if chunk_data.get("type") == "content" and "chunk" in chunk_data:
-                            original_chunk = chunk_data["chunk"]
-                            # Accumulate chunk for final parsing (handles split tags)
-                            streaming_parser_auto["add_chunk"](original_chunk)
-                            # Process chunk for streaming (filters tags)
-                            content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
-                            if content_to_yield:
-                                full_content_auto += content_to_yield
-                                chunk_data["chunk"] = content_to_yield
-                                yield f"data: {json.dumps(chunk_data)}\n\n"
-                            continue
-                    except (json.JSONDecodeError, KeyError):
-                        pass
-                yield chunk
-            
-            # Flush remaining streaming buffer after stream completes
-            if streaming_parser_auto:
-                remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
-                if remaining_content:
-                    full_content_auto += remaining_content
-                    chunk_data = {"type": "content", "chunk": remaining_content}
-                    yield f"data: {json.dumps(chunk_data)}\n\n"
-                # Parse full accumulated content (handles split tags)
-                parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
-                if parsed_file_content_auto.get("has_file_tags"):
-                    # Reconstruct message content without tags
-                    full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
-                                      parsed_file_content_auto.get("file_content", "") + \
-                                      parsed_file_content_auto.get("after_file_end", "")
-            return
-        
-        if result_type == "model_list":
-            print("---------start handle high rank query--------")
-            async for chunk in self._handle_high_rank_query(
-                result, user_id, conversation_uuid, conversation_original_uuid,
-                user_message_uuid, user_message_data, query_category, rank,
-                categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, file_system_prompt, engaging_message, project_uuid, background_tasks
-            ):
-                if streaming_parser_auto and chunk.startswith("data: "):
-                    try:
-                        chunk_data = json.loads(chunk[6:].strip())
-                        if chunk_data.get("type") == "content" and "chunk" in chunk_data:
-                            original_chunk = chunk_data["chunk"]
-                            # Accumulate chunk for final parsing (handles split tags)
-                            streaming_parser_auto["add_chunk"](original_chunk)
-                            # Process chunk for streaming (filters tags)
-                            content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
-                            if content_to_yield:
-                                full_content_auto += content_to_yield
-                                chunk_data["chunk"] = content_to_yield
-                                yield f"data: {json.dumps(chunk_data)}\n\n"
-                            continue
-                    except (json.JSONDecodeError, KeyError):
-                        pass
-                yield chunk
-            
-            # Flush remaining streaming buffer after stream completes
-            if streaming_parser_auto:
-                remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
-                if remaining_content:
-                    full_content_auto += remaining_content
-                    chunk_data = {"type": "content", "chunk": remaining_content}
-                    yield f"data: {json.dumps(chunk_data)}\n\n"
-                # Parse full accumulated content (handles split tags)
-                parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
-                if parsed_file_content_auto.get("has_file_tags"):
-                    # Reconstruct message content without tags
-                    full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
-                                      parsed_file_content_auto.get("file_content", "") + \
-                                      parsed_file_content_auto.get("after_file_end", "")
-            return
-        
-        if result_type == "fallback":
-            print("---------start handle fallback query--------")
-            async for chunk in self._handle_fallback_query(
-                result, user_id, conversation_uuid, conversation_original_uuid,
-                user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
-                categorization_input_tokens, categorization_output_tokens,
-                file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid, background_tasks
-            ):
-                if streaming_parser_auto and chunk.startswith("data: "):
-                    try:
-                        chunk_data = json.loads(chunk[6:].strip())
-                        if chunk_data.get("type") == "content" and "chunk" in chunk_data:
-                            original_chunk = chunk_data["chunk"]
-                            # Accumulate chunk for final parsing (handles split tags)
-                            streaming_parser_auto["add_chunk"](original_chunk)
-                            # Process chunk for streaming (filters tags)
-                            content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
-                            if content_to_yield:
-                                full_content_auto += content_to_yield
-                                chunk_data["chunk"] = content_to_yield
-                                yield f"data: {json.dumps(chunk_data)}\n\n"
-                            continue
-                    except (json.JSONDecodeError, KeyError):
-                        pass
-                yield chunk
-            
-            # Flush remaining streaming buffer after stream completes
-            if streaming_parser_auto:
-                remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
-                if remaining_content:
-                    full_content_auto += remaining_content
-                    chunk_data = {"type": "content", "chunk": remaining_content}
-                    yield f"data: {json.dumps(chunk_data)}\n\n"
-                # Parse full accumulated content (handles split tags)
-                parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
-                if parsed_file_content_auto.get("has_file_tags"):
-                    # Reconstruct message content without tags
-                    full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
-                                      parsed_file_content_auto.get("file_content", "") + \
-                                      parsed_file_content_auto.get("after_file_end", "")
-            return
-        
-        logger.warning(f"Unexpected result_type: {result_type}. Using default fallback.")
-        fallback_result = {
-            "content": result.get("ai_message") or result.get("content") or "I apologize, but I encountered an issue processing your request. Please try again.",
-            "query_category": query_category,
-            "rank": rank
-        }
-        async for chunk in self._handle_fallback_query(
-            fallback_result, user_id, conversation_uuid, conversation_original_uuid,
-            user_message_uuid, user_message_data, default_provider, default_model, query_category, rank,
-            categorization_input_tokens, categorization_output_tokens,
-            file_contents, skip_file_embedding, output_file_format, engaging_message, project_uuid, background_tasks
-        ):
-            if streaming_parser_auto and chunk.startswith("data: "):
-                try:
-                    chunk_data = json.loads(chunk[6:].strip())
-                    if chunk_data.get("type") == "content" and "chunk" in chunk_data:
-                        original_chunk = chunk_data["chunk"]
-                        # Accumulate chunk for final parsing (handles split tags)
-                        streaming_parser_auto["add_chunk"](original_chunk)
-                        # Process chunk for streaming (filters tags)
-                        content_to_yield = streaming_parser_auto["process_chunk_for_streaming"](original_chunk)
-                        if content_to_yield:
-                            full_content_auto += content_to_yield
-                            chunk_data["chunk"] = content_to_yield
-                            yield f"data: {json.dumps(chunk_data)}\n\n"
-                        continue
-                except (json.JSONDecodeError, KeyError):
-                    pass
-            yield chunk
-        
-        # Flush remaining streaming buffer after stream completes
-        if streaming_parser_auto:
-            remaining_content = streaming_parser_auto["flush_streaming_buffer"]()
-            if remaining_content:
-                full_content_auto += remaining_content
-                chunk_data = {"type": "content", "chunk": remaining_content}
-                yield f"data: {json.dumps(chunk_data)}\n\n"
-            # Parse full accumulated content (handles split tags)
-            parsed_file_content_auto = streaming_parser_auto["get_parsed_content"]()
-            if parsed_file_content_auto.get("has_file_tags"):
-                # Reconstruct message content without tags
-                full_content_auto = parsed_file_content_auto.get("before_file_start", "") + \
-                                  parsed_file_content_auto.get("file_content", "") + \
-                                  parsed_file_content_auto.get("after_file_end", "")
-
-    async def _handle_unethical_query(
-        self,
-        result: Dict[str, Any],
-        user_id: int,
-        conversation_uuid: str,
-        user_message_uuid: str,
-        user_message_data: Dict[str, Any],
-        selected_provider: str,
-        selected_model: str,
-        query_category: str,
-        categorization_input_tokens: int,
-        categorization_output_tokens: int,
-        file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False,
-        output_file_format: str = None,
-        system_prompt: str = None,
-        project_uuid: str = None
-    ) -> AsyncGenerator[str, None]:
-        """
-        Handle unethical query response.
-        
-        Args:
-            result: Categorization result
-            user_id: User ID
-            conversation_uuid: Encoded conversation UUID
-            user_message_uuid: User message UUID
-            user_message_data: User message data
-            selected_provider: Provider name (OpenAI)
-            selected_model: Model name
-            query_category: Query category
-            categorization_input_tokens: Input tokens from categorization
-            categorization_output_tokens: Output tokens from categorization
-            
-        Yields:
-            SSE formatted stream messages
-        """
-        unethical_data = {
-            "type": "unethical",
-            "message": result.get("error", "I cannot assist with unethical or harmful requests."),
-            "selected_provider": selected_provider,
-            "selected_model": selected_model
-        }
-        yield f"data: {json.dumps(unethical_data)}\n\n"
-        
+        selected_provider = result.get("selected_provider", "OpenAI")
+        selected_model = result.get("selected_model", "GPT-3.5 Turbo")
         selected_model_uuid = result.get("selected_model_uuid")
         
-        self.query_usage_service.create_query_usage_record(
-            user_id=user_id,
-            input_content="[Query declined due to ethical concerns]",
-            output_content=result.get("error", ""),
-            selected_model_uuid=selected_model_uuid,
-            selected_model=selected_model,
-            selected_provider=selected_provider,
-            query_category=query_category,
-            model_selection_type=0,
-            input_message_uuid=user_message_uuid,
-            output_message_uuid=None,
-            status=STATUS_DECLINED,
-            additional_input_tokens=categorization_input_tokens,
-            additional_output_tokens=categorization_output_tokens
-        )
-
-    async def _handle_low_rank_query(
-        self,
-        result: Dict[str, Any],
-        user_id: int,
-        conversation_uuid: str,
-        conversation_original_uuid: str,
-        user_message_uuid: str,
-        user_message_data: Dict[str, Any],
-        selected_provider: str,
-        selected_model: str,
-        query_category: str,
-        rank: int,
-        categorization_input_tokens: int,
-        categorization_output_tokens: int,
-        file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False,
-        output_file_format: str = None,
-        engaging_message: str = None,
-        project_uuid: str = None,
-        background_tasks: BackgroundTasks = None
-    ) -> AsyncGenerator[str, None]:
-        """
-        Handle low rank query (≤ 30) with direct OpenAI answer.
-        
-        Args:
-            result: Categorization result
-            user_id: User ID
-            conversation_uuid: Encoded conversation UUID
-            conversation_original_uuid: Original conversation UUID
-            user_message_id: User message ID
-            selected_provider: Provider name (OpenAI)
-            selected_model: Model name
-            query_category: Query category
-            rank: Complexity rank
-            categorization_input_tokens: Input tokens from categorization
-            categorization_output_tokens: Output tokens from categorization
+        if result_type == "low_rank_direct_answer":
+            direct_content = result.get("content", "")
             
-        Yields:
-            SSE formatted stream messages
-        """
+            streaming_parser = None
+            if output_file_format:
+                streaming_parser = self._create_streaming_parser()
+            
+            async for chunk in self._stream_content_with_parser(direct_content, streaming_parser):
+                yield chunk
+            
+            parsed_file_content = None
+            if streaming_parser:
+                parsed_file_content = streaming_parser["get_parsed_content"]()
+                if parsed_file_content.get("has_file_tags"):
+                    direct_content = parsed_file_content.get("before_file_start", "") + \
+                                   parsed_file_content.get("file_content", "") + \
+                                   parsed_file_content.get("after_file_end", "")
+            
+            async for chunk in self._save_and_complete_stream(
+                content=direct_content,
+                parsed_file_content=parsed_file_content,
+                user_query=user_query,
+                user_id=user_id,
+                conversation_original_uuid=conversation_original_uuid,
+                user_message_uuid=user_message_uuid,
+                selected_model=selected_model,
+                selected_provider=selected_provider,
+                query_category=query_category,
+                rank=rank,
+                model_selection_type=0,
+                categorization_input_tokens=categorization_input_tokens,
+                categorization_output_tokens=categorization_output_tokens,
+                output_file_format=output_file_format,
+                engaging_message=None,
+                selected_model_uuid=selected_model_uuid,
+                conversation_uuid=conversation_uuid,
+                background_tasks=background_tasks,
+                file_contents=file_contents,
+                skip_file_embedding=skip_file_embedding
+            ):
+                yield chunk
+            return
+        
         model_selection_msg = self.status_message_service.create_model_selection_stream_message(conversation_uuid)
         yield f"data: {json.dumps(model_selection_msg)}\n\n"
-        await asyncio.sleep(0.1)
         
         selection_data = {
             "type": "model_selection",
@@ -2396,24 +2013,55 @@ class AIContentStreamingService:
         }
         yield f"data: {json.dumps(selection_data)}\n\n"
         
-        # Get content from result and parse if needed
-        direct_content, parsed_file_content = self._get_content_from_result(result)
+        generating_msg = self.status_message_service.create_generating_stream_message(conversation_uuid)
+        yield f"data: {json.dumps(generating_msg)}\n\n"
+        await asyncio.sleep(0.1)
         
-        # If file tags are found but output_file_format is not set, try to detect from result
-        if parsed_file_content and parsed_file_content.get("has_file_tags") and not output_file_format:
-            output_file_format = result.get("output_file_format")
+        full_content = ""
+        stream = result.get("stream")
+        streaming_parser = None
         
-        # Stream content to user
-        async for chunk in self._stream_content_with_parser(direct_content):
-            yield chunk
+        if output_file_format:
+            streaming_parser = self._create_streaming_parser()
         
-        selected_model_uuid = result.get("selected_model_uuid")
+        if stream:
+            async for chunk in stream:
+                if chunk:
+                    chunk_str = str(chunk) if not isinstance(chunk, str) else chunk
+                    
+                    if streaming_parser:
+                        streaming_parser["add_chunk"](chunk_str)
+                        content_to_yield = streaming_parser["process_chunk_for_streaming"](chunk_str)
+                        if content_to_yield:
+                            full_content += content_to_yield
+                            chunk_data = {"type": "content", "chunk": content_to_yield}
+                            yield f"data: {json.dumps(chunk_data)}\n\n"
+                    else:
+                        full_content += chunk_str
+                        chunk_data = {"type": "content", "chunk": chunk_str}
+                        yield f"data: {json.dumps(chunk_data)}\n\n"
+                    
+                    await asyncio.sleep(0.01)
+            
+            if streaming_parser:
+                remaining_content = streaming_parser["flush_streaming_buffer"]()
+                if remaining_content:
+                    full_content += remaining_content
+                    chunk_data = {"type": "content", "chunk": remaining_content}
+                    yield f"data: {json.dumps(chunk_data)}\n\n"
         
-        # Finalize with save
-        async for chunk in self._finalize_stream_with_save(
-            full_content=direct_content,
+        parsed_file_content = None
+        if streaming_parser:
+            parsed_file_content = streaming_parser["get_parsed_content"]()
+            if parsed_file_content.get("has_file_tags"):
+                full_content = parsed_file_content.get("before_file_start", "") + \
+                              parsed_file_content.get("file_content", "") + \
+                              parsed_file_content.get("after_file_end", "")
+        
+        async for chunk in self._save_and_complete_stream(
+            content=full_content,
             parsed_file_content=parsed_file_content,
-            user_query="[Query answered directly]",
+            user_query=user_query,
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
@@ -2421,283 +2069,16 @@ class AIContentStreamingService:
             selected_provider=selected_provider,
             query_category=query_category,
             rank=rank,
-            model_selection_type=0,
-            categorization_input_tokens=categorization_input_tokens,
-            categorization_output_tokens=categorization_output_tokens,
-            output_file_format=output_file_format or result.get("output_file_format"),
-            engaging_message=engaging_message,
-            file_contents=file_contents,
-            skip_file_embedding=skip_file_embedding,
-            conversation_uuid=conversation_uuid,
-            background_tasks=background_tasks,
-            selected_model_uuid=selected_model_uuid
-        ):
-            yield chunk
-
-    async def _handle_high_rank_query(
-        self,
-        result: Dict[str, Any],
-        user_id: int,
-        conversation_uuid: str,
-        conversation_original_uuid: str,
-        user_message_uuid: str,
-        user_message_data: Dict[str, Any],
-        query_category: str,
-        rank: int,
-        categorization_input_tokens: int,
-        categorization_output_tokens: int,
-        file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False,
-        output_file_format: str = None,
-        system_prompt: str = None,
-        engaging_message: str = None,
-        project_uuid: str = None,
-        background_tasks: BackgroundTasks = None
-    ) -> AsyncGenerator[str, None]:
-        """
-        Handle high rank query (> 30) by trying models in ranking order.
-        
-        Args:
-            result: Categorization result with models list
-            user_id: User ID
-            conversation_uuid: Encoded conversation UUID
-            conversation_original_uuid: Original conversation UUID
-            user_message_uuid: User message UUID
-            user_message_data: User message data
-            query_category: Query category
-            rank: Complexity rank
-            categorization_input_tokens: Input tokens from categorization
-            categorization_output_tokens: Output tokens from categorization
-            file_contents: List of file contents (optional)
-            skip_file_embedding: Whether to skip file embedding (optional)
-            output_file_format: Output file format if file generation requested (optional)
-            system_prompt: System prompt for file formatting if file export requested (optional)
-            
-        Yields:
-            SSE formatted stream messages
-        """
-        models = result.get("models", [])
-        fallback_message = result.get("fallback_message", "")
-        user_query = result.get("user_query")
-        max_tokens = result.get("max_output_tokens")
-        
-        model_selection_msg = self.status_message_service.create_model_selection_stream_message(conversation_uuid)
-        yield f"data: {json.dumps(model_selection_msg)}\n\n"
-        await asyncio.sleep(0.1)
-        
-        full_content = ""
-        success_model = None
-        selected_provider = None
-        selected_model = None
-        selected_model_uuid = None
-        
-        for model_info in models:
-            try:
-                progress_msg = self.status_message_service.create_progress_stream_message(conversation_uuid)
-                yield f"data: {json.dumps(progress_msg)}\n\n"
-                
-                generate_result = await self.ai_routing_service.try_generate_with_model(
-                    model_info, user_query, max_tokens, system_prompt=system_prompt
-                )
-                
-                if generate_result.get("success"):
-                    selected_provider = generate_result.get("provider_name")
-                    selected_model = generate_result.get("model_name")
-                    selected_model_uuid = generate_result.get("model_uuid")
-                    
-                    selection_data = {
-                        "type": "model_selection",
-                        "selected_model": selected_model,
-                        "selected_provider": selected_provider,
-                        "query_category": query_category,
-                        "rank": rank
-                    }
-                    yield f"data: {json.dumps(selection_data)}\n\n"
-                    
-                    generating_msg = self.status_message_service.create_generating_stream_message(conversation_uuid)
-                    yield f"data: {json.dumps(generating_msg)}\n\n"
-                    await asyncio.sleep(0.1)
-                    
-                    stream = generate_result.get("stream")
-                    
-                    if stream:
-                        async for chunk in stream:
-                            if chunk:
-                                chunk_str = str(chunk) if not isinstance(chunk, str) else chunk
-                                full_content += chunk_str
-                                chunk_data = {"type": "content", "chunk": chunk_str}
-                                yield f"data: {json.dumps(chunk_data)}\n\n"
-                                await asyncio.sleep(0.01)
-                    
-                    success_model = model_info
-                    break
-            except Exception as e:
-                logger.error(f"Failed to generate with model {model_info.get('model_name')}: {str(e)}")
-                continue
-        
-        if not success_model:
-            openai_info = self.query_categorization_service.get_default_openai_model()
-            selected_provider = openai_info.get("provider_name", "OpenAI")
-            selected_model = openai_info.get("model_name", "GPT-3.5 Turbo")
-            full_content = fallback_message
-            
-            selection_data = {
-                "type": "model_selection_fallback",
-                "selected_model": selected_model,
-                "selected_provider": selected_provider,
-                "query_category": query_category,
-                "rank": rank
-            }
-            yield f"data: {json.dumps(selection_data)}\n\n"
-            
-            for i in range(0, len(full_content), 50):
-                chunk = full_content[i:i+50]
-                chunk_data = {"type": "content", "chunk": chunk}
-                yield f"data: {json.dumps(chunk_data)}\n\n"
-                await asyncio.sleep(0.01)
-        
-        save_result = await self._save_to_database(
-            content=full_content,
-            parsed_file_content=None,
-            user_id=user_id,
-            conversation_original_uuid=conversation_original_uuid,
-            user_message_uuid=user_message_uuid,
-            user_query=user_query,
-            selected_model=selected_model,
-            selected_provider=selected_provider,
-            query_category=query_category,
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format,
-            engaging_message=engaging_message,
-            selected_model_uuid=selected_model_uuid
-        )
-        
-        if save_result.get("success"):
-            additional_message = save_result.get("data", {}).get("additional_message")
-            if additional_message:
-                words = additional_message.split()
-                for word in words:
-                    if word:
-                        chunk_data = {"type": "content", "chunk": word + " "}
-                        yield f"data: {json.dumps(chunk_data)}\n\n"
-                        await asyncio.sleep(0.02)
-        
-        completion_data = {
-            "type": "completion",
-            "model_used": selected_model,
-            "query_category": query_category,
-            "selected_provider": selected_provider,
-            "selected_model": selected_model,
-            "rank": rank,
-            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
-        }
-        yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        if save_result.get("success") and background_tasks:
-            background_tasks.add_task(
-                EmbeddingBackgroundService.save_to_vector_db,
-                content=full_content,
-                user_query=user_query,
-                conversation_original_uuid=conversation_original_uuid,
-                parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
-                ai_message_uuid=save_result.get("data", {}).get("ai_message_uuid"),
-                selected_model=selected_model,
-                selected_provider=selected_provider,
-                query_category=query_category,
-                model_selection_type=0,
-                file_contents=file_contents,
-                skip_file_embedding=skip_file_embedding
-            )
-
-    async def _handle_fallback_query(
-        self,
-        result: Dict[str, Any],
-        user_id: int,
-        conversation_uuid: str,
-        conversation_original_uuid: str,
-        user_message_uuid: str,
-        user_message_data: Dict[str, Any],
-        selected_provider: str,
-        selected_model: str,
-        query_category: str,
-        rank: int,
-        categorization_input_tokens: int,
-        categorization_output_tokens: int,
-        file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False,
-        output_file_format: str = None,
-        engaging_message: str = None,
-        project_uuid: str = None,
-        background_tasks: BackgroundTasks = None
-    ) -> AsyncGenerator[str, None]:
-        """
-        Handle fallback scenario when no suitable models found.
-        
-        Args:
-            result: Categorization result
-            user_id: User ID
-            conversation_uuid: Encoded conversation UUID
-            conversation_original_uuid: Original conversation UUID
-            user_message_id: User message ID
-            selected_provider: Provider name (OpenAI)
-            selected_model: Model name
-            query_category: Query category
-            rank: Complexity rank
-            categorization_input_tokens: Input tokens from categorization
-            categorization_output_tokens: Output tokens from categorization
-            
-        Yields:
-            SSE formatted stream messages
-        """
-        # Get content from result and parse if needed
-        fallback_content, parsed_file_content = self._get_content_from_result(result)
-        
-        # If file tags are found but output_file_format is not set, try to detect from result
-        if parsed_file_content and parsed_file_content.get("has_file_tags") and not output_file_format:
-            output_file_format = result.get("output_file_format")
-        
-        model_selection_msg = self.status_message_service.create_model_selection_stream_message(conversation_uuid)
-        yield f"data: {json.dumps(model_selection_msg)}\n\n"
-        
-        selection_data = {
-            "type": "model_selection",
-            "selected_model": selected_model,
-            "selected_provider": selected_provider,
-            "query_category": query_category,
-            "rank": rank
-        }
-        yield f"data: {json.dumps(selection_data)}\n\n"
-        
-        # Stream content to user
-        async for chunk in self._stream_content_with_parser(fallback_content):
-            yield chunk
-        
-        selected_model_uuid = result.get("selected_model_uuid")
-        
-        # Finalize with save
-        async for chunk in self._finalize_stream_with_save(
-            full_content=fallback_content,
-            parsed_file_content=parsed_file_content,
-            user_query="[Query fallback]",
-            user_id=user_id,
-            conversation_original_uuid=conversation_original_uuid,
-            user_message_uuid=user_message_uuid,
-            selected_model=selected_model,
-            selected_provider=selected_provider,
-            query_category=query_category,
-            rank=rank,
-            model_selection_type=0,
-            categorization_input_tokens=categorization_input_tokens,
-            categorization_output_tokens=categorization_output_tokens,
-            output_file_format=output_file_format or result.get("output_file_format"),
-            engaging_message=engaging_message,
-            file_contents=file_contents,
-            skip_file_embedding=skip_file_embedding,
+            engaging_message=None,
+            selected_model_uuid=selected_model_uuid,
             conversation_uuid=conversation_uuid,
             background_tasks=background_tasks,
-            selected_model_uuid=selected_model_uuid
+            file_contents=file_contents,
+            skip_file_embedding=skip_file_embedding
         ):
             yield chunk
 
@@ -2753,50 +2134,29 @@ class AIContentStreamingService:
         
         selected_model_uuid = None
         
-        save_result = await self._save_to_database(
+        async for chunk in self._save_and_complete_stream(
             content=final_content,
             parsed_file_content=None,
+            user_query=user_query,
             user_id=user_id,
             conversation_original_uuid=conversation_original_uuid,
             user_message_uuid=user_message_uuid,
-            user_query=user_query,
             selected_model=selected_model,
             selected_provider=selected_provider,
             query_category=query_category,
+            rank=rank,
             model_selection_type=0,
             categorization_input_tokens=categorization_input_tokens,
             categorization_output_tokens=categorization_output_tokens,
             output_file_format=output_file_format,
             engaging_message=None,
-            selected_model_uuid=selected_model_uuid
-        )
-        
-        completion_data = {
-            "type": "completion",
-            "model_used": selected_model,
-            "query_category": query_category,
-            "selected_provider": selected_provider,
-            "selected_model": selected_model,
-            "rank": rank,
-            "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
-        }
-        yield f"data: {json.dumps(completion_data)}\n\n"
-        
-        if save_result.get("success") and background_tasks:
-            background_tasks.add_task(
-                EmbeddingBackgroundService.save_to_vector_db,
-                content=final_content,
-                user_query=user_query,
-                conversation_original_uuid=conversation_original_uuid,
-                parent_message_uuid=save_result.get("data", {}).get("parent_message_uuid"),
-                ai_message_uuid=save_result.get("data", {}).get("ai_message_uuid"),
-                selected_model=selected_model,
-                selected_provider=selected_provider,
-                query_category=query_category,
-                model_selection_type=0,
-                file_contents=None,
-                skip_file_embedding=True
-            )
+            selected_model_uuid=selected_model_uuid,
+            conversation_uuid=conversation_uuid,
+            background_tasks=background_tasks,
+            file_contents=None,
+            skip_file_embedding=True
+        ):
+            yield chunk
 
 def get_stream_message(message_data: Dict[str, Any]) -> str:
     """

@@ -57,7 +57,8 @@ async def get_service_providers_with_active_models(
         
         # Get all service providers with their active models in a single database operation
         ai_service_provider_service = AiServiceProviderService(db)
-        providers_result = ai_service_provider_service.get_all_service_providers_with_active_models()
+        user_id = user_info.get("id") if user_info else None
+        providers_result = ai_service_provider_service.get_all_service_providers_with_active_models(user_id=user_id)
         if not providers_result["success"]:
             # Handle different error response formats
             if isinstance(providers_result.get("error"), dict):

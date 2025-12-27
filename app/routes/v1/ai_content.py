@@ -348,6 +348,36 @@ async def generate_content_stream(
     
     is_auto_mode = request.ai_model_uuid is None
     
+    if not is_auto_mode and request.ai_model_uuid:
+        from app.services.user_available_ai_models_service import UserAvailableAiModelsService
+        try:
+            decoded_model_uuid = uuid_service.decode_uuid(request.ai_model_uuid)
+            user_available_models_service = UserAvailableAiModelsService(db)
+            availability_result = user_available_models_service.is_model_available_for_user(
+                user_id=current_user["id"],
+                model_uuid=decoded_model_uuid
+            )
+            
+            if not availability_result.get("success"):
+                raise_http_exception(
+                    error_type=ERROR_AI_MODEL_NOT_FOUND,
+                    custom_message=availability_result.get("error", "Model not found"),
+                    error_id="AI_GEN_STREAM_006"
+                )
+            
+            if not availability_result.get("available", False):
+                raise_http_exception(
+                    error_type=ERROR_AI_MODEL_NOT_AVAILABLE,
+                    custom_message="This AI model is not available due to your credit usage limit. Please select a different model or use auto mode.",
+                    error_id="AI_GEN_STREAM_007"
+                )
+        except ValueError:
+            raise_http_exception(
+                error_type=ERROR_INVALID_CONVERSATION_UUID,
+                custom_message="Invalid AI model UUID format",
+                error_id="AI_GEN_STREAM_008"
+            )
+    
     user_message_data = user_message_result.get("data", {})
     user_message_uuid = user_message_data.get("uuid")
     
@@ -865,6 +895,36 @@ async def regenerate_content_stream(
     except Exception as e:
         logger.error(f"Failed to get file attachments for regeneration: {str(e)}")
         # Don't fail the request if file handling fails
+    
+    if request.ai_model_uuid:
+        from app.services.user_available_ai_models_service import UserAvailableAiModelsService
+        try:
+            decoded_model_uuid = uuid_service.decode_uuid(request.ai_model_uuid)
+            user_available_models_service = UserAvailableAiModelsService(db)
+            availability_result = user_available_models_service.is_model_available_for_user(
+                user_id=current_user["id"],
+                model_uuid=decoded_model_uuid
+            )
+            
+            if not availability_result.get("success"):
+                raise_http_exception(
+                    error_type=ERROR_AI_MODEL_NOT_FOUND,
+                    custom_message=availability_result.get("error", "Model not found"),
+                    error_id="AI_REGENERATE_STREAM_007"
+                )
+            
+            if not availability_result.get("available", False):
+                raise_http_exception(
+                    error_type=ERROR_AI_MODEL_NOT_AVAILABLE,
+                    custom_message="This AI model is not available due to your credit usage limit. Please select a different model or use auto mode.",
+                    error_id="AI_REGENERATE_STREAM_008"
+                )
+        except ValueError:
+            raise_http_exception(
+                error_type=ERROR_INVALID_CONVERSATION_UUID,
+                custom_message="Invalid AI model UUID format",
+                error_id="AI_REGENERATE_STREAM_009"
+            )
     
     streaming_service = AIContentStreamingService(db)
     
