@@ -74,6 +74,12 @@ class UserAvailableAiModelsService:
                     if output_cost >= 5.0:
                         available = False
                 
+                model_type = "low"
+                if output_cost > 5:
+                    model_type = "high"
+                elif output_cost > 1:
+                    model_type = "medium"
+                
                 available_models.append({
                     "model_name": model.model_name,
                     "input_cost_per_million": model.input_cost_per_million,
@@ -81,7 +87,8 @@ class UserAvailableAiModelsService:
                     "provider": model.provider,
                     "available": available,
                     "uuid": model.uuid,
-                    "encoded_uuid": model.to_dict().get("encoded_uuid")
+                    "encoded_uuid": model.to_dict().get("encoded_uuid"),
+                    "model_type": model_type
                 })
             
             return available_models

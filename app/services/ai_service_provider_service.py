@@ -248,7 +248,8 @@ class AiServiceProviderService:
                     encoded_model_uuid = model.get("encoded_uuid")
                     if model_uuid:
                         available_models_dict[encoded_model_uuid] = {
-                            "available": model.get("available", True)
+                            "available": model.get("available", True),
+                            "model_type": model.get("model_type", "low")
                         }
                 
                 for provider in providers_data:
@@ -268,8 +269,16 @@ class AiServiceProviderService:
                                 model_uuid = model_dict.get("uuid")
                                 if model_uuid and model_uuid in available_models_dict:
                                     model_dict["available"] = available_models_dict[model_uuid]["available"]
+                                    model_dict["model_type"] = available_models_dict[model_uuid].get("model_type", "low")
                                 else:
                                     model_dict["available"] = True
+                                    output_cost = float(model_dict.get("output_cost_per_million", 0) or 0)
+                                    if output_cost > 5:
+                                        model_dict["model_type"] = "high"
+                                    elif output_cost > 1:
+                                        model_dict["model_type"] = "medium"
+                                    else:
+                                        model_dict["model_type"] = "low"
                                 
                                 updated_models.append(model_dict)
                             except Exception as e:
@@ -279,7 +288,16 @@ class AiServiceProviderService:
                                 else:
                                     model_dict = {}
                                 model_dict["available"] = True
+                                output_cost = float(model_dict.get("output_cost_per_million", 0) or 0)
+                                if output_cost > 5:
+                                    model_dict["model_type"] = "high"
+                                elif output_cost > 1:
+                                    model_dict["model_type"] = "medium"
+                                else:
+                                    model_dict["model_type"] = "low"
                                 updated_models.append(model_dict)
+                        
+                        updated_models.sort(key=lambda x: (x.get("id", 0), x.get("model_name", "")))
                         provider["active_models"] = updated_models
             
             return {

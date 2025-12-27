@@ -27,6 +27,14 @@ class AiModel(BaseModel):
     def to_dict(self):
         app_url = settings.app_url
         base_dict = super().to_dict()
+        
+        output_cost = float(self.output_cost_per_million) if self.output_cost_per_million else 0.0
+        model_type = "low"
+        if output_cost > 5:
+            model_type = "high"
+        elif output_cost > 1:
+            model_type = "medium"
+        
         model_dict = {
             "uuid": base_dict["uuid"],
             "encoded_uuid": base_dict["encoded_uuid"],
@@ -39,6 +47,7 @@ class AiModel(BaseModel):
             "is_fallback_model": self.is_fallback_model,
             "is_default_model": self.is_default_model,
             "is_active": self.is_active,
+            "model_type": model_type,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

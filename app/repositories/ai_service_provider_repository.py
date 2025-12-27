@@ -176,13 +176,13 @@ class AiServiceProviderRepository:
             # Convert provider to dictionary format
             provider_dict = provider.to_dict()
             
-            # Step 3: Find active AI models for this provider using separate query
+            # Step 3: Find active AI models for this provider using separate query, sorted by id and name
             active_models = self.db.query(AiModel).filter(
                 and_(
                     AiModel.service_provider_id == provider.id,
                     AiModel.is_active == True
                 )
-            ).all()
+            ).order_by(AiModel.id.asc(), AiModel.model_name.asc()).all()
             
             # Step 4: Format the active models data
             models_data = []
@@ -191,6 +191,9 @@ class AiServiceProviderRepository:
                 models_data.append(
                     AiModelResponse(**model_dict)
                 )
+            
+            # Sort models by id and name to ensure consistent ordering
+            models_data.sort(key=lambda x: (x.id if x.id else 0, x.model_name))
             
             # Step 5: Add active models data to provider
             provider_dict["active_models"] = models_data
