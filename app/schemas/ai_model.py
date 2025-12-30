@@ -43,7 +43,6 @@ class AiModelResponse(AiModelBase, BaseResponseSchema):
     is_fallback_model: bool = False
     is_default_model: bool = False
     available: Optional[bool] = True
-    model_type: Optional[str] = "low"
 
 
 class AiModelListResponse(BaseModel):

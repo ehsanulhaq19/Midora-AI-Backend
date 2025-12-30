@@ -1,6 +1,6 @@
 """Add profile_picture to user table
 
-Revision ID: add_profile_picture_user
+Revision ID: 946c47cbf7e3
 Revises: c8123dab8480
 Create Date: 2025-12-20 00:00:00.000000
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = 'add_profile_picture_user'
+revision: str = '946c47cbf7e3'
 down_revision: Union[str, Sequence[str], None] = 'c8123dab8480'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
