@@ -33,7 +33,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "1.5",
         "provider": "OpenAI",
         "api_model_name": "gpt-3.5-turbo",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2022-11-30"
     },
     {
         "model_name": "GPT - 4.1 nano",
@@ -41,7 +42,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "0.8",
         "provider": "OpenAI",
         "api_model_name": "gpt-4.1-nano",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2024-09-01"
     },
     {
         "model_name": "GPT - 4.1 mini",
@@ -49,7 +51,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "3.2",
         "provider": "OpenAI",
         "api_model_name": "gpt-4.1-mini",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2024-09-01"
     },
     {
         "model_name": "GPT - 4.1",
@@ -57,7 +60,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "12",
         "provider": "OpenAI",
         "api_model_name": "gpt-4.1",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2024-09-01"
     },
     {
         "model_name": "GPT - 5 nano",
@@ -65,7 +69,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "0.4",
         "provider": "OpenAI",
         "api_model_name": "gpt-5-nano",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2025-01-15"
     },
     {
         "model_name": "GPT - 5 mini",
@@ -73,7 +78,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "2",
         "provider": "OpenAI",
         "api_model_name": "gpt-5-mini",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2025-01-15"
     },
     {
         "model_name": "GPT - 5 5.1",
@@ -81,7 +87,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "10",
         "provider": "OpenAI",
         "api_model_name": "gpt-5.1",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2025-01-15"
     },
     {
         "model_name": "GPT - 5 pro",
@@ -89,7 +96,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "120",
         "provider": "OpenAI",
         "api_model_name": "gpt-5-pro",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2025-01-15"
     },
     {
         "model_name": "GPT-4o Mini",
@@ -97,7 +105,8 @@ OPENAI_MODELS = [
         "output_cost_per_million": "16",
         "provider": "OpenAI",
         "api_model_name": "gpt-4o-mini",
-        "image_path": "/images/providers/openai.png"
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2024-05-13"
     },
 ]
 
@@ -113,7 +122,8 @@ GEMINI_MODELS = [
         "output_cost_per_million": "0.3",
         "provider": "Gemini",
         "api_model_name": "gemini-2.0-flash-lite",
-        "image_path": "/images/providers/google.png"
+        "image_path": "/images/providers/google.png",
+        "release_date": "2024-05-14"
     },
     {
         "model_name": "Gemini 2.0 Flash",
@@ -121,7 +131,8 @@ GEMINI_MODELS = [
         "output_cost_per_million": "0.4",
         "provider": "Gemini",
         "api_model_name": "gemini-2.0-flash",
-        "image_path": "/images/providers/google.png"
+        "image_path": "/images/providers/google.png",
+        "release_date": "2024-05-14"
     },
     {
         "model_name": "Gemini 2.5 Flash-Lite",
@@ -129,7 +140,8 @@ GEMINI_MODELS = [
         "output_cost_per_million": "0.4",
         "provider": "Gemini",
         "api_model_name": "gemini-2.5-flash-lite",
-        "image_path": "/images/providers/google.png"
+        "image_path": "/images/providers/google.png",
+        "release_date": "2024-12-11"
     },
     {
         "model_name": "Gemini 2.5 Flash",
@@ -137,7 +149,8 @@ GEMINI_MODELS = [
         "output_cost_per_million": "2.5",
         "provider": "Gemini",
         "api_model_name": "gemini-2.5-flash",
-        "image_path": "/images/providers/google.png"
+        "image_path": "/images/providers/google.png",
+        "release_date": "2024-12-11"
     },
     {
         "model_name": "Gemini 2.5 Pro",
@@ -145,7 +158,8 @@ GEMINI_MODELS = [
         "output_cost_per_million": "10",
         "provider": "Gemini",
         "api_model_name": "gemini-2.5-pro",
-        "image_path": "/images/providers/google.png"
+        "image_path": "/images/providers/google.png",
+        "release_date": "2024-12-11"
     },
     {
         "model_name": "Gemini 3 Pro Preview",
@@ -153,7 +167,8 @@ GEMINI_MODELS = [
         "output_cost_per_million": "12",
         "provider": "Gemini",
         "api_model_name": "gemini-3-pro-preview",
-        "image_path": "/images/providers/google.png"
+        "image_path": "/images/providers/google.png",
+        "release_date": "2025-02-05"
     },
 ]
 
@@ -169,7 +184,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "1.25",
         "provider": "Claude",
         "api_model_name": "claude-3-haiku-20240307",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2024-03-07"
     },
     {
         "model_name": "Claude - Haiku 3.5",
@@ -177,7 +193,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "4",
         "provider": "Claude",
         "api_model_name": "claude-3-5-haiku-20241022",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2024-10-22"
     },
     {
         "model_name": "Claude - Haiku 4.5",
@@ -185,7 +202,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "5",
         "provider": "Claude",
         "api_model_name": "claude-haiku-4-5-20251001",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2025-10-01"
     },
     {
         "model_name": "Claude - Sonnet 3.7",
@@ -193,7 +211,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "15",
         "provider": "Claude",
         "api_model_name": "claude-3-7-sonnet-20250219",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2025-02-19"
     },
     {
         "model_name": "Claude - Sonnet 4.5",
@@ -201,7 +220,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "15",
         "provider": "Claude",
         "api_model_name": "claude-sonnet-4-5-20250929",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2025-09-29"
     },
     {
         "model_name": "Claude - Opus 3",
@@ -209,7 +229,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "75",
         "provider": "Claude",
         "api_model_name": "claude-3-opus-20240229",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2024-02-29"
     },
     {
         "model_name": "Claude - 4.1",
@@ -217,7 +238,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "75",
         "provider": "Claude",
         "api_model_name": "claude-opus-4-1-20250514",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2025-05-14"
     },
     {
         "model_name": "Claude - Opus 4",
@@ -225,7 +247,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "75",
         "provider": "Claude",
         "api_model_name": "claude-opus-4-20250514",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2025-05-14"
     },
     {
         "model_name": "Claude - Opus 4.5",
@@ -233,7 +256,8 @@ CLAUDE_MODELS = [
         "output_cost_per_million": "25",
         "provider": "Claude",
         "api_model_name": "claude-opus-4-5-20250514",
-        "image_path": "/images/providers/anthropic.png"
+        "image_path": "/images/providers/anthropic.png",
+        "release_date": "2025-05-14"
     },
 ]
 
@@ -251,7 +275,8 @@ DEEPSEEK_MODELS = [
         "provider": "DeepSeek",
         "api_model_name": "deepseek-chat",
         "generation_category": ["text"],
-        "image_path": "/images/providers/deepseek.png"
+        "image_path": "/images/providers/deepseek.png",
+        "release_date": "2024-01-29"
     },
     {
         "model_name": "DeepSeek-Reasoner (R1)",
@@ -261,7 +286,8 @@ DEEPSEEK_MODELS = [
         "provider": "DeepSeek",
         "api_model_name": "deepseek-reasoner",
         "generation_category": ["text"],
-        "image_path": "/images/providers/deepseek.png"
+        "image_path": "/images/providers/deepseek.png",
+        "release_date": "2024-06-12"
     },
 ]
 
@@ -298,6 +324,9 @@ CATEGORY_PROVIDER_MAPPING = {
 }
 
 FALLBACK_PROVIDER = PROVIDERS["DEEPSEEK"]
+
+# Midora AI model name constant
+MIDORA_AI_MODEL_NAME = "Midora AI"
 
 
 # AI Service Provider Category Mapping

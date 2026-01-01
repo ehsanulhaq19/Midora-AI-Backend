@@ -163,10 +163,14 @@ class AiServiceProviderRepository:
         """
         Get all AI service providers with their active models using separate database queries.
         Returns processed data ready for API response.
+        Models are sorted by release_date (newest first, then by model_name for null dates).
+        Each model includes ai_model_type based on output_cost_per_million.
         
         Returns:
             List[dict]: List of provider dictionaries with active models and counts
         """
+        from sqlalchemy import desc, asc
+        
         # Step 1: Get all service providers
         providers = self.db.query(AiServiceProvider).all()
         
@@ -176,18 +180,35 @@ class AiServiceProviderRepository:
             # Convert provider to dictionary format
             provider_dict = provider.to_dict()
             
-            # Step 3: Find active AI models for this provider using separate query
+            # Step 3: Find active AI models for this provider, sorted by release_date
             active_models = self.db.query(AiModel).filter(
                 and_(
                     AiModel.service_provider_id == provider.id,
                     AiModel.is_active == True
                 )
+            ).order_by(
+                desc(AiModel.release_date),
+                asc(AiModel.model_name)
             ).all()
             
-            # Step 4: Format the active models data
+            # Step 4: Format the active models data with ai_model_type
             models_data = []
             for model in active_models:
                 model_dict = model.to_dict()
+                
+                # Calculate ai_model_type based on output_cost_per_million
+                try:
+                    output_cost = float(model.output_cost_per_million)
+                    if output_cost > 5:
+                        ai_model_type = "high"
+                    elif output_cost >= 1:
+                        ai_model_type = "medium"
+                    else:
+                        ai_model_type = "low"
+                except (ValueError, TypeError):
+                    ai_model_type = "low"
+                
+                model_dict["ai_model_type"] = ai_model_type
                 models_data.append(
                     AiModelResponse(**model_dict)
                 )

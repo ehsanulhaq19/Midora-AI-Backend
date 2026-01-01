@@ -19,7 +19,8 @@ from app.constants.error_types import (
     ERROR_INVALID_MODEL, 
     ERROR_AI_API_KEY_NOT_CONFIGURED,
     ERROR_EMPTY_QUERY_PROVIDED,
-    ERROR_AI_REQUEST_FAILED
+    ERROR_AI_REQUEST_FAILED,
+    ERROR_AI_PROVIDER_ERROR,
 )
 from app.constants.error_messages import ERROR_MESSAGES
 
@@ -251,6 +252,12 @@ class LLMService:
         """
         try:
             if self._is_gpt5_model(api_model_name):
+                if not HTTPX_AVAILABLE:
+                    return {"error": f"{ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}: httpx library required for GPT-5 models. Install with: pip install httpx"}
+                
+                if not settings.openai_api_key:
+                    return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
+                
                 input_text = ""
                 for msg in messages:
                     role = msg.get("role", "user")
@@ -263,53 +270,95 @@ class LLMService:
                         input_text += f"Assistant: {content}\n\n"
                 input_text = input_text.rstrip("\n")
                 
-                if HTTPX_AVAILABLE:
-                    import httpx
-                    async with httpx.AsyncClient() as client:
+                import httpx
+                try:
+                    async with httpx.AsyncClient(timeout=120.0) as client:
+                        request_payload = {
+                            "model": api_model_name,
+                            "input": input_text,
+                            "max_output_tokens": max_tokens
+                        }
+                        
                         response = await client.post(
                             "https://api.openai.com/v1/responses",
                             headers={
                                 "Authorization": f"Bearer {settings.openai_api_key}",
                                 "Content-Type": "application/json"
                             },
-                            json={
-                                "model": api_model_name,
-                                "input": input_text,
-                                "max_output_tokens": max_tokens,
-                                "reasoning": {
-                                    "effort": "high"
-                                }
-                            },
-                            timeout=60.0
+                            json=request_payload,
+                            timeout=120.0
                         )
-                        response.raise_for_status()
+                        
+                        if response.status_code != 200:
+                            try:
+                                error_data = response.json()
+                                error_msg = error_data.get("error", {})
+                                if isinstance(error_msg, dict):
+                                    error_message = error_msg.get("message", f"HTTP {response.status_code}")
+                                else:
+                                    error_message = str(error_msg) if error_msg else f"HTTP {response.status_code}"
+                                return {"error": f"{ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {error_message}"}
+                            except (ValueError, KeyError):
+                                return {"error": f"{ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: HTTP {response.status_code} - {response.text[:200]}"}
+                        
                         result = response.json()
                         
+                        output_text = ""
+                        output_array = result.get("output", [])
+                        if isinstance(output_array, list):
+                            for item in output_array:
+                                if isinstance(item, dict) and item.get("type") == "output_text":
+                                    output_text += item.get("text", "")
+                        elif isinstance(output_array, str):
+                            output_text = output_array
+                        
+                        if not output_text:
+                            return {"error": ERROR_MESSAGES[ERROR_AI_NO_RESPONSE_GENERATED]}
+                        
+                        usage_data = result.get("usage", {})
                         return {
-                            "text": result.get("output", ""),
+                            "text": output_text,
                             "usage": {
-                                "prompt_tokens": result.get("usage", {}).get("input_tokens", 0),
-                                "completion_tokens": result.get("usage", {}).get("output_tokens", 0),
-                                "total_tokens": result.get("usage", {}).get("total_tokens", 0)
+                                "prompt_tokens": usage_data.get("input_tokens", 0),
+                                "completion_tokens": usage_data.get("output_tokens", 0),
+                                "total_tokens": usage_data.get("total_tokens", 0) or (usage_data.get("input_tokens", 0) + usage_data.get("output_tokens", 0))
                             },
                             "raw": result
                         }
-                else:
-                    return {"error": "httpx library required for gpt-5-pro model"}
+                except httpx.TimeoutException:
+                    return {"error": f"{ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}: Request timeout"}
+                except httpx.HTTPStatusError as e:
+                    try:
+                        error_data = e.response.json()
+                        error_msg = error_data.get("error", {})
+                        if isinstance(error_msg, dict):
+                            error_message = error_msg.get("message", str(e))
+                        else:
+                            error_message = str(error_msg) if error_msg else str(e)
+                        return {"error": f"{ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {error_message}"}
+                    except (ValueError, KeyError):
+                        return {"error": f"{ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {str(e)}"}
+                except httpx.RequestError as e:
+                    return {"error": f"{ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}: {str(e)}"}
+                except Exception as e:
+                    return {"error": f"{ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {str(e)}"}
             else:
-                response = await self.clients["OpenAI"].chat.completions.create(
-                    model=api_model_name,
-                    messages=messages,
-                    max_tokens=max_tokens,
-                    temperature=temperature
-                )
-                return {
-                    "text": response.choices[0].message.content,
-                    "usage": response.usage.dict() if response.usage else None,
-                    "raw": response
-                }
+                try:
+                    response = await self.clients["OpenAI"].chat.completions.create(
+                        model=api_model_name,
+                        messages=messages,
+                        max_tokens=max_tokens,
+                        temperature=temperature
+                    )
+                    return {
+                        "text": response.choices[0].message.content,
+                        "usage": response.usage.dict() if response.usage else None,
+                        "raw": response
+                    }
+                except Exception as e:
+                    return {"error": f"{ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {str(e)}"}
         except Exception as e:
-            return {"error": f"OpenAI API error: {str(e)}"}
+            return {"error": f"{ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {str(e)}"}
 
     async def _generate_claude(self, messages: List[Dict], api_model_name: str,
                              max_tokens: int, temperature: float) -> Dict[str, Any]:
@@ -509,6 +558,14 @@ class LLMService:
                 try:
                     if provider == "OpenAI":
                         if self._is_gpt5_model(api_model_name):
+                            if not HTTPX_AVAILABLE:
+                                yield f"Error: {ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}: httpx library required for GPT-5 streaming. Install with: pip install httpx"
+                                return
+                            
+                            if not settings.openai_api_key:
+                                yield f"Error: {ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}"
+                                return
+                            
                             input_text = ""
                             for msg in messages:
                                 role = msg.get("role", "user")
@@ -521,57 +578,77 @@ class LLMService:
                                     input_text += f"Assistant: {content}\n\n"
                             input_text = input_text.rstrip("\n")
                             
-                            if HTTPX_AVAILABLE:
-                                import httpx
-                                try:
-                                    async with httpx.AsyncClient() as client:
-                                        response = await client.post(
-                                            "https://api.openai.com/v1/responses",
-                                            headers={
-                                                "Authorization": f"Bearer {settings.openai_api_key}",
-                                                "Content-Type": "application/json"
-                                            },
-                                            json={
-                                                "model": api_model_name,
-                                                "input": input_text,
-                                                "max_output_tokens": max_tokens,
-                                                "reasoning": {
-                                                    "effort": "high"
-                                                }
-                                            },
-                                            timeout=60.0
-                                        )
-                                        
+                            import httpx
+                            try:
+                                async with httpx.AsyncClient(timeout=None) as client:
+                                    request_payload = {
+                                        "model": api_model_name,
+                                        "input": input_text,
+                                        "max_output_tokens": max_tokens,
+                                        "stream": True
+                                    }
+                                    
+                                    async with client.stream(
+                                        "POST",
+                                        "https://api.openai.com/v1/responses",
+                                        headers={
+                                            "Authorization": f"Bearer {settings.openai_api_key}",
+                                            "Content-Type": "application/json"
+                                        },
+                                        json=request_payload
+                                    ) as response:
                                         if response.status_code != 200:
                                             try:
-                                                error_data = response.json()
-                                                error_msg = error_data.get("error", {}).get("message", f"HTTP {response.status_code}")
-                                                yield f"Error: {error_msg}"
+                                                error_text = await response.aread()
+                                                error_data = json.loads(error_text.decode()) if error_text else {}
+                                                error_msg = error_data.get("error", {})
+                                                if isinstance(error_msg, dict):
+                                                    error_message = error_msg.get("message", f"HTTP {response.status_code}")
+                                                else:
+                                                    error_message = str(error_msg) if error_msg else f"HTTP {response.status_code}"
+                                                yield f"Error: {ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {error_message}"
                                                 return
-                                            except:
-                                                yield f"Error: HTTP {response.status_code} - {response.text}"
+                                            except (ValueError, KeyError, json.JSONDecodeError):
+                                                yield f"Error: {ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: HTTP {response.status_code}"
                                                 return
                                         
-                                        result = response.json()
-                                        output_text = result.get("output", "")
+                                        async for line in response.aiter_lines():
+                                            print("-------------------------------------")
+                                            print(line)
+                                            print("-------------------------------------")
+                                            if not line or not line.startswith("data:"):
+                                                continue
+                                            
+                                            data = line.replace("data:", "").strip()
+                                            if data == "[DONE]":
+                                                break
+                                            
+                                            try:
+                                                event = json.loads(data)
+                                                if isinstance(event, dict) and event.get("type") == "response.output_text.delta":
+                                                    delta = event.get("delta", "")
+                                                    if delta:
+                                                        yield delta
+                                            except (json.JSONDecodeError, KeyError, ValueError):
+                                                continue
                                         
-                                        if output_text:
-                                            chunk_size = 50
-                                            for i in range(0, len(output_text), chunk_size):
-                                                chunk = output_text[i:i + chunk_size]
-                                                yield chunk
-                                                await asyncio.sleep(0.01)
-                                except httpx.HTTPStatusError as e:
-                                    try:
-                                        error_data = e.response.json()
-                                        error_msg = error_data.get("error", {}).get("message", str(e))
-                                        yield f"Error: {error_msg}"
-                                    except:
-                                        yield f"Error: {str(e)}"
-                                except Exception as e:
-                                    yield f"Error: {str(e)}"
-                            else:
-                                yield "Error: httpx library required for gpt-5-pro streaming"
+                            except httpx.TimeoutException:
+                                yield f"Error: {ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}: Request timeout"
+                            except httpx.HTTPStatusError as e:
+                                try:
+                                    error_data = e.response.json()
+                                    error_msg = error_data.get("error", {})
+                                    if isinstance(error_msg, dict):
+                                        error_message = error_msg.get("message", str(e))
+                                    else:
+                                        error_message = str(error_msg) if error_msg else str(e)
+                                    yield f"Error: {ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {error_message}"
+                                except (ValueError, KeyError):
+                                    yield f"Error: {ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {str(e)}"
+                            except httpx.RequestError as e:
+                                yield f"Error: {ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}: {str(e)}"
+                            except Exception as e:
+                                yield f"Error: {ERROR_MESSAGES[ERROR_AI_PROVIDER_ERROR]}: {str(e)}"
                         
                         else:
                             stream = await self.clients["OpenAI"].chat.completions.create(

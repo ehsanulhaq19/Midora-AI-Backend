@@ -36,9 +36,11 @@ from app.constants.error_types import (
     ERROR_INVALID_CONVERSATION_UUID,
     ERROR_UNETHICAL_CONTENT,
     ERROR_AI_MODEL_NOT_FOUND,
+    ERROR_AI_MODEL_NOT_AVAILABLE,
     ERROR_MESSAGE_NOT_FOUND,
     ERROR_EMPTY_QUERY_PROVIDED
 )
+from app.constants.model_constants import MIDORA_AI_MODEL_NAME
 from app.models.query_usage import STATUS_SUCCESS, STATUS_FAILURE, STATUS_DECLINED
 from app.schemas.response import SuccessResponse
 from app.utils.response_handler import raise_http_exception
@@ -168,8 +170,8 @@ async def local_llm_stream(
                 
                 completion_data = {
                     "type": "completion",
-                    "model_used": result.get("model_used"),
-                    "provider": result.get("provider"),
+                    "model_used": MIDORA_AI_MODEL_NAME,
+                    "provider": MIDORA_AI_MODEL_NAME,
                     "timing": {
                         "first_stream_response_time": round((first_chunk_time - api_start_time) * 1000, 2) if first_chunk_time else None,
                         "last_stream_response_time": round((last_chunk_time - api_start_time) * 1000, 2) if last_chunk_time else None,
@@ -948,7 +950,7 @@ async def regenerate_content_stream(
         }
         yield f"data: {json.dumps(metadata)}\n\n"
         
-        initial_metadata_sent = False
+        skip_next_initial_metadata = True
         
         try:
             async for chunk in streaming_service.generate_stream(
@@ -965,19 +967,16 @@ async def regenerate_content_stream(
                 background_tasks=background_tasks,
                 user_data=current_user
             ):
-                chunk_str = chunk.strip()
-                if chunk_str.startswith("data: "):
-                    chunk_data_str = chunk_str[6:]
+                if skip_next_initial_metadata and chunk.strip().startswith("data: "):
+                    chunk_data_str = chunk.strip()[6:]
                     try:
                         chunk_data = json.loads(chunk_data_str)
-                        chunk_type = chunk_data.get("type")
-                        
-                        if chunk_type == "initial_metadata":
-                            if not initial_metadata_sent:
-                                initial_metadata_sent = True
-                                continue
+                        if chunk_data.get("type") == "initial_metadata":
+                            skip_next_initial_metadata = False
+                            continue
                     except json.JSONDecodeError:
                         pass
+                skip_next_initial_metadata = False
                 yield chunk
             
             # Update user credits based on query usage

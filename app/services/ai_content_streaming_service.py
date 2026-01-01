@@ -31,6 +31,7 @@ from app.repositories.message_file_repository import MessageFileRepository
 from app.core.config import settings
 from app.constants.prompts import build_file_export_system_prompt, build_local_llm_prompt
 from app.constants.file_content_tags import FILE_START_TAG, FILE_END_TAG
+from app.constants.model_constants import MIDORA_AI_MODEL_NAME
 from app.services.local_llm_service import LocalLLMService
 from app.services.embedding_background_service import EmbeddingBackgroundService
 from fastapi import BackgroundTasks
@@ -1361,12 +1362,14 @@ class AIContentStreamingService:
                 async for chunk in self._stream_additional_message(additional_message):
                     yield chunk
         
+        selected_model_name = selected_model if model_selection_type == 1 else MIDORA_AI_MODEL_NAME
+        selected_provider_name = selected_provider if model_selection_type == 1 else MIDORA_AI_MODEL_NAME
         completion_data = {
             "type": "completion",
-            "model_used": selected_model,
+            "model_used": selected_model_name,
             "query_category": query_category,
-            "selected_provider": selected_provider,
-            "selected_model": selected_model,
+            "selected_provider": selected_provider_name,
+            "selected_model": selected_model_name,
             "rank": rank,
             "message": get_stream_message(save_result.get("data", {}).get("ai_message", {})) if save_result.get("success") else None,
         }
@@ -2038,7 +2041,7 @@ class AIContentStreamingService:
         
         selection_data = {
             "type": "model_selection",
-            "selected_model": selected_model,
+            "selected_model": MIDORA_AI_MODEL_NAME,
             "selected_provider": selected_provider,
             "query_category": query_category,
             "rank": rank
@@ -2152,7 +2155,6 @@ class AIContentStreamingService:
         openai_info = self.query_categorization_service.get_default_openai_model()
         selected_provider = openai_info.get("provider_name", "OpenAI")
         selected_model = openai_info.get("model_name", "GPT-3.5 Turbo")
-        
         final_content = self.local_llm_response_content if self.local_llm_response_content else ai_message
         
         metadata_data = {

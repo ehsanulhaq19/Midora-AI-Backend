@@ -12,6 +12,7 @@ class AiModelBase(BaseModel):
     image_path: Optional[str] = None
     is_fallback_model: bool = False
     is_default_model: bool = False
+    release_date: Optional[str] = None
 
 
 class AiModelCreate(AiModelBase):
@@ -28,6 +29,7 @@ class AiModelUpdate(BaseModel):
     is_fallback_model: Optional[bool] = None
     is_default_model: Optional[bool] = None
     is_active: Optional[bool] = None
+    release_date: Optional[str] = None
     service_provider_id: Optional[int] = None
 
 
@@ -42,6 +44,8 @@ class AiModelResponse(AiModelBase, BaseResponseSchema):
     image_path: Optional[str] = None
     is_fallback_model: bool = False
     is_default_model: bool = False
+    release_date: Optional[str] = None
+    ai_model_type: Optional[str] = None
     available: Optional[bool] = True
 
 

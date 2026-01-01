@@ -5,6 +5,7 @@ Handles business logic for message operations
 
 from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
+from app.models.query_usage import MODEL_SELECTION_AUTO
 from app.repositories.message_repository import MessageRepository
 from app.repositories.conversation_repository import ConversationRepository
 from app.utils.response_handler import create_error_response
@@ -20,6 +21,7 @@ from app.constants.error_types import (
     ERROR_CONVERSATION_ACCESS_DENIED
 )
 from app.schemas.message import MessageData, GroupedMessageItem, MessageResponse
+from app.constants.model_constants import MIDORA_AI_MODEL_NAME
 
 class MessageService:
     """
@@ -40,7 +42,7 @@ class MessageService:
         self.message_repository = MessageRepository(db)
         self.conversation_repository = ConversationRepository(db)
 
-    def _get_model_name_from_message(self, message) -> Optional[str]:
+    def _get_model_name_from_message(self, message, is_response=False) -> Optional[str]:
         """
         Extract model name from message's QueryUsage relationship.
         
@@ -53,7 +55,7 @@ class MessageService:
         if hasattr(message, 'output_query_usages') and message.output_query_usages:
             # Get the first QueryUsage record (there should typically be only one)
             query_usage = message.output_query_usages[0]
-            return query_usage.selected_model
+            return MIDORA_AI_MODEL_NAME if is_response and query_usage.model_selection_type == MODEL_SELECTION_AUTO else query_usage.selected_model
         return None
 
     def create_message(self, content: str, sender_id: int, conversation_uuid: str, parent_message_id: int = None) -> Dict[str, Any]:
@@ -213,7 +215,7 @@ class MessageService:
                 message_items = []
                 for msg in group["messages"]:
                     message_dict = msg.to_dict()
-                    message_dict["model_name"] = self._get_model_name_from_message(msg)
+                    message_dict["model_name"] = self._get_model_name_from_message(msg, is_response=True)
                     message_items.append(MessageResponse(**message_dict).model_dump())
                 
                 # Get parent message UUID if it exists

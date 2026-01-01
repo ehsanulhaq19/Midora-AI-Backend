@@ -229,7 +229,8 @@ class AiModelsDataSeeder:
                             service_provider_id=provider_id,
                             is_fallback_model=is_fallback,
                             is_default_model=is_default,
-                            is_active=True  # Reactivate if it was deactivated
+                            is_active=True,  # Reactivate if it was deactivated
+                            release_date=model_data.get("release_date")
                         )
                         
                         encoded_uuid = uuid_service.encode_uuid(existing_model.uuid)
@@ -253,6 +254,7 @@ class AiModelsDataSeeder:
                             image_path=model_data["image_path"],
                             is_fallback_model=is_fallback,
                             is_default_model=is_default,
+                            release_date=model_data.get("release_date"),
                             service_provider_id=provider_id
                         )
                         

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Boolean, Integer, ForeignKey
+from sqlalchemy import Column, String, Boolean, Integer, ForeignKey, Date
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
 from app.core.config import settings
@@ -16,6 +16,7 @@ class AiModel(BaseModel):
     is_fallback_model = Column(Boolean, default=False, nullable=False)
     is_default_model = Column(Boolean, default=False, nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    release_date = Column(Date, nullable=True)
     service_provider_id = Column(Integer, ForeignKey("ai_service_providers.id"), nullable=False)
     service_provider = relationship("AiServiceProvider", back_populates="ai_models")
     ai_model_estimates = relationship("AiModelEstimate", back_populates="ai_model")
@@ -39,6 +40,7 @@ class AiModel(BaseModel):
             "is_fallback_model": self.is_fallback_model,
             "is_default_model": self.is_default_model,
             "is_active": self.is_active,
+            "release_date": self.release_date.isoformat() if self.release_date else None,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

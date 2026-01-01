@@ -162,6 +162,15 @@ class AiModelRepository:
         Returns:
             AiModel: Created model object
         """
+        from datetime import datetime
+        
+        release_date = None
+        if model_data.release_date:
+            try:
+                release_date = datetime.strptime(model_data.release_date, "%Y-%m-%d").date()
+            except (ValueError, TypeError):
+                release_date = None
+        
         db_model = AiModel(
             model_name=model_data.model_name,
             input_cost_per_million=model_data.input_cost_per_million,
@@ -171,6 +180,7 @@ class AiModelRepository:
             image_path=model_data.image_path,
             is_fallback_model=model_data.is_fallback_model,
             is_default_model=model_data.is_default_model,
+            release_date=release_date,
             service_provider_id=model_data.service_provider_id
         )
         self.db.add(db_model)
@@ -189,9 +199,18 @@ class AiModelRepository:
         Returns:
             Optional[AiModel]: Updated model object if successful, None otherwise
         """
+        from datetime import datetime
+        
         model = self.get_model_by_id(model_id)
         if model:
             update_dict = update_data.dict(exclude_unset=True)
+            
+            if "release_date" in update_dict and update_dict["release_date"]:
+                try:
+                    update_dict["release_date"] = datetime.strptime(update_dict["release_date"], "%Y-%m-%d").date()
+                except (ValueError, TypeError):
+                    update_dict["release_date"] = None
+            
             for field, value in update_dict.items():
                 if hasattr(model, field):
                     setattr(model, field, value)

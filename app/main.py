@@ -14,9 +14,6 @@ from app.middleware.logging_middleware import LoggingMiddleware
 from app.middleware.token_refresh_middleware import TokenRefreshMiddleware
 from app.middleware.soft_deleted_user_middleware import SoftDeletedUserMiddleware
 from app.scheduler.cron_scheduler import cron_scheduler
-from jinja2 import Environment, FileSystemLoader
-from datetime import datetime
-import os
 
 init_database()
 
