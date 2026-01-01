@@ -151,7 +151,7 @@ async def get_active_subscription(
         Dict containing active subscription details
     """
     auth_service = AuthService(db)
-    user_info = auth_service.require_admin_or_user_access(credentials.credentials)
+    user_info = auth_service.require_user_access(credentials.credentials)
     
     if not user_info:
         raise_http_exception(

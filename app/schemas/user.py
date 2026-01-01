@@ -33,6 +33,7 @@ class UserUpdate(BaseModel):
     last_name: Optional[str] = None
     password: Optional[str] = None
     profile_picture: Optional[str] = None
+    language: Optional[str] = None
 
 class UserResponse(UserBase, BaseResponseSchema):
     """
@@ -45,6 +46,7 @@ class UserResponse(UserBase, BaseResponseSchema):
     is_onboarded: bool = False
     meta_data: Optional[Dict[str, Any]] = None
     profile_picture: Optional[str] = None
+    language: Optional[str] = None
 
 class Token(BaseModel):
     """

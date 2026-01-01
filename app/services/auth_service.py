@@ -11,6 +11,7 @@ from app.repositories.role_repository import RoleRepository
 from app.services.otp_service import OTPService
 from app.services.uuid_service import uuid_service
 from app.services.email_service import EmailService
+from app.constants.user import DEFAULT_LANGUAGE
 from app.schemas.user import UserCreate, UserLogin, Token, RefreshToken, EmailCheckRequest, EmailCheckResponse
 from app.utils.response_handler import (
     handle_validation_error, 
@@ -34,7 +35,9 @@ from app.constants.error_types import (
     ERROR_PASSWORD_RESET_FAILED,
     ERROR_INSUFFICIENT_PERMISSIONS,
     ERROR_ADMIN_ACCESS_REQUIRED,
-    ERROR_INTERNAL_SERVER_ERROR
+    ERROR_INTERNAL_SERVER_ERROR,
+    ERROR_ROLE_NOT_FOUND,
+    ERROR_ROLE_ASSIGNMENT_FAILED
 )
 import hashlib
 from app.schemas.otp import OTPVerificationRequest
@@ -177,6 +180,22 @@ class AuthService:
         user_data.first_name = user_data.first_name.title() if user_data.first_name else ""
         user_data.last_name = user_data.last_name.title() if user_data.last_name else ""
         user = self.user_repository.create_user(user_data)
+        
+        # Assign "user" role to the newly registered user
+        user_role = self.role_repository.get_role_by_name("user")
+        if not user_role:
+            # If "user" role doesn't exist, create it
+            user_role = self.role_repository.create_role(
+                name="user",
+                description="Standard user role with basic access"
+            )
+        
+        # Assign the role to the user
+        assigned_role = self.role_repository.assign_role_to_user(user.id, user_role.id)
+        if not assigned_role:
+            # Role assignment failed or already exists, log but don't fail registration
+            # This is a non-critical error, user can still be registered
+            pass
         
         # Create free plan subscription for new user
         from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
@@ -456,6 +475,8 @@ class AuthService:
             "is_active": user.is_active,
             "is_verified": user.is_verified,
             "profile_picture": user.profile_picture,
+            "language": user.language,
+            "meta_data": user.meta_data,
         }
 
     def get_current_user_with_roles(self, access_token: str) -> Optional[dict]:

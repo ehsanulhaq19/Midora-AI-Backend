@@ -93,8 +93,8 @@ async def get_user_credits_and_subscription(
         Dict containing user credits and subscription information
     """
     auth_service = AuthService(db)
-    user_info = auth_service.require_admin_or_user_access(credentials.credentials)
-    
+    user_info = auth_service.require_user_access(credentials.credentials)
+    print("------user_info------", user_info)
     if not user_info:
         raise HTTPException(
             status_code=403,

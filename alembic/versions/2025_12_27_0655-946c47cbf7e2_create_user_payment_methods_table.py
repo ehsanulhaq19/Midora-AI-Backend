@@ -1,7 +1,7 @@
 """Create user_payment_methods table
 
 Revision ID: 946c47cbf7e2
-Revises: add_profile_picture_user
+Revises: 946c47cbf7e3
 Create Date: 2025-12-27 06:55:11.336086
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '946c47cbf7e2'
-down_revision: Union[str, Sequence[str], None] = 'add_profile_picture_user'
+down_revision: Union[str, Sequence[str], None] = '946c47cbf7e3'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

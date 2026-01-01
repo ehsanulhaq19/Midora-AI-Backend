@@ -128,6 +128,43 @@ class ConversationService:
                 error_id="CONV_GET_001"
             )
 
+    def get_archived_conversations_for_user(self, user_id: int, page: int = 1, per_page: int = 10, order_by: str = "created_at") -> Dict[str, Any]:
+        """
+        Get archived conversations for a specific user with pagination and ordering.
+        
+        Args:
+            user_id: ID of the user
+            page: Page number for pagination
+            per_page: Number of items per page
+            order_by: Field to order by (e.g., "id", "-id", "name", "-name", "created_at", "-created_at")
+            
+        Returns:
+            Dict containing archived conversations data or error response
+        """
+        try:
+            validation_result = self._validate_order_by(order_by)
+            if not validation_result["valid"]:
+                return validation_result["error"]
+            
+            result = self.conversation_repository.get_archived_conversations_for_user(user_id, page, per_page, order_by)
+            
+            return {
+                "success": True,
+                "data": {
+                    "items": [conv.to_dict() for conv in result["conversations"]],
+                    "total": result["total"],
+                    "page": result["page"],
+                    "per_page": result["per_page"],
+                    "total_pages": result["total_pages"]
+                }
+            }
+            
+        except Exception as e:
+            return create_error_response(
+                ERROR_CONVERSATION_CREATION_FAILED,
+                error_id="CONV_GET_ARCHIVED_001"
+            )
+
     def get_conversation_by_uuid(self, conversation_uuid: str, user_id: int) -> Dict[str, Any]:
         """
         Get conversation by UUID if user has access.
@@ -178,7 +215,7 @@ class ConversationService:
             Dict containing success status or error response
         """
         try:
-            conversation = self.conversation_repository.get_conversation_by_uuid(conversation_uuid)
+            conversation = self.conversation_repository.get_conversation_by_uuid(conversation_uuid, include_archived=True)
             
             if not conversation:
                 return create_error_response(
@@ -404,7 +441,8 @@ class ConversationService:
         user_id: int, 
         search_query: str, 
         page: int = 1, 
-        per_page: int = 10
+        per_page: int = 10,
+        include_archived: bool = False
     ) -> Dict[str, Any]:
         """
         Search conversations by message content using text-based search.
@@ -417,6 +455,7 @@ class ConversationService:
             search_query: Search query text to find in messages
             page: Page number for pagination
             per_page: Number of items per page
+            include_archived: Whether to search in archived conversations (True) or normal conversations (False)
             
         Returns:
             Dict containing conversations with related messages or error response
@@ -429,13 +468,20 @@ class ConversationService:
                     error_id="CONV_SEARCH_001"
                 )
             
-            # Get all conversations the user has access to (excluding project conversations)
-            all_conversations_result = self.conversation_repository.get_conversations_for_user(
-                user_id=user_id,
-                page=1,
-                per_page=100,
-                order_by="created_at"
-            )
+            if include_archived:
+                all_conversations_result = self.conversation_repository.get_archived_conversations_for_user(
+                    user_id=user_id,
+                    page=1,
+                    per_page=100,
+                    order_by="created_at"
+                )
+            else:
+                all_conversations_result = self.conversation_repository.get_conversations_for_user(
+                    user_id=user_id,
+                    page=1,
+                    per_page=100,
+                    order_by="created_at"
+                )
             
             conversations = all_conversations_result.get("conversations", [])
             

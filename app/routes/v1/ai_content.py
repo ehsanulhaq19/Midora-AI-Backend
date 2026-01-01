@@ -546,7 +546,8 @@ async def generate_content_stream(
                 # Build and store local LLM prompt globally
                 local_llm_prompt = build_local_llm_prompt(
                     user_query=request.query,
-                    recent_messages_context=chat_context
+                    recent_messages_context=chat_context,
+                    user_data=current_user
                 )
                 
                 local_llm_service = LocalLLMService(db)
@@ -618,7 +619,8 @@ async def generate_content_stream(
                     ai_model_uuid=request.ai_model_uuid,
                     file_uuids=decoded_file_uuids,
                     project_uuid=project_original_uuid,
-                    background_tasks=background_tasks
+                    background_tasks=background_tasks,
+                    user_data=current_user
                 ):
                     chunk_str = chunk.strip()
                     if chunk_str.startswith("data: "):
@@ -960,7 +962,8 @@ async def regenerate_content_stream(
                 file_uuids=file_uuids,
                 project_uuid=project_original_uuid,
                 skip_file_embedding=True,
-                background_tasks=background_tasks
+                background_tasks=background_tasks,
+                user_data=current_user
             ):
                 chunk_str = chunk.strip()
                 if chunk_str.startswith("data: "):

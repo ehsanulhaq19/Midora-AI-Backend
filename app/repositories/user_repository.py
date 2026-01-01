@@ -4,6 +4,7 @@ from app.schemas.user import UserCreate
 from passlib.context import CryptContext
 from typing import Optional, List
 from datetime import datetime
+from app.constants.user import DEFAULT_LANGUAGE
 import random
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -208,7 +209,8 @@ class UserRepository:
             first_name=user_data.first_name,
             last_name=user_data.last_name,
             hashed_password=hashed_password,
-            meta_data=user_data.meta_data
+            meta_data=user_data.meta_data,
+            language=DEFAULT_LANGUAGE
         )
         self.db.add(db_user)
         self.db.commit()
@@ -365,7 +367,7 @@ class UserRepository:
 
     def update_user_profile(self, user_id: int, first_name: Optional[str] = None, 
                            last_name: Optional[str] = None, password: Optional[str] = None,
-                           profile_picture: Optional[str] = None) -> Optional[User]:
+                           profile_picture: Optional[str] = None, language: Optional[str] = None) -> Optional[User]:
         """
         Update user profile fields.
         
@@ -375,6 +377,7 @@ class UserRepository:
             last_name: Optional last name to update
             password: Optional password to update
             profile_picture: Optional profile picture URL to update
+            language: Optional language to update
             
         Returns:
             Optional[User]: Updated user object if successful, None otherwise
@@ -391,6 +394,8 @@ class UserRepository:
             user.hashed_password = self.get_password_hash(password)
         if profile_picture is not None:
             user.profile_picture = profile_picture
+        if language is not None:
+            user.language = language
         
         self.db.commit()
         self.db.refresh(user)

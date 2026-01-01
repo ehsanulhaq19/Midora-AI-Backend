@@ -159,6 +159,56 @@ class ConversationRepository:
             "total_pages": total_pages
         }
 
+    def get_archived_conversations_for_user(self, user_id: int, page: int = 1, per_page: int = 10, order_by: str = "created_at") -> Dict[str, Any]:
+        """
+        Get archived conversations for a specific user with pagination and ordering.
+        Excludes conversations that are linked to any project.
+        
+        Args:
+            user_id: ID of the user
+            page: Page number for pagination
+            per_page: Number of items per page
+            order_by: Field to order by (e.g., "id", "-id", "name", "-name", "created_at", "-created_at")
+            
+        Returns:
+            Dict containing archived conversations data with pagination info
+        """
+        from app.models.project_conversation import ProjectConversation
+        
+        offset = (page - 1) * per_page
+        
+        project_linked_subquery = self.db.query(ProjectConversation.conversation_id).filter(
+            ProjectConversation.deleted_at.is_(None)
+        ).distinct().subquery()
+        
+        conversations_query = self.db.query(Conversation).join(
+            ConversationUser,
+            Conversation.id == ConversationUser.conversation_id
+        ).outerjoin(
+            project_linked_subquery,
+            Conversation.id == project_linked_subquery.c.conversation_id
+        ).filter(
+            ConversationUser.user_id == user_id,
+            project_linked_subquery.c.conversation_id.is_(None),
+            Conversation.deleted_at.is_(None),
+            Conversation.is_archived == True
+        )
+        
+        conversations_query = self._apply_ordering(conversations_query, order_by)
+        
+        total = conversations_query.count()
+        conversations = conversations_query.offset(offset).limit(per_page).all()
+        
+        total_pages = (total + per_page - 1) // per_page
+        
+        return {
+            "conversations": conversations,
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages
+        }
+
     def check_user_access_to_conversation(self, conversation_id: int, user_id: int) -> bool:
         """
         Check if user has access to a conversation.

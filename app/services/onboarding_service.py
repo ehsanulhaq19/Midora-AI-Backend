@@ -1,9 +1,11 @@
 from typing import Dict, Any, Optional
 from sqlalchemy.orm import Session
 from app.repositories.user_repository import UserRepository
+from app.repositories.role_repository import RoleRepository
 from app.services.auth_service import AuthService
 from app.schemas.onboarding import OnboardingRequest
 from app.utils.response_handler import create_error_response, create_success_response
+from app.constants.user import DEFAULT_LANGUAGE
 from app.constants.error_types import (
     ERROR_INVALID_INPUT,
     ERROR_USER_NOT_FOUND,
@@ -26,6 +28,7 @@ class OnboardingService:
         """
         self.db = db
         self.user_repository = UserRepository(db)
+        self.role_repository = RoleRepository(db)
         self.auth_service = AuthService(db)
 
     def onboard_user(self, token: str, onboarding_data: OnboardingRequest) -> Dict[str, Any]:
@@ -57,10 +60,30 @@ class OnboardingService:
                     error_id="ONBOARD_002"
                 )
             
-            # Update user profile
+            # Check and assign default "user" role if not present
+            user_roles = self.role_repository.get_user_roles(user.id)
+            has_user_role = any(role.name == "user" for role in user_roles)
+            
+            if not has_user_role:
+                user_role = self.role_repository.get_role_by_name("user")
+                if not user_role:
+                    # If "user" role doesn't exist, create it
+                    user_role = self.role_repository.create_role(
+                        name="user",
+                        description="Standard user role with basic access"
+                    )
+                
+                # Assign the role to the user
+                self.role_repository.assign_role_to_user(user.id, user_role.id)
+            
+            # Prepare user profile update data
             update_data = {
                 'is_onboarded': True
             }
+            
+            # Check and set default language if not present
+            if not user.language:
+                update_data['language'] = DEFAULT_LANGUAGE
             if onboarding_data.first_name:
                 update_data['first_name'] = onboarding_data.first_name
             if onboarding_data.last_name:

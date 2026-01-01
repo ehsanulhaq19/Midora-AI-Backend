@@ -7,7 +7,8 @@
 <h2 id="endpoints">Endpoints<a class="headerlink" href="#endpoints" title="Link to this section">&para;</a></h2>
 <h3 id="1-user-registration">1. User Registration<a class="headerlink" href="#1-user-registration" title="Link to this section">&para;</a></h3>
 <p><strong>Endpoint:</strong> <code>POST /api/v1/auth/register</code></p>
-<p><strong>Description:</strong> Register a new user account and send verification OTP to email.</p>
+<p><strong>Description:</strong> Register a new user account, automatically assign the "user" role, create a free subscription plan, and send verification OTP to email.</p>
+<p><strong>Note:</strong> Upon successful registration, the system automatically assigns the "user" role to the newly registered user. If the "user" role does not exist, it will be created automatically.</p>
 <p><strong>Request Body:</strong></p>
 <pre><code class="language-json">{
   &quot;email&quot;: &quot;user@example.com&quot;,

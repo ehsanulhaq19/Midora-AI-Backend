@@ -598,6 +598,7 @@ class SSOService:
                 'is_verified': True,
                 'is_onboarded': False,
                 'user_type': USER_TYPE_USER,
+                'language': DEFAULT_LANGUAGE,
                 'meta_data': {
                     'sso_created': True,
                     'created_via': 'sso'

@@ -338,7 +338,7 @@ class AIRoutingService:
                 f"Failed to generate content: {str(e)}"
             )
 
-    async def generate_content_stream(self, user_query: str, ai_model_uuid: str = None, max_output_tokens: int = None, system_prompt: Optional[str] = None, categorization_result: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def generate_content_stream(self, user_query: str, ai_model_uuid: str = None, max_output_tokens: int = None, system_prompt: Optional[str] = None, categorization_result: Optional[Dict[str, Any]] = None, user_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Generate streaming content with model selection.
         
@@ -376,7 +376,8 @@ class AIRoutingService:
                     query=user_query,
                     max_tokens=max_output_tokens,
                     model_name=model.model_name,
-                    system_prompt=system_prompt
+                    system_prompt=system_prompt,
+                    user_data=user_data
                 )
                 
                 return {
@@ -419,7 +420,8 @@ class AIRoutingService:
                         query=user_query,
                         max_tokens=max_output_tokens,
                         model_name=model.model_name,
-                        system_prompt=system_prompt
+                        system_prompt=system_prompt,
+                        user_data=user_data
                     )
                     
                     return {
@@ -456,7 +458,7 @@ class AIRoutingService:
                 f"Failed to generate streaming content: {str(e)}"
             )
 
-    async def _generate_stream_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None, system_prompt: Optional[str] = None) -> AsyncGenerator[str, None]:
+    async def _generate_stream_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None, system_prompt: Optional[str] = None, user_data: Optional[Dict[str, Any]] = None) -> AsyncGenerator[str, None]:
         """
         Generate streaming content with the specified provider
         
@@ -477,7 +479,7 @@ class AIRoutingService:
             # Route to appropriate streaming service
             if provider == "OpenAI":
                 service = OpenAIService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt, user_data=user_data)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -488,7 +490,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "Gemini":
                 service = GeminiService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt, user_data=user_data)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -499,7 +501,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "Claude":
                 service = ClaudeService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt, user_data=user_data)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -510,7 +512,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "DeepSeek":
                 service = DeepSeekService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt, user_data=user_data)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg

@@ -9,8 +9,10 @@ from app.constants.error_types import (
     ERROR_USER_NOT_FOUND,
     ERROR_INVALID_TOKEN,
     ERROR_PASSWORD_TOO_WEAK,
-    ERROR_INTERNAL_SERVER_ERROR
+    ERROR_INTERNAL_SERVER_ERROR,
+    ERROR_INVALID_INPUT
 )
+from app.constants.user import is_valid_language, ALLOWED_LANGUAGE_NAMES
 
 class UserService:
     """
@@ -63,12 +65,21 @@ class UserService:
             if password_validation is not True:
                 return password_validation
         
+        if update_data.language is not None:
+            if not is_valid_language(update_data.language):
+                return create_error_response(
+                    error_type=ERROR_INVALID_INPUT,
+                    custom_message=f"Invalid language. Supported languages are: {', '.join(ALLOWED_LANGUAGE_NAMES)}",
+                    error_id="PROFILE_UPDATE_004"
+                )
+        
         updated_user = self.user_repository.update_user_profile(
             user_id=user_id,
             first_name=update_data.first_name,
             last_name=update_data.last_name,
             password=update_data.password,
-            profile_picture=update_data.profile_picture
+            profile_picture=update_data.profile_picture,
+            language=update_data.language
         )
         
         if not updated_user:
@@ -89,6 +100,7 @@ class UserService:
             "is_verified": updated_user.is_verified,
             "is_onboarded": updated_user.is_onboarded,
             "profile_picture": updated_user.profile_picture,
+            "language": updated_user.language,
             "created_at": user_dict["created_at"],
             "updated_at": user_dict["updated_at"]
         })

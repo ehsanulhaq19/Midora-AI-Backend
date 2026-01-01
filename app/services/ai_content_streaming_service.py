@@ -536,8 +536,10 @@ class AIContentStreamingService:
                 top_k=top_k
             )
             
-            logger.info(f"Retrieved {len(relevant_contexts)} relevant contexts for query")
-            return relevant_contexts
+            filtered_contexts = self._filter_relevance_score_contexts(relevant_contexts)
+            
+            logger.info(f"Retrieved {len(filtered_contexts)} relevant contexts for query (filtered {len(relevant_contexts) - len(filtered_contexts)} with relevance_score=1)")
+            return filtered_contexts
             
         except Exception as e:
             logger.error(f"Failed to retrieve conversation context: {str(e)}")
@@ -576,6 +578,7 @@ class AIContentStreamingService:
                 query=user_query,
                 top_k=top_k
             )
+            file_contexts = self._filter_relevance_score_contexts(file_contexts)
             all_contexts.extend(file_contexts)
             
             # Retrieve project conversations
@@ -602,6 +605,8 @@ class AIContentStreamingService:
                             query=user_query,
                             top_k=top_k
                         )
+                        
+                        conv_contexts = self._filter_relevance_score_contexts(conv_contexts)
                         
                         # Add metadata to indicate these are from project conversations
                         for ctx in conv_contexts:
@@ -630,6 +635,27 @@ class AIContentStreamingService:
         except Exception as e:
             logger.error(f"Failed to retrieve project context: {str(e)}")
             return []
+    
+    def _filter_relevance_score_contexts(
+        self,
+        contexts: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """
+        Filter out contexts with relevance_score of 1.0.
+        
+        Args:
+            contexts: List of context dictionaries
+            
+        Returns:
+            Filtered list of contexts excluding those with relevance_score == 1.0
+        """
+        filtered_contexts = []
+        for context in contexts:
+            relevance_score = context.get("relevance_score") or context.get("metadata", {}).get("relevance_score")
+            if relevance_score is not None and relevance_score == 1.0:
+                continue
+            filtered_contexts.append(context)
+        return filtered_contexts
     
     def _filter_similar_contexts(
         self,
@@ -1568,7 +1594,8 @@ class AIContentStreamingService:
         file_uuids: List[str] = None,
         project_uuid: str = None,
         skip_file_embedding: bool = False,
-        background_tasks: BackgroundTasks = None
+        background_tasks: BackgroundTasks = None,
+        user_data: Optional[Dict[str, Any]] = None
     ) -> AsyncGenerator[str, None]:
         """
         Generate streaming content with intelligent model selection.
@@ -1606,13 +1633,13 @@ class AIContentStreamingService:
                 async for chunk in self._handle_manual_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
                     user_message_uuid, user_message_data, ai_model_uuid, file_contents, 
-                    project_uuid, skip_file_embedding, background_tasks
+                    project_uuid, skip_file_embedding, background_tasks, user_data
                 ):
                     yield chunk
             else:
                 async for chunk in self._handle_auto_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_uuid, user_message_data, file_contents, project_uuid, skip_file_embedding, background_tasks
+                    user_message_uuid, user_message_data, file_contents, project_uuid, skip_file_embedding, background_tasks, user_data
                 ):
                     yield chunk
                     
@@ -1633,7 +1660,8 @@ class AIContentStreamingService:
         file_contents: List[Dict[str, Any]] = None,
         project_uuid: str = None,
         skip_file_embedding: bool = False,
-        background_tasks: BackgroundTasks = None
+        background_tasks: BackgroundTasks = None,
+        user_data: Optional[Dict[str, Any]] = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle manual mode where user specifies a model UUID.
@@ -1740,7 +1768,8 @@ class AIContentStreamingService:
             user_query=context_prompt,
             ai_model_uuid=ai_model_uuid,
             system_prompt=file_system_prompt,
-            categorization_result=categorization_result
+            categorization_result=categorization_result,
+            user_data=user_data
         )
         if result.get("success") == False or result.get("error"):
             error_data = {
@@ -1854,7 +1883,8 @@ class AIContentStreamingService:
         file_contents: List[Dict[str, Any]] = None,
         project_uuid: str = None,
         skip_file_embedding: bool = False,
-        background_tasks: BackgroundTasks = None
+        background_tasks: BackgroundTasks = None,
+        user_data: Optional[Dict[str, Any]] = None
     ) -> AsyncGenerator[str, None]:
         """
         Handle auto mode where system selects model based on categorization and ranking.
@@ -1893,7 +1923,8 @@ class AIContentStreamingService:
         categorization_result = await self.query_categorization_service.categorize_and_rank_query(
             query=user_query,
             recent_messages_context=chat_context,
-            user_id=user_id
+            user_id=user_id,
+            user_data=user_data
         )
         query_category = categorization_result.get("query_category", "unknown")
         rank = categorization_result.get("rank", 0)
@@ -1931,13 +1962,14 @@ class AIContentStreamingService:
         file_system_prompt = None
         output_file_format_hint = categorization_result.get("output_file_format")
         if output_file_format_hint:
-            file_system_prompt = build_file_export_system_prompt(output_file_format_hint)
+            file_system_prompt = build_file_export_system_prompt(output_file_format_hint, user_data)
         
         result = await self.ai_routing_service.generate_content_stream(
             user_query=context_prompt,
             ai_model_uuid=None,
             system_prompt=file_system_prompt,
-            categorization_result=categorization_result
+            categorization_result=categorization_result,
+            user_data=user_data
         )
         
         if not result.get("success") or result.get("error"):

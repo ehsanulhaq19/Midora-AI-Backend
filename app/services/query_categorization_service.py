@@ -17,7 +17,7 @@ from app.services.user_available_ai_models_service import UserAvailableAiModelsS
 from app.repositories.ai_model_query_category_repository import AiModelQueryCategoryRepository
 from app.repositories.ai_model_repository import AiModelRepository
 from app.repositories.ai_service_provider_repository import AiServiceProviderRepository
-from app.constants.prompts import QUERY_CATEGORIZATION_SYSTEM_PROMPT
+from app.constants.prompts import get_query_categorization_system_prompt
 from app.utils.response_handler import create_error_response
 from app.constants.error_types import ERROR_QUERY_CATEGORIZATION_FAILED
 
@@ -217,7 +217,7 @@ class QueryCategorizationService:
             logger.warning(f"Failed to unescape string: {str(e)}")
             return escaped_str
 
-    async def categorize_and_rank_query(self, query: str, recent_messages_context: str = "", user_id: int = None) -> Dict[str, Any]:
+    async def categorize_and_rank_query(self, query: str, recent_messages_context: str = "", user_id: int = None, user_data: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Categorize query and assign complexity rank using OpenAI GPT-3.5 Turbo.
         
@@ -267,10 +267,11 @@ class QueryCategorizationService:
                 for model in available_models_filtered
             ])
             
-            system_prompt = QUERY_CATEGORIZATION_SYSTEM_PROMPT.format(
+            system_prompt = get_query_categorization_system_prompt(
                 categories=categories_text,
                 models=models_text if models_text else "No models available",
-                recent_messages_context=recent_messages_context if recent_messages_context else ""
+                recent_messages_context=recent_messages_context if recent_messages_context else "",
+                user_data=user_data
             )
 
             start_time = time.time()

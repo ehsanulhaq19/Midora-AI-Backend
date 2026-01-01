@@ -16,7 +16,7 @@ from app.constants.error_types import (
 )
 from app.constants.error_messages import ERROR_MESSAGES
 from app.services.llm_service import LLMService
-from app.constants.prompts import MARKDOWN_RESPONSE_FORMAT_PROMPT
+from app.constants.prompts import get_markdown_response_format_prompt
 
 
 class ClaudeService:
@@ -236,7 +236,8 @@ class ClaudeService:
                                     max_tokens: int = None,
                                     temperature: float = DEFAULT_TEMPERATURE,
                                     system_prompt: Optional[str] = None,
-                                    context_messages: List[Dict[str, str]] = None) -> Dict[str, Any]:
+                                    context_messages: List[Dict[str, str]] = None,
+                                    user_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Generate content using Claude API with streaming support
         
@@ -261,9 +262,10 @@ class ClaudeService:
         if model_name is None:
             model_name = DEFAULT_MODELS["Claude"]
         
-        combined_system_prompt = MARKDOWN_RESPONSE_FORMAT_PROMPT
+        markdown_prompt = get_markdown_response_format_prompt(user_data)
+        combined_system_prompt = markdown_prompt
         if system_prompt:
-            combined_system_prompt = f"{system_prompt.strip()}\n\n{MARKDOWN_RESPONSE_FORMAT_PROMPT}"
+            combined_system_prompt = f"{system_prompt.strip()}\n\n{markdown_prompt}"
         
         # Use LLM service to generate streaming content
         response = await self.llm_service.generate_content_stream(

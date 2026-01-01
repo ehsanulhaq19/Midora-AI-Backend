@@ -2,8 +2,54 @@
 Prompt constants for AI responses and formatting instructions.
 """
 
-# Markdown Response Format Prompt
-MARKDOWN_RESPONSE_FORMAT_PROMPT = """Format your response in Markdown. Use headings, lists, tables, code blocks, and other formatting when appropriate.
+from typing import Optional, Dict, Any, List
+
+
+def build_user_context_string(user_data: Optional[Dict[str, Any]] = None) -> str:
+    """
+    Build a concise user context string from user data.
+    
+    Extracts full name, language, and profession from user data.
+    
+    Args:
+        user_data: Dictionary containing user information (first_name, last_name, language, meta_data)
+        
+    Returns:
+        Concise user context string or empty string if no data
+    """
+    if not user_data:
+        return ""
+    
+    context_parts = []
+    
+    first_name = user_data.get("first_name", "").strip()
+    last_name = user_data.get("last_name", "").strip()
+    if first_name or last_name:
+        full_name = f"{first_name} {last_name}".strip()
+        if full_name:
+            context_parts.append(f"Name: {full_name}")
+    
+    language = user_data.get("language", "").strip()
+    if language:
+        context_parts.append(f"Language: {language}")
+    
+    meta_data = user_data.get("meta_data")
+    if meta_data and isinstance(meta_data, dict):
+        profession = meta_data.get("profession")
+        if profession:
+            if isinstance(profession, list):
+                profession_str = ", ".join(profession) if profession else ""
+            else:
+                profession_str = str(profession)
+            if profession_str:
+                context_parts.append(f"Profession: {profession_str}")
+    
+    if context_parts:
+        return "USER CONTEXT:\n" + "\n".join(context_parts) + "\n\n"
+    return ""
+
+# Markdown Response Format Prompt Template
+MARKDOWN_RESPONSE_FORMAT_PROMPT_TEMPLATE = """{user_context}Format your response in Markdown. Use headings, lists, tables, code blocks, and other formatting when appropriate.
 
 RESPONSE GUIDELINES:
 1. Keep responses concise, clear, and well-structured
@@ -30,8 +76,25 @@ CRITICAL: Respond immediately and directly. DO NOT use phrases like "I'll answer
 
 Remember: Balance professionalism with engagement. Must use emojis thoughtfully to enhance understanding and make the content more attractive, but always prioritize clarity and accuracy."""
 
+
+def get_markdown_response_format_prompt(user_data: Optional[Dict[str, Any]] = None) -> str:
+    """
+    Get markdown response format prompt with user context.
+    
+    Args:
+        user_data: Optional user data dictionary
+        
+    Returns:
+        Formatted prompt string with user context
+    """
+    user_context = build_user_context_string(user_data)
+    return MARKDOWN_RESPONSE_FORMAT_PROMPT_TEMPLATE.format(user_context=user_context)
+
+
+MARKDOWN_RESPONSE_FORMAT_PROMPT = MARKDOWN_RESPONSE_FORMAT_PROMPT_TEMPLATE.format(user_context="")
+
 # File Export System Prompt Template
-FILE_EXPORT_SYSTEM_PROMPT_TEMPLATE = """You are preparing content for a {file_format_upper} file requested by the user.
+FILE_EXPORT_SYSTEM_PROMPT_TEMPLATE = """{user_context}You are preparing content for a {file_format_upper} file requested by the user.
 
 CRITICAL REQUIREMENTS:
 1. Your response can contain explanatory text at the start and end to help the user understand the content.
@@ -69,16 +132,18 @@ REMEMBER:
 - Provide the complete content immediately - no future time references or phrases indicating you will do something later."""
 
 
-def build_file_export_system_prompt(file_format: str) -> str:
+def build_file_export_system_prompt(file_format: str, user_data: Optional[Dict[str, Any]] = None) -> str:
     """
     Build a system prompt tailored for the requested output file format.
     
     Args:
         file_format: Requested file extension (pdf, docx, csv, etc.)
+        user_data: Optional user data dictionary
     
     Returns:
         Formatted system prompt string that guides structured document generation.
     """
+    user_context = build_user_context_string(user_data)
     normalized_format = (file_format or "").strip().lower()
     
     document_formats = {"pdf", "docx"}
@@ -195,13 +260,14 @@ def build_file_export_system_prompt(file_format: str) -> str:
         )
     
     return FILE_EXPORT_SYSTEM_PROMPT_TEMPLATE.format(
+        user_context=user_context,
         file_format_upper=normalized_format.upper() or "REQUESTED",
         format_specific_instructions=format_specific_instructions
     )
 
 
-# Query Categorization and Ranking System Prompt
-QUERY_CATEGORIZATION_SYSTEM_PROMPT = """You are a query classifier. Categorize queries, assign complexity ranks, and select the best AI model for cost optimization.
+# Query Categorization and Ranking System Prompt Template
+QUERY_CATEGORIZATION_SYSTEM_PROMPT_TEMPLATE = """{user_context}You are a query classifier. Categorize queries, assign complexity ranks, and select the best AI model for cost optimization.
 
 AVAILABLE CATEGORIES:
 {categories}
@@ -250,18 +316,60 @@ IMPORTANT:
 Respond ONLY with valid JSON. No extra text."""
 
 
-def build_local_llm_prompt(user_query: str, recent_messages_context: str = "") -> str:
+def get_query_categorization_system_prompt(
+    categories: str,
+    models: str,
+    recent_messages_context: str = "",
+    user_data: Optional[Dict[str, Any]] = None
+) -> str:
+    """
+    Get query categorization system prompt with user context.
+    
+    Args:
+        categories: Available categories text
+        models: Available models text
+        recent_messages_context: Recent messages context
+        user_data: Optional user data dictionary
+        
+    Returns:
+        Formatted prompt string with user context
+    """
+    user_context = build_user_context_string(user_data)
+    return QUERY_CATEGORIZATION_SYSTEM_PROMPT_TEMPLATE.format(
+        user_context=user_context,
+        categories=categories,
+        models=models,
+        recent_messages_context=recent_messages_context if recent_messages_context else ""
+    )
+
+
+QUERY_CATEGORIZATION_SYSTEM_PROMPT = QUERY_CATEGORIZATION_SYSTEM_PROMPT_TEMPLATE.format(
+    user_context="",
+    categories="{categories}",
+    models="{models}",
+    recent_messages_context="{recent_messages_context}"
+)
+
+
+def build_local_llm_prompt(
+    user_query: str,
+    recent_messages_context: str = "",
+    user_data: Optional[Dict[str, Any]] = None
+) -> str:
     """
     Build a prompt for local LLM service that starts answering the user query in an engaging manner.
     
     Args:
         user_query: User's query
         recent_messages_context: Formatted string with last 5 messages context
+        user_data: Optional user data dictionary
         
     Returns:
         Formatted prompt string
     """
-    base_prompt = """You are a helpful AI assistant. Answer the user's query in an engaging, friendly, and informative manner.
+    user_context = build_user_context_string(user_data)
+    
+    base_prompt = f"""{user_context}You are a helpful AI assistant. Answer the user's query in an engaging, friendly, and informative manner.
 
 RESPONSE GUIDELINES:
 1. Start your response in an engaging way that directly addresses the user's query

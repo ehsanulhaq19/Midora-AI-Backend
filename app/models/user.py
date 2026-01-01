@@ -31,6 +31,7 @@ class User(BaseModel):
     user_type = Column(SmallInteger, default=USER_TYPE_USER, nullable=True)
     meta_data = Column(JSON, nullable=True)
     profile_picture = Column(String, nullable=True)
+    language = Column(String, nullable=True)
 
     verify_tokens = relationship("VerifyToken", back_populates="user")
     user_roles = relationship("UserRole", back_populates="user")
@@ -81,6 +82,7 @@ class User(BaseModel):
             "user_type": user_type_str,
             "meta_data": self.meta_data,
             "profile_picture": self.profile_picture,
+            "language": self.language,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }

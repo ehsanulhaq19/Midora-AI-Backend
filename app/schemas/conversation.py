@@ -39,4 +39,34 @@ class ConversationListResponse(PaginatedResponse):
     """
     Conversation list response model with pagination.
     """
-    conversations: List[ConversationResponse] 
+    conversations: List[ConversationResponse]
+
+class ConversationEmbeddingSearchRequest(BaseModel):
+    """
+    Request model for searching conversation embeddings.
+    """
+    query: str = Field(..., min_length=1, description="Search query text")
+    top_k: Optional[int] = Field(None, ge=1, le=100, description="Number of results to return (default: configured value)")
+
+class ConversationEmbeddingSearchItem(BaseModel):
+    """
+    Individual search result item from conversation embedding search.
+    """
+    id: str = Field(..., description="Unique identifier of the search result")
+    distance: float = Field(..., description="Distance/relevance score (lower is more relevant)")
+    content: str = Field(..., description="Content text from the conversation")
+    content_type: Optional[str] = Field(None, description="Type of content (user_message or ai_response)")
+    message_id: Optional[int] = Field(None, description="ID of the message")
+    conversation_id: Optional[int] = Field(None, description="ID of the conversation")
+    created_at: Optional[str] = Field(None, description="ISO format timestamp when the content was created")
+    metadata: Optional[Dict[str, Any]] = Field(default_factory=dict, description="Additional metadata")
+    search_type: Optional[str] = Field(None, description="Type of search (vector or keyword)")
+
+class ConversationEmbeddingSearchResponse(BaseModel):
+    """
+    Response model for conversation embedding search.
+    """
+    results: List[ConversationEmbeddingSearchItem] = Field(default_factory=list, description="List of search results")
+    total: int = Field(..., description="Total number of results found")
+    conversation_uuid: str = Field(..., description="Encoded UUID of the conversation")
+    query: str = Field(..., description="Original search query") 
