@@ -33,6 +33,7 @@ from app.models.invoice import Invoice, InvoiceType
 from app.models.invoice_subscription import InvoiceSubscription
 from app.models.email_log import EmailLog, EmailLogStatus
 from app.models.invoice_subscription_log import InvoiceSubscriptionLog, InvoiceSubscriptionLogStatus
+from app.models.linked_conversation import LinkedConversation
 
 __all__ = [
     "User", "VerifyToken", "VERIFY_TOKEN_TYPES", "Conversation", "ConversationUser", 
@@ -49,4 +50,5 @@ __all__ = [
     "SubscriptionSetting", "UserCredits",
     "Invoice", "InvoiceType", "InvoiceSubscription",
     "EmailLog", "EmailLogStatus", "InvoiceSubscriptionLog", "InvoiceSubscriptionLogStatus"
+    , "LinkedConversation"
 ]

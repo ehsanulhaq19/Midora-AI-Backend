@@ -28,8 +28,8 @@ class ProjectResponse(ProjectBase, BaseResponseSchema):
     """
     uuid: str
     deleted_at: Optional[datetime] = None
-    created_at: Optional[datetime]
-    updated_at: Optional[datetime]
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
 
 class ProjectListResponse(PaginatedResponse):
     """

@@ -687,7 +687,9 @@ class VectorDatabaseService:
         try:
             # Generate query embedding
             query_embedding = await self.generate_embedding(query)
-            
+            print("------------conversation_uuid--------------------")
+            print(conversation_uuid)
+            print("------------query_embedding--------------------")
             # Search for similar vectors
             similar_vectors = await self.vector_db.search_similar(
                 collection_name=conversation_uuid,

@@ -45,6 +45,13 @@ class ConversationService:
         self.conversation_repository = ConversationRepository(db)
         self.message_repository = MessageRepository(db)
         self.valid_order_fields = {"id", "name", "created_at", "updated_at", "created_by"}
+        # Lazy import project related repositories when needed to avoid circular imports
+        from app.repositories.project_repository import ProjectRepository
+        from app.repositories.project_conversation_repository import ProjectConversationRepository
+        from app.services.uuid_service import uuid_service as _uuid_service
+        self._project_repository_class = ProjectRepository
+        self._project_conversation_repository_class = ProjectConversationRepository
+        self._uuid_service = _uuid_service
 
     def create_conversation(self, name: str, created_by: int, user_ids: List[int]) -> Dict[str, Any]:
         """
@@ -436,6 +443,163 @@ class ConversationService:
         """
         return self.conversation_repository.get_conversation_by_message_uuid(message_uuid)
     
+    def link_conversations(self, conversation_uuid: str, linked_conversation_uuid: str, user_id: int) -> Dict[str, Any]:
+        """
+        Create a link between two conversations. Caller must be participant of the primary conversation.
+        
+        Args:
+            conversation_uuid: Decoded UUID of the primary conversation
+            linked_conversation_uuid: Decoded UUID of the conversation to link
+            user_id: ID of the user requesting the link
+        """
+        try:
+            conv = self.conversation_repository.get_conversation_by_uuid(conversation_uuid)
+            if not conv:
+                return create_error_response(
+                    ERROR_CONVERSATION_NOT_FOUND,
+                    error_id="CONV_LINK_001"
+                )
+
+            if not self.conversation_repository.check_user_access_to_conversation(conv.id, user_id):
+                return create_error_response(
+                    ERROR_CONVERSATION_ACCESS_DENIED,
+                    error_id="CONV_LINK_002"
+                )
+
+            linked_conv = self.conversation_repository.get_conversation_by_uuid(linked_conversation_uuid)
+            if not linked_conv:
+                return create_error_response(
+                    ERROR_CONVERSATION_NOT_FOUND,
+                    custom_message="Linked conversation not found",
+                    error_id="CONV_LINK_003"
+                )
+
+            from app.repositories.linked_conversation_repository import LinkedConversationRepository
+            linked_repo = LinkedConversationRepository(self.db)
+            result = linked_repo.create_link(conv.id, linked_conv.id)
+            if not result.get("success"):
+                return create_error_response(
+                    ERROR_CONVERSATION_CREATION_FAILED,
+                    custom_message=result.get("error_message", "Failed to link conversations"),
+                    error_id="CONV_LINK_004"
+                )
+
+            self.db.commit()
+            return {
+                "success": True,
+                "data": result.get("data")
+            }
+        except Exception as e:
+            self.db.rollback()
+            return create_error_response(
+                ERROR_CONVERSATION_CREATION_FAILED,
+                custom_message=f"Failed to link conversations: {str(e)}",
+                error_id="CONV_LINK_005"
+            )
+
+    def unlink_conversation(self, conversation_uuid: str, linked_conversation_uuid: str, user_id: int) -> Dict[str, Any]:
+        """
+        Soft delete a link between two conversations. Caller must be participant of the primary conversation.
+        """
+        try:
+            conv = self.conversation_repository.get_conversation_by_uuid(conversation_uuid, include_deleted=False, include_archived=True)
+            if not conv:
+                return create_error_response(
+                    ERROR_CONVERSATION_NOT_FOUND,
+                    error_id="CONV_UNLINK_001"
+                )
+
+            if not self.conversation_repository.check_user_access_to_conversation(conv.id, user_id):
+                return create_error_response(
+                    ERROR_CONVERSATION_ACCESS_DENIED,
+                    error_id="CONV_UNLINK_002"
+                )
+
+            linked_conv = self.conversation_repository.get_conversation_by_uuid(linked_conversation_uuid)
+            if not linked_conv:
+                return create_error_response(
+                    ERROR_CONVERSATION_NOT_FOUND,
+                    custom_message="Linked conversation not found",
+                    error_id="CONV_UNLINK_003"
+                )
+
+            from app.repositories.linked_conversation_repository import LinkedConversationRepository
+            linked_repo = LinkedConversationRepository(self.db)
+            result = linked_repo.soft_delete_link(conv.id, linked_conv.id)
+            if not result.get("success"):
+                return create_error_response(
+                    ERROR_CONVERSATION_DELETION_FAILED,
+                    custom_message=result.get("error_message", "Failed to unlink conversations"),
+                    error_id="CONV_UNLINK_004"
+                )
+
+            self.db.commit()
+            return {"success": True, "data": result.get("data")}
+        except Exception as e:
+            self.db.rollback()
+            return create_error_response(
+                ERROR_CONVERSATION_DELETION_FAILED,
+                custom_message=f"Failed to unlink conversations: {str(e)}",
+                error_id="CONV_UNLINK_005"
+            )
+
+    def get_linked_conversation_uuids(self, conversation_uuid: str) -> List[str]:
+        """
+        Return encoded UUIDs of conversations linked to the provided conversation (decoded UUID input).
+        """
+        try:
+            conv = self.conversation_repository.get_conversation_by_uuid(conversation_uuid)
+            if not conv:
+                return []
+            from app.repositories.linked_conversation_repository import LinkedConversationRepository
+            linked_repo = LinkedConversationRepository(self.db)
+            return [uuid for uuid in linked_repo.get_linked_conversation_uuids(conv.id)]
+        except Exception:
+            return []
+
+    def get_linked_conversations(self, conversation_uuid: str, user_id: int) -> Dict[str, Any]:
+        """
+        Return minimal linked conversation details for the provided conversation (caller must be participant).
+        """
+        try:
+            conversation = self.conversation_repository.get_conversation_by_uuid(conversation_uuid)
+            if not conversation:
+                return {
+                    "success": False,
+                    "error_type": ERROR_CONVERSATION_NOT_FOUND,
+                    "error_message": "Conversation not found"
+                }
+
+            if not self.conversation_repository.check_user_access_to_conversation(conversation.id, user_id):
+                return {
+                    "success": False,
+                    "error_type": ERROR_CONVERSATION_ACCESS_DENIED,
+                    "error_message": "You do not have access to this conversation"
+                }
+
+            from app.repositories.linked_conversation_repository import LinkedConversationRepository
+            linked_repo = LinkedConversationRepository(self.db)
+            linked_uuids = linked_repo.get_linked_conversation_uuids(conversation.id) or []
+
+            items = []
+            for lu in linked_uuids:
+                conv = self.conversation_repository.get_conversation_by_uuid(lu)
+                if not conv:
+                    continue
+                items.append({
+                    "uuid": self._uuid_service.encode_uuid(conv.uuid),
+                    "name": conv.name,
+                    "created_at": conv.created_at.isoformat() if getattr(conv, "created_at", None) else None
+                })
+
+            return {"success": True, "data": {"items": items}}
+        except Exception as e:
+            return {
+                "success": False,
+                "error_type": ERROR_CONVERSATION_CREATION_FAILED,
+                "error_message": str(e)
+            }
+    
     async def search_conversations_by_message(
         self, 
         user_id: int, 
@@ -482,8 +646,38 @@ class ConversationService:
                     per_page=100,
                     order_by="created_at"
                 )
-            
+
             conversations = all_conversations_result.get("conversations", [])
+
+            # Include project-linked conversations that the user can access (e.g., projects created by the user)
+            try:
+                project_repo = self._project_repository_class(self.db)
+                project_conv_repo = self._project_conversation_repository_class(self.db)
+                projects_result = project_repo.get_projects_for_user(user_id=user_id, page=1, per_page=100)
+                user_projects = projects_result.get("projects", []) if projects_result else []
+            except Exception:
+                user_projects = []
+
+            project_conv_map = {}  # conversation_id -> project object
+            project_conversations_list = []
+
+            try:
+                for project in user_projects:
+                    proj_conv_result = project_conv_repo.get_project_conversations_by_project_id(project.id, page=1, per_page=100, is_archived=include_archived)
+                    proj_convs = proj_conv_result.get("conversations", []) if proj_conv_result else []
+                    for proj_conv in proj_convs:
+                        # avoid duplicates
+                        if not any(c.id == proj_conv.id for c in conversations) and not any(c.id == proj_conv.id for c in project_conversations_list):
+                            project_conversations_list.append(proj_conv)
+                            project_conv_map[proj_conv.id] = project
+            except Exception:
+                # If project conversations retrieval fails, continue with regular conversations
+                project_conversations_list = []
+                project_conv_map = {}
+
+            # Merge regular conversations with project-linked conversations for searching
+            if project_conversations_list:
+                conversations = conversations + project_conversations_list
             
             if not conversations:
                 return {
@@ -559,6 +753,20 @@ class ConversationService:
                 conversation = group_data["conversation"]
                 if conversation:
                     conv_dict = conversation.to_dict()
+                    # If this conversation is linked to a project, attach minimal project info
+                    if conversation.id in project_conv_map:
+                        project = project_conv_map.get(conversation.id)
+                        try:
+                            conv_dict["project"] = {
+                                "uuid": self._uuid_service.encode_uuid(project.uuid),
+                                "name": project.name,
+                                "created_at": project.created_at.isoformat() if getattr(project, "created_at", None) else None
+                            }
+                        except Exception:
+                            conv_dict["project"] = {
+                                "uuid": None,
+                                "name": project.name if project else None
+                            }
                     conv_dict["related_messages"] = group_data["messages"]
                     formatted_conversations.append(conv_dict)
             
@@ -596,4 +804,201 @@ class ConversationService:
                 ERROR_EMBEDDING_SEARCH_FAILED,
                 custom_message=f"Failed to search conversations: {str(e)}",
                 error_id="CONV_SEARCH_003"
+            )
+
+    async def search_conversations_by_message_deep(
+        self,
+        user_id: int,
+        search_query: str,
+        page: int = 1,
+        per_page: int = 10,
+        include_archived: bool = False,
+        top_k_per_conversation: int = 5
+    ) -> Dict[str, Any]:
+        """
+        Search conversations by message content using vector embeddings (deep search).
+        For each conversation accessible to the user (including project-linked), uses
+        conversation embeddings search to find relevant context and returns conversations
+        with related embedding results.
+        """
+        try:
+            if not search_query or not search_query.strip():
+                return create_error_response(
+                    ERROR_EMPTY_MESSAGE_CONTENT,
+                    custom_message="Search query cannot be empty",
+                    error_id="CONV_DEEP_SEARCH_001"
+                )
+
+            # Get conversations (regular + project-linked) similar to text search method
+            if include_archived:
+                all_conversations_result = self.conversation_repository.get_archived_conversations_for_user(
+                    user_id=user_id,
+                    page=1,
+                    per_page=100,
+                    order_by="created_at"
+                )
+            else:
+                all_conversations_result = self.conversation_repository.get_conversations_for_user(
+                    user_id=user_id,
+                    page=1,
+                    per_page=100,
+                    order_by="created_at"
+                )
+
+            conversations = all_conversations_result.get("conversations", [])
+
+            # Include project-linked conversations
+            try:
+                project_repo = self._project_repository_class(self.db)
+                project_conv_repo = self._project_conversation_repository_class(self.db)
+                projects_result = project_repo.get_projects_for_user(user_id=user_id, page=1, per_page=100)
+                user_projects = projects_result.get("projects", []) if projects_result else []
+            except Exception:
+                user_projects = []
+
+            project_conv_map = {}
+            project_conversations_list = []
+            try:
+                for project in user_projects:
+                    proj_conv_result = project_conv_repo.get_project_conversations_by_project_id(project.id, page=1, per_page=100, is_archived=include_archived)
+                    proj_convs = proj_conv_result.get("conversations", []) if proj_conv_result else []
+                    for proj_conv in proj_convs:
+                        if not any(c.id == proj_conv.id for c in conversations) and not any(c.id == proj_conv.id for c in project_conversations_list):
+                            project_conversations_list.append(proj_conv)
+                            project_conv_map[proj_conv.id] = project
+            except Exception:
+                project_conversations_list = []
+                project_conv_map = {}
+
+            if project_conversations_list:
+                conversations = conversations + project_conversations_list
+
+            if not conversations:
+                return {
+                    "success": True,
+                    "data": {
+                        "items": [],
+                        "total": 0,
+                        "page": page,
+                        "per_page": per_page,
+                        "total_pages": 0
+                    }
+                }
+
+            # Prepare embedding search across conversations
+            from app.services.conversation_embedding_service import ConversationEmbeddingService
+            embedding_service = ConversationEmbeddingService(self.db)
+
+            conversation_groups = {}
+            for conv in conversations:
+                conv_uuid = conv.uuid
+                try:
+                    print("--------------------------------")
+                    print(conv_uuid)
+                    print(conv.name)
+                    print("--------------------------------")
+                    results = await embedding_service.search_conversation_context(
+                        conversation_uuid=conv_uuid,
+                        query=search_query.strip(),
+                        top_k=top_k_per_conversation
+                    )
+                except Exception:
+                    results = []
+
+                if not results:
+                    continue
+
+                # normalize and build message-like dicts, but only keep high relevance items
+                HIGH_RELEVANCE_THRESHOLD = 0.7
+                messages = []
+                for res in results:
+                    content = res.get("content", "") or res.get("document", "")
+                    relevance = None
+                    if isinstance(res.get("metadata", {}), dict):
+                        relevance = res["metadata"].get("relevance_score")
+                    if relevance is None:
+                        # derive from distance if available
+                        distance = res.get("distance")
+                        try:
+                            relevance = 1.0 - float(distance) if distance is not None else 0.0
+                            if relevance < 0:
+                                relevance = 0.0
+                        except Exception:
+                            relevance = 0.0
+
+                    try:
+                        relevance_val = float(relevance) if relevance is not None else 0.0
+                    except Exception:
+                        relevance_val = 0.0
+
+                    # Only include messages that meet high relevance threshold
+                    if relevance_val >= HIGH_RELEVANCE_THRESHOLD:
+                        msg = {
+                            "content": content,
+                            "uuid": res.get("message_uuid") or res.get("metadata", {}).get("message_uuid") or None,
+                            "relevance_score": relevance_val,
+                            "search_type": res.get("search_type", "vector"),
+                            "metadata": res.get("metadata", {})
+                        }
+                        messages.append(msg)
+
+                # Include conversation only if it has at least one high-relevance message
+                if messages:
+                    conversation_groups[conv_uuid] = {
+                        "conversation": conv,
+                        "messages": messages
+                    }
+
+            # Format conversations with related messages
+            formatted_conversations = []
+            for conv_uuid, group_data in conversation_groups.items():
+                conversation = group_data["conversation"]
+                conv_dict = conversation.to_dict()
+                if conversation.id in project_conv_map:
+                    project = project_conv_map.get(conversation.id)
+                    try:
+                        conv_dict["project"] = {
+                            "uuid": self._uuid_service.encode_uuid(project.uuid),
+                            "name": project.name,
+                            "created_at": project.created_at.isoformat() if getattr(project, "created_at", None) else None
+                        }
+                    except Exception:
+                        conv_dict["project"] = {"uuid": None, "name": project.name if project else None}
+                conv_dict["related_messages"] = sorted(
+                    group_data["messages"],
+                    key=lambda x: (x.get("relevance_score") or 0.0),
+                    reverse=True
+                )[:20]
+                formatted_conversations.append(conv_dict)
+
+            # Sort conversations by number of matching messages and top relevance
+            formatted_conversations.sort(
+                key=lambda x: (
+                    len(x.get("related_messages", [])),
+                    max((m.get("relevance_score", 0) for m in x.get("related_messages", [])), default=0)
+                ),
+                reverse=True
+            )
+
+            total = len(formatted_conversations)
+            offset = (page - 1) * per_page
+            paginated_conversations = formatted_conversations[offset:offset + per_page]
+            total_pages = (total + per_page - 1) // per_page
+
+            return {
+                "success": True,
+                "data": {
+                    "items": paginated_conversations,
+                    "total": total,
+                    "page": page,
+                    "per_page": per_page,
+                    "total_pages": total_pages
+                }
+            }
+
+        except Exception as e:
+            return create_error_response(
+                ERROR_EMBEDDING_SEARCH_FAILED,
+                custom_message=f"Failed to perform deep search: {str(e)}",
+                error_id="CONV_DEEP_SEARCH_002"
             )

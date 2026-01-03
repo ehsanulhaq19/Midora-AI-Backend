@@ -3,6 +3,7 @@ from typing import Optional, List, Dict, Any
 from datetime import datetime
 from app.schemas.base import BaseResponseSchema, PaginatedResponse
 from app.schemas.message import MessageResponse
+from app.schemas.project import ProjectResponse
 
 class ConversationBase(BaseModel):
     """
@@ -34,6 +35,7 @@ class ConversationResponse(ConversationBase, BaseResponseSchema):
         default_factory=list, 
         description="Related messages when searching by message content"
     )
+    project: Optional[ProjectResponse] = None
 
 class ConversationListResponse(PaginatedResponse):
     """
@@ -70,3 +72,9 @@ class ConversationEmbeddingSearchResponse(BaseModel):
     total: int = Field(..., description="Total number of results found")
     conversation_uuid: str = Field(..., description="Encoded UUID of the conversation")
     query: str = Field(..., description="Original search query") 
+
+class ConversationLinkRequest(BaseModel):
+    """
+    Request model to link two conversations together by encoded UUID.
+    """
+    linked_conversation_uuid: str = Field(..., description="Encoded UUID of the conversation to link")

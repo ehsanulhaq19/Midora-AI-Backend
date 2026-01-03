@@ -15,6 +15,7 @@ from app.schemas.conversation import (
     ConversationEmbeddingSearchRequest,
     ConversationEmbeddingSearchResponse
 )
+from app.schemas.conversation import ConversationLinkRequest
 from app.schemas.response import SuccessResponse, PaginatedSuccessResponse
 from app.utils.response_handler import raise_http_exception, handle_service_response
 from app.constants.error_types import (
@@ -37,6 +38,7 @@ async def get_conversations(
     per_page: int = Query(10, ge=1, le=100, description="Items per page"),
     order_by: str = Query("created_at", description="Field to order by (e.g., 'id', '-id', 'name', '-name', 'created_at', '-created_at')"),
     message_search: Optional[str] = Query(None, description="Search query to find conversations by message content"),
+    do_deep_search: bool = Query(False, description="If true perform vector (deep) search using embeddings"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
@@ -70,12 +72,20 @@ async def get_conversations(
     conversation_service = ConversationService(db)
     
     if message_search:
-        result = await conversation_service.search_conversations_by_message(
-            user_id=user_info["id"],
-            search_query=message_search,
-            page=page,
-            per_page=per_page
-        )
+        if do_deep_search:
+            result = await conversation_service.search_conversations_by_message_deep(
+                user_id=user_info["id"],
+                search_query=message_search,
+                page=page,
+                per_page=per_page
+            )
+        else:
+            result = await conversation_service.search_conversations_by_message(
+                user_id=user_info["id"],
+                search_query=message_search,
+                page=page,
+                per_page=per_page
+            )
     else:
         result = conversation_service.get_conversations_for_user(
             user_id=user_info["id"],
@@ -98,6 +108,7 @@ async def get_archived_conversations(
     per_page: int = Query(10, ge=1, le=100, description="Items per page"),
     order_by: str = Query("created_at", description="Field to order by (e.g., 'id', '-id', 'name', '-name', 'created_at', '-created_at')"),
     message_search: Optional[str] = Query(None, description="Search query to find archived conversations by message content"),
+    do_deep_search: bool = Query(False, description="If true perform vector (deep) search using embeddings"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
@@ -131,13 +142,22 @@ async def get_archived_conversations(
     conversation_service = ConversationService(db)
     
     if message_search:
-        result = await conversation_service.search_conversations_by_message(
-            user_id=user_info["id"],
-            search_query=message_search,
-            page=page,
-            per_page=per_page,
-            include_archived=True
-        )
+        if do_deep_search:
+            result = await conversation_service.search_conversations_by_message_deep(
+                user_id=user_info["id"],
+                search_query=message_search,
+                page=page,
+                per_page=per_page,
+                include_archived=True
+            )
+        else:
+            result = await conversation_service.search_conversations_by_message(
+                user_id=user_info["id"],
+                search_query=message_search,
+                page=page,
+                per_page=per_page,
+                include_archived=True
+            )
     else:
         result = conversation_service.get_archived_conversations_for_user(
             user_id=user_info["id"],
@@ -407,6 +427,138 @@ async def unarchive_conversation(
     return {
         "success": True,
         "data": conversation_data
+    }
+
+
+@router.post("/{conversation_uuid}/link", response_model=SuccessResponse[Dict[str, Any]])
+async def link_conversation(
+    conversation_uuid: str,
+    link_request: ConversationLinkRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Link a conversation to another conversation.
+
+    Caller must be a participant of the primary conversation.
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_LINK_001"
+        )
+
+    try:
+        decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
+        decoded_linked_uuid = uuid_service.decode_uuid(link_request.linked_conversation_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
+            error_id="CONV_LINK_002"
+        )
+
+    conversation_service = ConversationService(db)
+    result = conversation_service.link_conversations(decoded_uuid, decoded_linked_uuid, user_info["id"])
+    conversation_data = handle_service_response(result)
+
+    return {
+        "success": True,
+        "data": conversation_data
+    }
+
+
+@router.delete("/{conversation_uuid}/link/{linked_conversation_uuid}")
+async def unlink_conversation(
+    conversation_uuid: str,
+    linked_conversation_uuid: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Soft delete a link between two conversations.
+
+    Caller must be a participant of the primary conversation.
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_UNLINK_001"
+        )
+
+    try:
+        decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
+        decoded_linked_uuid = uuid_service.decode_uuid(linked_conversation_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
+            error_id="CONV_UNLINK_002"
+        )
+
+    conversation_service = ConversationService(db)
+    result = conversation_service.unlink_conversation(decoded_uuid, decoded_linked_uuid, user_info["id"])
+
+    if not result.get("success"):
+        raise_http_exception(
+            error_type=result.get("error_type", ERROR_CONVERSATION_DELETION_FAILED),
+            custom_message=result.get("error_message"),
+            error_id="CONV_UNLINK_003"
+        )
+
+    return {
+        "success": True,
+        "data": result.get("data")
+    }
+
+
+@router.get("/{conversation_uuid}/links")
+async def get_linked_conversations(
+    conversation_uuid: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Get linked conversations (minimal details) for a conversation.
+    Caller must be a participant of the conversation.
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_LINKS_001"
+        )
+
+    try:
+        decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
+            error_id="CONV_LINKS_002"
+        )
+
+    conversation_service = ConversationService(db)
+    result = conversation_service.get_linked_conversations(decoded_uuid, user_info["id"])
+
+    if not result.get("success"):
+        raise_http_exception(
+            error_type=result.get("error_type", ERROR_CONVERSATION_NOT_FOUND),
+            custom_message=result.get("error_message"),
+            error_id="CONV_LINKS_003"
+        )
+
+    return {
+        "success": True,
+        "data": result.get("data")
     }
 
 @router.post("/{conversation_uuid}/search-embeddings", response_model=SuccessResponse[ConversationEmbeddingSearchResponse])

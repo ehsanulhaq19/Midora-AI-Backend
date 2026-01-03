@@ -538,7 +538,34 @@ class AIContentStreamingService:
             )
             
             filtered_contexts = self._filter_relevance_score_contexts(relevant_contexts)
-            
+
+            # Also include contexts from linked conversations (if any)
+            try:
+                linked_uuids = []
+                try:
+                    linked_uuids = self.conversation_service.get_linked_conversation_uuids(conversation_original_uuid) or []
+                except Exception:
+                    linked_uuids = []
+                for linked_uuid in linked_uuids:
+                    try:
+                        linked_contexts = await self.conversation_embedding_service.search_conversation_context(
+                            conversation_uuid=linked_uuid,
+                            query=user_query,
+                            top_k=top_k
+                        )
+                        # mark source to distinguish linked conversation contexts
+                        for ctx in linked_contexts:
+                            if "source" not in ctx:
+                                ctx["source"] = "linked_conversation"
+                            ctx["linked_from_conversation_uuid"] = conversation_original_uuid
+                        linked_contexts = self._filter_relevance_score_contexts(linked_contexts)
+                        filtered_contexts.extend(linked_contexts)
+                    except Exception as e:
+                        logger.warning(f"Failed to retrieve linked conversation context for {linked_uuid}: {str(e)}")
+
+            except Exception as e:
+                logger.warning(f"Failed to fetch linked conversations for {conversation_original_uuid}: {str(e)}")
+
             logger.info(f"Retrieved {len(filtered_contexts)} relevant contexts for query (filtered {len(relevant_contexts) - len(filtered_contexts)} with relevance_score=1)")
             return filtered_contexts
             

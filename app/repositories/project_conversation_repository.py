@@ -61,7 +61,7 @@ class ProjectConversationRepository:
             )
         ).first()
 
-    def get_project_conversations_by_project_id(self, project_id: int, page: int = 1, per_page: int = 10, order_by: str = "-created_at") -> Dict[str, Any]:
+    def get_project_conversations_by_project_id(self, project_id: int, page: int = 1, per_page: int = 10, order_by: str = "-created_at", is_archived: bool = False) -> Dict[str, Any]:
         """
         Get all conversations for a project with pagination (excluding soft deleted).
         
@@ -70,7 +70,7 @@ class ProjectConversationRepository:
             page: Page number for pagination
             per_page: Number of items per page
             order_by: Field to order by (default: "-created_at" for descending)
-            
+            is_archived: Whether to include archived conversations (default: False)
         Returns:
             Dict containing conversations data with pagination info
         """
@@ -82,7 +82,8 @@ class ProjectConversationRepository:
         ).filter(
             and_(
                 ProjectConversation.project_id == project_id,
-                ProjectConversation.deleted_at.is_(None)
+                ProjectConversation.deleted_at.is_(None),
+                Conversation.is_archived.is_(is_archived)
             )
         )
         
