@@ -95,6 +95,16 @@ ERROR_MESSAGES = {
     ERROR_MARKETING_EMAIL_ALREADY_EXISTS: "This email address is already registered for marketing updates.",
     ERROR_MARKETING_EMAIL_CREATION_FAILED: "Failed to save marketing email. Please try again.",
     
+    # Search Context Error Messages
+    ERROR_SEARCH_QUERY_EMPTY: "Search query cannot be empty. Please provide a valid search term.",
+    ERROR_SEARCH_NO_RESULTS: "No results found matching your search query.",
+    ERROR_SEARCH_INVALID_PARAMETERS: "Invalid search parameters provided.",
+    ERROR_SEARCH_CONTEXT_FAILED: "Failed to search context. Please try again.",
+    ERROR_SEARCH_RELEVANCE_CALCULATION_FAILED: "Failed to calculate relevance scores. Please try again.",
+    ERROR_SEARCH_DIVERSITY_SCORING_FAILED: "Failed to apply diversity scoring. Please try again.",
+    ERROR_SEARCH_CONTENT_TYPE_INVALID: "Invalid content type specified for search.",
+    ERROR_SEARCH_FILE_TYPE_INVALID: "Invalid file type specified for search.",
+    
     ERROR_DATABASE_CONNECTION_FAILED: "Database connection failed. Please try again later.",
     ERROR_DATABASE_QUERY_FAILED: "Database query failed. Please try again.",
     ERROR_REDIS_CONNECTION_FAILED: "Cache service connection failed. Please try again later.",

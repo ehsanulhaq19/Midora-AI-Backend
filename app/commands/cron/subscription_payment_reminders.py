@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 def subscription_payment_reminders_command():
     """
     Send payment reminder emails to users whose subscriptions are expiring in 7, 3, or 1 days.
+    
+    Skips subscriptions with FUTURE_COMPLETE status as they are marked for cancellation.
     """
     try:
         db = SessionLocal()
@@ -27,6 +29,8 @@ def subscription_payment_reminders_command():
         user_repo = UserRepository(db)
         email_service = EmailService(db)
         
+        from app.models.subscription import SubscriptionStatus
+        
         reminder_days = [7, 3, 1]
         total_sent = 0
         
@@ -34,6 +38,9 @@ def subscription_payment_reminders_command():
             subscriptions = subscription_repo.get_subscriptions_expiring_in_days(days)
             
             for subscription in subscriptions:
+                if subscription.status == SubscriptionStatus.FUTURE_COMPLETE.value:
+                    logger.info(f"Skipping payment reminder for FUTURE_COMPLETE subscription {subscription.id}")
+                    continue
                 try:
                     user = user_repo.get_user_by_id(subscription.user_id)
                     if not user:

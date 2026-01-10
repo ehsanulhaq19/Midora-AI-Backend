@@ -89,6 +89,59 @@ class SubscriptionRepository:
             Subscription.status == SubscriptionStatus.ACTIVE
         ).first()
 
+    def get_future_complete_subscription_by_user_id(self, user_id: int) -> Optional[Subscription]:
+        """
+        Get future-complete subscription for a specific user.
+        
+        FUTURE_COMPLETE subscriptions are marked for cancellation after period end.
+        
+        Args:
+            user_id: User's internal ID
+            
+        Returns:
+            Optional[Subscription]: Future-complete subscription object if found, None otherwise
+        """
+        return self.db.query(Subscription).options(
+            joinedload(Subscription.plan)
+        ).filter(
+            Subscription.user_id == user_id,
+            Subscription.status == SubscriptionStatus.FUTURE_COMPLETE
+        ).first()
+
+    def get_subscriptions_with_future_complete(self, user_id: int) -> List[Subscription]:
+        """
+        Get all subscriptions with FUTURE_COMPLETE status that need to be finalized.
+        
+        Args:
+            user_id: Optional user ID to filter by specific user
+            
+        Returns:
+            List[Subscription]: List of future-complete subscriptions
+        """
+        query = self.db.query(Subscription).filter(
+            Subscription.status == SubscriptionStatus.FUTURE_COMPLETE
+        )
+        
+        if user_id:
+            query = query.filter(Subscription.user_id == user_id)
+        
+        return query.all()
+
+    def get_future_complete_subscriptions_ready_to_cancel(self) -> List[Subscription]:
+        """
+        Get all FUTURE_COMPLETE subscriptions whose period has ended and need to be marked as CANCELED.
+        
+        Returns:
+            List[Subscription]: List of subscriptions ready to be canceled
+        """
+        from datetime import datetime
+        current_time = datetime.utcnow()
+        
+        return self.db.query(Subscription).filter(
+            Subscription.status == SubscriptionStatus.FUTURE_COMPLETE,
+            Subscription.current_period_end <= current_time
+        ).all()
+
     def create_subscription(self, subscription_data: SubscriptionCreate) -> Subscription:
         """
         Create a new subscription.

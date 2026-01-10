@@ -547,6 +547,7 @@ class AIContentStreamingService:
                 except Exception:
                     linked_uuids = []
                 for linked_uuid in linked_uuids:
+                    print("linked_uuid", linked_uuid)
                     try:
                         linked_contexts = await self.conversation_embedding_service.search_conversation_context(
                             conversation_uuid=linked_uuid,
@@ -555,6 +556,9 @@ class AIContentStreamingService:
                         )
                         # mark source to distinguish linked conversation contexts
                         for ctx in linked_contexts:
+                            print("--------------context------------------")
+                            print("ctx", ctx)
+                            print("--------------------------------")
                             if "source" not in ctx:
                                 ctx["source"] = "linked_conversation"
                             ctx["linked_from_conversation_uuid"] = conversation_original_uuid
@@ -969,7 +973,6 @@ class AIContentStreamingService:
             if system_instructions:
                 context_parts.append(f"System Instructions:\n{system_instructions}\n")
             
-            print("---------start collect all context chunks--------")
             start_time = time.time()
             # Collect all context chunks
             all_chunks = await self._collect_all_context_chunks(
@@ -979,8 +982,6 @@ class AIContentStreamingService:
                 file_contents=file_contents
             )
             end_time = time.time()
-            print("----------------------------------time taken for collect all context chunks----------------------------------", end_time - start_time)
-            print("---------start select most relevant chunks--------")
             start_time = time.time()
             # Select most relevant chunks using vector similarity
             relevant_chunks = await self._select_relevant_chunks(
@@ -989,7 +990,6 @@ class AIContentStreamingService:
                 max_chunks=10
             )
             end_time = time.time()
-            print("----------------------------------time taken for select most relevant chunks----------------------------------", end_time - start_time)
 
             # Group chunks by type for better formatting
             project_chunks = [c for c in relevant_chunks if c.get("type") == "project_file"]
@@ -1051,7 +1051,8 @@ class AIContentStreamingService:
             
             total_chunks = len(relevant_chunks)
             logger.debug(f"Context built with {total_chunks} relevant chunks selected from {len(all_chunks)} total chunks")
-            
+            print("----------context parts----------")
+            print(context_parts)
             return "\n".join(context_parts)
             
         except Exception as e:

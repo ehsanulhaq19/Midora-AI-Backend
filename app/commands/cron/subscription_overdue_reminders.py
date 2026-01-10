@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 def subscription_overdue_reminders_command():
     """
     Send reminder emails to users whose subscriptions are past_due for 7+ days.
+    
+    Skips subscriptions with FUTURE_COMPLETE status as they are marked for cancellation.
     """
     try:
         db = SessionLocal()
@@ -27,11 +29,16 @@ def subscription_overdue_reminders_command():
         user_repo = UserRepository(db)
         email_service = EmailService(db)
         
+        from app.models.subscription import SubscriptionStatus
+        
         subscriptions = subscription_repo.get_past_due_subscriptions_overdue_by_days(7)
         
         total_sent = 0
         
         for subscription in subscriptions:
+            if subscription.status == SubscriptionStatus.FUTURE_COMPLETE.value:
+                logger.info(f"Skipping overdue reminder for FUTURE_COMPLETE subscription {subscription.id}")
+                continue
             try:
                 user = user_repo.get_user_by_id(subscription.user_id)
                 if not user:

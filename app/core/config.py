@@ -117,7 +117,7 @@ class Settings(BaseSettings):
     def CORS_ORIGINS_LIST(self) -> List[str]:
         """Convert CORS_ORIGINS string to list"""
         try:
-            return json.loads(self.CORS_ORIGINS)
+            return self.CORS_ORIGINS
         except json.JSONDecodeError:
             return ["https://localhost:3000", "https://localhost:5173"]
     

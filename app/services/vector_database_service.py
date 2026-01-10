@@ -672,36 +672,315 @@ class VectorDatabaseService:
             return False
     
     async def search_conversation_context(self, conversation_uuid: str, query: str, 
-                                        top_k: Optional[int] = None) -> List[Dict[str, Any]]:
+                                        top_k: Optional[int] = None,
+                                        min_relevance_score: float = 0.0,
+                                        content_types: Optional[List[str]] = None,
+                                        diversity_factor: float = 0.0) -> List[Dict[str, Any]]:
         """
-        Search for relevant context in a conversation.
+        Search for relevant context in a conversation with advanced filtering and ranking.
+        
+        Enhanced search capabilities:
+        - Vector similarity search with configurable relevance thresholds
+        - Content type filtering (user_message, ai_response)
+        - Result diversity to reduce redundancy
+        - Relevance score ranking and normalization
+        - Temporal relevance consideration
         
         Args:
             conversation_uuid: UUID of the conversation to search
             query: Query text to search for
             top_k: Number of results to return (defaults to configured value)
+            min_relevance_score: Minimum relevance score (0.0-1.0) for filtering results
+            content_types: Optional list of content types to filter by (e.g., ['user_message', 'ai_response'])
+            diversity_factor: Factor for diversity scoring (0.0 = no diversity, 1.0 = maximum diversity)
             
         Returns:
-            List of relevant context with metadata
+            List of relevant context with metadata, ranked by relevance
         """
         try:
+            # Validate query
+            if not query or not query.strip():
+                logger.warning(f"Empty query provided for conversation {conversation_uuid}")
+                return []
+            
             # Generate query embedding
             query_embedding = await self.generate_embedding(query)
-            print("------------conversation_uuid--------------------")
-            print(conversation_uuid)
-            print("------------query_embedding--------------------")
-            # Search for similar vectors
+            
+            # Perform vector similarity search with expanded top_k for filtering
+            expanded_top_k = max((top_k or self.top_k) * 2, 20)
             similar_vectors = await self.vector_db.search_similar(
                 collection_name=conversation_uuid,
                 query_vector=query_embedding,
-                top_k=top_k or self.top_k
+                top_k=expanded_top_k
             )
             
-            logger.info(f"Found {len(similar_vectors)} relevant contexts for query in conversation {conversation_uuid}")
-            return similar_vectors
+            if not similar_vectors:
+                logger.info(f"No similar vectors found for query in conversation {conversation_uuid}")
+                return []
+            
+            # Normalize relevance scores (convert distance to similarity score 0-1)
+            normalized_results = self._normalize_relevance_scores(similar_vectors)
+            
+            # Filter by minimum relevance score
+            filtered_results = self._filter_by_relevance_score(normalized_results, min_relevance_score)
+            
+            # Filter by content types if specified
+            if content_types:
+                filtered_results = self._filter_by_content_type(filtered_results, content_types)
+            
+            # Apply diversity scoring to reduce redundancy
+            if diversity_factor > 0.0:
+                diverse_results = self._apply_diversity_scoring(filtered_results, diversity_factor)
+            else:
+                diverse_results = filtered_results
+            
+            # Sort by relevance score (highest first)
+            ranked_results = sorted(diverse_results, key=lambda x: x.get("relevance_score", 0.0), reverse=True)
+            
+            # Return top_k results
+            final_results = ranked_results[:top_k or self.top_k]
+            
+            logger.info(f"Found {len(final_results)} relevant contexts for query in conversation {conversation_uuid} "
+                       f"(filtered from {len(similar_vectors)} initial results)")
+            return final_results
+            
         except Exception as e:
             logger.error(f"Failed to search conversation context: {str(e)}")
+            import traceback
+            logger.error(f"Traceback: {traceback.format_exc()}")
             return []
+    
+    def _normalize_relevance_scores(self, results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Normalize distance scores to relevance scores (0-1 range).
+        Lower distance = higher relevance.
+        
+        Args:
+            results: List of search results with distance scores
+            
+        Returns:
+            Results with added relevance_score field
+        """
+        try:
+            if not results:
+                return []
+            
+            distances = [r.get("distance", 1.0) for r in results]
+            max_distance = max(distances) if distances else 1.0
+            min_distance = min(distances) if distances else 0.0
+            
+            # Avoid division by zero
+            distance_range = max_distance - min_distance if max_distance > min_distance else 1.0
+            
+            normalized_results = []
+            for result in results:
+                distance = result.get("distance", 1.0)
+                # Convert distance to relevance score (0-1)
+                if distance_range > 0:
+                    relevance_score = 1.0 - ((distance - min_distance) / distance_range)
+                else:
+                    relevance_score = 1.0
+                
+                result_copy = result.copy()
+                result_copy["relevance_score"] = max(0.0, min(1.0, relevance_score))
+                normalized_results.append(result_copy)
+            
+            return normalized_results
+        except Exception as e:
+            logger.error(f"Failed to normalize relevance scores: {str(e)}")
+            return results
+    
+    def _filter_by_relevance_score(self, results: List[Dict[str, Any]], 
+                                  min_score: float) -> List[Dict[str, Any]]:
+        """
+        Filter results by minimum relevance score.
+        
+        Args:
+            results: List of search results with relevance_score
+            min_score: Minimum relevance score threshold (0.0-1.0)
+            
+        Returns:
+            Filtered list of results
+        """
+        if min_score <= 0.0:
+            return results
+        
+        filtered = [r for r in results if r.get("relevance_score", 0.0) >= min_score]
+        logger.debug(f"Filtered {len(results)} results to {len(filtered)} by relevance score threshold {min_score}")
+        return filtered
+    
+    def _filter_by_content_type(self, results: List[Dict[str, Any]], 
+                               content_types: List[str]) -> List[Dict[str, Any]]:
+        """
+        Filter results by content type.
+        
+        Args:
+            results: List of search results
+            content_types: List of allowed content types
+            
+        Returns:
+            Filtered list of results
+        """
+        filtered = [r for r in results if r.get("metadata", {}).get("content_type") in content_types]
+        logger.debug(f"Filtered {len(results)} results to {len(filtered)} by content types {content_types}")
+        return filtered
+    
+    def _apply_diversity_scoring(self, results: List[Dict[str, Any]], 
+                                diversity_factor: float) -> List[Dict[str, Any]]:
+        """
+        Apply diversity scoring to reduce redundancy in results.
+        Results with similar content are penalized to promote diversity.
+        
+        Args:
+            results: List of search results
+            diversity_factor: Factor for diversity scoring (0.0-1.0)
+            
+        Returns:
+            Results with diversity-adjusted relevance scores
+        """
+        try:
+            if not results or len(results) < 2:
+                return results
+            
+            # Ensure diversity_factor is between 0 and 1
+            diversity_factor = max(0.0, min(1.0, diversity_factor))
+            
+            diverse_results = []
+            selected_indices = set()
+            
+            # Sort by relevance score descending
+            sorted_results = sorted(results, key=lambda x: x.get("relevance_score", 0.0), reverse=True)
+            
+            for i, result in enumerate(sorted_results):
+                if i == 0:
+                    # Always select the top result
+                    diverse_results.append(result)
+                    selected_indices.add(i)
+                else:
+                    # Calculate diversity penalty based on similarity to already selected results
+                    diversity_penalty = self._calculate_diversity_penalty(
+                        result, 
+                        [sorted_results[j] for j in selected_indices],
+                        diversity_factor
+                    )
+                    
+                    # Adjust relevance score
+                    adjusted_score = result.get("relevance_score", 0.0) * (1.0 - diversity_penalty)
+                    result_copy = result.copy()
+                    result_copy["relevance_score"] = adjusted_score
+                    result_copy["diversity_penalty"] = diversity_penalty
+                    diverse_results.append(result_copy)
+                    selected_indices.add(i)
+            
+            logger.debug(f"Applied diversity scoring with factor {diversity_factor}")
+            return diverse_results
+        except Exception as e:
+            logger.error(f"Failed to apply diversity scoring: {str(e)}")
+            return results
+    
+    def _calculate_diversity_penalty(self, current_result: Dict[str, Any], 
+                                    selected_results: List[Dict[str, Any]],
+                                    diversity_factor: float) -> float:
+        """
+        Calculate diversity penalty based on similarity to already selected results.
+        
+        Args:
+            current_result: Current result being evaluated
+            selected_results: Previously selected results
+            diversity_factor: Factor for diversity scoring (0.0-1.0)
+            
+        Returns:
+            Diversity penalty value (0.0-1.0)
+        """
+        try:
+            if not selected_results:
+                return 0.0
+            
+            current_content = current_result.get("document", "").lower()
+            current_metadata = current_result.get("metadata", {})
+            
+            max_similarity = 0.0
+            for selected in selected_results:
+                selected_content = selected.get("document", "").lower()
+                selected_metadata = selected.get("metadata", {})
+                
+                # Calculate content similarity (simple keyword overlap)
+                content_similarity = self._calculate_content_similarity(current_content, selected_content)
+                
+                # Calculate metadata similarity
+                metadata_similarity = self._calculate_metadata_similarity(current_metadata, selected_metadata)
+                
+                # Combine similarities
+                combined_similarity = (content_similarity * 0.7) + (metadata_similarity * 0.3)
+                max_similarity = max(max_similarity, combined_similarity)
+            
+            # Apply diversity factor to the penalty
+            penalty = max_similarity * diversity_factor
+            return max(0.0, min(1.0, penalty))
+        except Exception as e:
+            logger.error(f"Failed to calculate diversity penalty: {str(e)}")
+            return 0.0
+    
+    def _calculate_content_similarity(self, content1: str, content2: str) -> float:
+        """
+        Calculate similarity between two text contents using keyword overlap.
+        
+        Args:
+            content1: First text content
+            content2: Second text content
+            
+        Returns:
+            Similarity score (0.0-1.0)
+        """
+        try:
+            import re
+            
+            # Extract keywords
+            words1 = set(re.findall(r'\b\w+\b', content1.lower()))
+            words2 = set(re.findall(r'\b\w+\b', content2.lower()))
+            
+            if not words1 or not words2:
+                return 0.0
+            
+            # Calculate Jaccard similarity
+            intersection = len(words1 & words2)
+            union = len(words1 | words2)
+            
+            similarity = intersection / union if union > 0 else 0.0
+            return similarity
+        except Exception as e:
+            logger.error(f"Failed to calculate content similarity: {str(e)}")
+            return 0.0
+    
+    def _calculate_metadata_similarity(self, metadata1: Dict[str, Any], 
+                                      metadata2: Dict[str, Any]) -> float:
+        """
+        Calculate similarity between metadata dictionaries.
+        
+        Args:
+            metadata1: First metadata dictionary
+            metadata2: Second metadata dictionary
+            
+        Returns:
+            Similarity score (0.0-1.0)
+        """
+        try:
+            if not metadata1 or not metadata2:
+                return 0.0
+            
+            # Extract key metadata fields
+            fields_to_compare = ["message_id", "conversation_id", "content_type"]
+            
+            matches = 0
+            for field in fields_to_compare:
+                if metadata1.get(field) == metadata2.get(field):
+                    matches += 1
+            
+            similarity = matches / len(fields_to_compare) if fields_to_compare else 0.0
+            return similarity
+        except Exception as e:
+            logger.error(f"Failed to calculate metadata similarity: {str(e)}")
+            return 0.0
     
     async def ensure_conversation_collection(self, conversation_uuid: str) -> bool:
         """
@@ -794,34 +1073,99 @@ class VectorDatabaseService:
             return False
     
     async def search_project_context(self, project_uuid: str, query: str, 
-                                    top_k: Optional[int] = None) -> List[Dict[str, Any]]:
+                                    top_k: Optional[int] = None,
+                                    min_relevance_score: float = 0.0,
+                                    file_types: Optional[List[str]] = None,
+                                    diversity_factor: float = 0.0) -> List[Dict[str, Any]]:
         """
-        Search for relevant context in a project.
+        Search for relevant context in a project with advanced filtering and ranking.
+        
+        Enhanced search capabilities:
+        - Vector similarity search with configurable relevance thresholds
+        - File type filtering (python, javascript, etc.)
+        - Result diversity to reduce redundancy
+        - Relevance score ranking and normalization
+        - File metadata consideration
         
         Args:
             project_uuid: UUID of the project to search
             query: Query text to search for
             top_k: Number of results to return (defaults to configured value)
+            min_relevance_score: Minimum relevance score (0.0-1.0) for filtering results
+            file_types: Optional list of file types to filter by (e.g., ['python', 'javascript'])
+            diversity_factor: Factor for diversity scoring (0.0 = no diversity, 1.0 = maximum diversity)
             
         Returns:
-            List of relevant context with metadata
+            List of relevant context with metadata, ranked by relevance
         """
         try:
+            # Validate query
+            if not query or not query.strip():
+                logger.warning(f"Empty query provided for project {project_uuid}")
+                return []
+            
             # Generate query embedding
             query_embedding = await self.generate_embedding(query)
             
-            # Search for similar vectors
+            # Perform vector similarity search with expanded top_k for filtering
+            expanded_top_k = max((top_k or self.top_k) * 2, 20)
             similar_vectors = await self.vector_db.search_similar(
                 collection_name=project_uuid,
                 query_vector=query_embedding,
-                top_k=top_k or self.top_k
+                top_k=expanded_top_k
             )
             
-            logger.info(f"Found {len(similar_vectors)} relevant contexts for query in project {project_uuid}")
-            return similar_vectors
+            if not similar_vectors:
+                logger.info(f"No similar vectors found for query in project {project_uuid}")
+                return []
+            
+            # Normalize relevance scores (convert distance to similarity score 0-1)
+            normalized_results = self._normalize_relevance_scores(similar_vectors)
+            
+            # Filter by minimum relevance score
+            filtered_results = self._filter_by_relevance_score(normalized_results, min_relevance_score)
+            
+            # Filter by file types if specified
+            if file_types:
+                filtered_results = self._filter_by_file_type(filtered_results, file_types)
+            
+            # Apply diversity scoring to reduce redundancy
+            if diversity_factor > 0.0:
+                diverse_results = self._apply_diversity_scoring(filtered_results, diversity_factor)
+            else:
+                diverse_results = filtered_results
+            
+            # Sort by relevance score (highest first)
+            ranked_results = sorted(diverse_results, key=lambda x: x.get("relevance_score", 0.0), reverse=True)
+            
+            # Return top_k results
+            final_results = ranked_results[:top_k or self.top_k]
+            
+            logger.info(f"Found {len(final_results)} relevant contexts for query in project {project_uuid} "
+                       f"(filtered from {len(similar_vectors)} initial results)")
+            return final_results
+            
         except Exception as e:
             logger.error(f"Failed to search project context: {str(e)}")
+            import traceback
+            logger.error(f"Traceback: {traceback.format_exc()}")
             return []
+    
+    def _filter_by_file_type(self, results: List[Dict[str, Any]], 
+                            file_types: List[str]) -> List[Dict[str, Any]]:
+        """
+        Filter results by file type.
+        
+        Args:
+            results: List of search results
+            file_types: List of allowed file types
+            
+        Returns:
+            Filtered list of results
+        """
+        filtered = [r for r in results if r.get("metadata", {}).get("file_type") in file_types]
+        logger.debug(f"Filtered {len(results)} results to {len(filtered)} by file types {file_types}")
+        return filtered
     
     async def ensure_project_collection(self, project_uuid: str) -> bool:
         """

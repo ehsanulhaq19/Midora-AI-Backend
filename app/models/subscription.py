@@ -16,6 +16,7 @@ class SubscriptionStatus(str, enum.Enum):
     PAUSED = "PAUSED"
     PENDING = "PENDING"
     FAILURE = "FAILURE"
+    FUTURE_COMPLETE = "FUTURE_COMPLETE"
 
 
 class BillingCycle(str, enum.Enum):

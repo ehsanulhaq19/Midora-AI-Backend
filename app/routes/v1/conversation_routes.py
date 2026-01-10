@@ -224,6 +224,103 @@ async def get_conversation(
         "data": conversation_data
     }
 
+@router.get("/{conversation_uuid}/check-membership", response_model=SuccessResponse[Dict[str, Any]])
+async def check_conversation_membership(
+    conversation_uuid: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Check if the authenticated user is a participant of the conversation.
+    
+    Args:
+        conversation_uuid: Encoded UUID of the conversation
+        credentials: HTTP Bearer token credentials
+        db: Database session
+        
+    Returns:
+        Dict with 'is_member' boolean indicating if user is part of conversation
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+    
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_MEMBERSHIP_001"
+        )
+    
+    try:
+        decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
+            error_id="CONV_MEMBERSHIP_002"
+        )
+    
+    from app.repositories.conversation_repository import ConversationRepository
+    conversation_repository = ConversationRepository(db)
+    
+    conversation = conversation_repository.get_conversation_by_uuid(decoded_uuid)
+    
+    if not conversation:
+        raise_http_exception(
+            error_type=ERROR_CONVERSATION_NOT_FOUND,
+            error_id="CONV_MEMBERSHIP_003"
+        )
+    
+    is_member = conversation_repository.check_user_access_to_conversation(conversation.id, user_info["id"])
+    
+    return {
+        "success": True,
+        "data": {
+            "is_member": is_member,
+            "conversation_uuid": conversation_uuid,
+            "user_id": user_info["id"]
+        }
+    }
+
+
+@router.post("/{conversation_uuid}/join", response_model=SuccessResponse[ConversationResponse])
+async def join_conversation(
+    conversation_uuid: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Add the authenticated user to the conversation if they're not already a participant.
+    
+    This endpoint accepts an encoded conversation UUID. If the user is not part of the
+    conversation they will be added as a conversation user.
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+    
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="CONV_JOIN_001"
+        )
+    
+    try:
+        decoded_uuid = uuid_service.decode_uuid(conversation_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
+            error_id="CONV_JOIN_002"
+        )
+
+    conversation_service = ConversationService(db)
+    result = conversation_service.join_conversation(decoded_uuid, user_info["id"])
+    conversation_data = handle_service_response(result)
+
+    return {
+        "success": True,
+        "data": conversation_data
+    }
+
 @router.post("", response_model=SuccessResponse[ConversationResponse])
 async def create_conversation(
     conversation_data: ConversationCreate,

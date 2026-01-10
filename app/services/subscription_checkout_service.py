@@ -420,6 +420,10 @@ class SubscriptionCheckoutService:
         """
         Cancel a subscription.
         
+        If the subscription period has not ended, mark it as FUTURE_COMPLETE so the user
+        can complete their current plan duration. When the period ends, the subscription
+        status will be changed to CANCELED by the cron job.
+        
         Args:
             subscription_uuid: Encoded subscription UUID
             user_id: User ID (optional, for ownership verification)
@@ -453,23 +457,30 @@ class SubscriptionCheckoutService:
                         "subscription": subscription.to_dict()
                     }
                 )
-            
             if subscription.stripe_subscription_id:
                 cancel_result = self.payment_service.cancel_subscription(
                     provider=PaymentProvider.STRIPE,
                     subscription_id=subscription.stripe_subscription_id,
                     cancel_at_period_end=True
                 )
-                print("------cancel_result-------", cancel_result)
                 if not cancel_result.get("success"):
                     return create_error_response(
                         ERROR_PAYMENT_FAILED,
                         f"Failed to cancel subscription: {cancel_result.get('error')}"
                     )
             
-            subscription.status = SubscriptionStatus.CANCELED.value
-            subscription.canceled_at = datetime.utcnow()
-            subscription.cancel_at_period_end = True
+            from datetime import timezone
+            current_time = datetime.now(timezone.utc)
+            
+            if subscription.current_period_end <= current_time:
+                subscription.status = SubscriptionStatus.CANCELED.value
+                subscription.canceled_at = current_time
+                subscription.cancel_at_period_end = True
+            else:
+                subscription.status = SubscriptionStatus.FUTURE_COMPLETE.value
+                subscription.canceled_at = current_time
+                subscription.cancel_at_period_end = True
+            
             self.db.commit()
             
             history_data = SubscriptionHistoryCreate(
@@ -484,68 +495,64 @@ class SubscriptionCheckoutService:
             
             self.history_repo.create_history(history_data)
             
-            # Soft delete current user credits
-            self.credits_repo.soft_delete_all_user_credits(subscription.user_id)
-            
-            # Activate free plan subscription after canceling paid subscription
-            free_plan = self.plan_repo.get_plan_by_name("Free")
-            if free_plan:
-                free_subscription = self.subscription_repo.get_free_plan_subscription_by_user_id(subscription.user_id)
-                if free_subscription:
-                    # Activate existing free plan subscription
-                    free_subscription.status = SubscriptionStatus.ACTIVE.value
-                    self.db.commit()
-                    self.db.refresh(free_subscription)
-                else:
-                    # Create new free plan subscription if it doesn't exist
-                    current_time = datetime.utcnow()
-                    free_subscription_data = SubscriptionCreate(
-                        user_id=subscription.user_id,
-                        plan_id=free_plan.id,
-                        status=SubscriptionStatus.ACTIVE.value,
-                        billing_cycle=BillingCycle.MONTHLY.value,
-                        current_period_start=current_time,
-                        current_period_end=current_time + timedelta(days=365),  # Free plan can be long term
-                        cancel_at_period_end=False,
-                        canceled_at=None,
-                        stripe_subscription_id=None,
-                        stripe_customer_id=None
-                    )
-                    free_subscription = self.subscription_repo.create_subscription(free_subscription_data)
+            if subscription.status == SubscriptionStatus.FUTURE_COMPLETE.value:
+                logger.info(f"Subscription {subscription.id} marked as FUTURE_COMPLETE. User can complete current plan duration.")
+            else:
+                logger.info(f"Subscription {subscription.id} marked as CANCELED. Current period has ended.")
                 
-                # Handle user credits for free plan
-                from app.models.user_credits import UserCredits
-                from datetime import timezone
+                self.credits_repo.soft_delete_all_user_credits(subscription.user_id)
                 
-                # Check if user has credits for free subscription (including soft deleted)
-                existing_free_credits = self.db.query(UserCredits).filter(
-                    UserCredits.user_id == subscription.user_id,
-                    UserCredits.subscription_id == free_subscription.id
-                ).first()
+                free_plan = self.plan_repo.get_plan_by_name("Free")
+                if free_plan:
+                    free_subscription = self.subscription_repo.get_free_plan_subscription_by_user_id(subscription.user_id)
+                    if free_subscription:
+                        free_subscription.status = SubscriptionStatus.ACTIVE.value
+                        self.db.commit()
+                        self.db.refresh(free_subscription)
+                    else:
+                        current_period_end = datetime.utcnow()
+                        free_subscription_data = SubscriptionCreate(
+                            user_id=subscription.user_id,
+                            plan_id=free_plan.id,
+                            status=SubscriptionStatus.ACTIVE.value,
+                            billing_cycle=BillingCycle.MONTHLY.value,
+                            current_period_start=current_period_end,
+                            current_period_end=current_period_end + timedelta(days=365),
+                            cancel_at_period_end=False,
+                            canceled_at=None,
+                            stripe_subscription_id=None,
+                            stripe_customer_id=None
+                        )
+                        free_subscription = self.subscription_repo.create_subscription(free_subscription_data)
+                    
+                    from app.models.user_credits import UserCredits
+                    
+                    existing_free_credits = self.db.query(UserCredits).filter(
+                        UserCredits.user_id == subscription.user_id,
+                        UserCredits.subscription_id == free_subscription.id
+                    ).first()
+                    
+                    if existing_free_credits:
+                        existing_free_credits.deleted_at = None
+                        self.db.commit()
+                        self.db.refresh(existing_free_credits)
+                        logger.info(f"Restored user credits for free plan: user_id={subscription.user_id}")
+                    else:
+                        credits_per_month = int(free_plan.credits_per_month) if free_plan.credits_per_month else 0
+                        free_credits_data = UserCreditsCreate(
+                            user_id=subscription.user_id,
+                            subscription_id=free_subscription.id,
+                            credits_available=float(credits_per_month),
+                            credits_used=0.0
+                        )
+                        self.credits_repo.create_credits(free_credits_data)
+                        logger.info(f"Created user credits for free plan: user_id={subscription.user_id}")
                 
-                if existing_free_credits:
-                    # Restore soft deleted credits by removing deleted_at
-                    existing_free_credits.deleted_at = None
-                    self.db.commit()
-                    self.db.refresh(existing_free_credits)
-                    logger.info(f"Restored user credits for free plan: user_id={subscription.user_id}")
-                else:
-                    # Create new user credits for free plan
-                    credits_per_month = int(free_plan.credits_per_month) if free_plan.credits_per_month else 0
-                    free_credits_data = UserCreditsCreate(
-                        user_id=subscription.user_id,
-                        subscription_id=free_subscription.id,
-                        credits_available=float(credits_per_month),
-                        credits_used=0.0
-                    )
-                    self.credits_repo.create_credits(free_credits_data)
-                    logger.info(f"Created user credits for free plan: user_id={subscription.user_id}")
-            
-            self._send_subscription_email(
-                user_id=subscription.user_id,
-                subscription=subscription,
-                event_type="canceled"
-            )
+                self._send_subscription_email(
+                    user_id=subscription.user_id,
+                    subscription=subscription,
+                    event_type="canceled"
+                )
             
             return {
                 "success": True,
@@ -926,7 +933,10 @@ class SubscriptionCheckoutService:
     
     def get_active_subscription(self, user_id: int) -> Dict[str, Any]:
         """
-        Get active subscription for a user.
+        Get active or future-complete subscription for a user.
+        
+        Returns ACTIVE subscription if available, otherwise returns FUTURE_COMPLETE subscription.
+        FUTURE_COMPLETE subscriptions are marked for cancellation at the end of their period.
         
         Args:
             user_id: User ID
@@ -936,6 +946,9 @@ class SubscriptionCheckoutService:
         """
         try:
             subscription = self.subscription_repo.get_active_subscription_by_user_id(user_id)
+            
+            if not subscription:
+                subscription = self.subscription_repo.get_future_complete_subscription_by_user_id(user_id)
             
             if not subscription:
                 return create_error_response(

@@ -13,6 +13,7 @@ from app.commands.startup.run_startup_commands import run_startup_commands
 from app.middleware.logging_middleware import LoggingMiddleware
 from app.middleware.token_refresh_middleware import TokenRefreshMiddleware
 from app.middleware.soft_deleted_user_middleware import SoftDeletedUserMiddleware
+from app.middleware.public_api_domain_middleware import PublicAPIDomainMiddleware
 from app.scheduler.cron_scheduler import cron_scheduler
 
 init_database()
@@ -39,6 +40,7 @@ app = FastAPI(
 app.add_middleware(LoggingMiddleware)
 app.add_middleware(TokenRefreshMiddleware)
 app.add_middleware(SoftDeletedUserMiddleware)
+app.add_middleware(PublicAPIDomainMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

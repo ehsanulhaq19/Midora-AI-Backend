@@ -1,5 +1,5 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import and_, desc, asc
+from sqlalchemy import and_, desc, asc, func
 from app.models.conversation import Conversation
 from app.models.message import Message
 from app.models.conversation_user import ConversationUser
@@ -368,6 +368,23 @@ class ConversationRepository:
             field_name = order_by
             direction = asc
         
+        # Special handling for ordering by last message timestamp
+        if field_name == "last_message_at":
+            # Subquery to compute last message timestamp per conversation
+            last_msg_subq = (
+                self.db.query(
+                    Message.conversation_id.label("conversation_id"),
+                    func.max(Message.created_at).label("last_message_at")
+                )
+                .group_by(Message.conversation_id)
+                .subquery()
+            )
+
+            # Left join to include conversations without messages
+            query = query.outerjoin(last_msg_subq, Conversation.id == last_msg_subq.c.conversation_id)
+            # Order by the aggregated last_message_at field
+            return query.order_by(direction(last_msg_subq.c.last_message_at))
+
         # Validate field name
         if field_name not in valid_fields:
             # Default to created_at if invalid field

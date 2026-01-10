@@ -7,6 +7,7 @@ import logging
 from app.commands.cron.subscription_payment_reminders import subscription_payment_reminders_command
 from app.commands.cron.subscription_past_due_updater import subscription_past_due_updater_command
 from app.commands.cron.subscription_overdue_reminders import subscription_overdue_reminders_command
+from app.commands.cron.subscription_future_complete_finalizer import subscription_future_complete_finalizer_command
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,11 @@ def run_all_cron_jobs():
         subscription_overdue_reminders_command()
     except Exception as e:
         logger.error(f"Error in overdue reminders cron job: {str(e)}")
+    
+    try:
+        subscription_future_complete_finalizer_command()
+    except Exception as e:
+        logger.error(f"Error in future complete finalizer cron job: {str(e)}")
     
     logger.info("Cron jobs execution completed")
 

@@ -44,7 +44,7 @@ class ConversationService:
         self.db = db
         self.conversation_repository = ConversationRepository(db)
         self.message_repository = MessageRepository(db)
-        self.valid_order_fields = {"id", "name", "created_at", "updated_at", "created_by"}
+        self.valid_order_fields = {"id", "name", "created_at", "updated_at", "created_by", "last_message_at"}
         # Lazy import project related repositories when needed to avoid circular imports
         from app.repositories.project_repository import ProjectRepository
         from app.repositories.project_conversation_repository import ProjectConversationRepository
@@ -207,6 +207,42 @@ class ConversationService:
             return create_error_response(
                 ERROR_CONVERSATION_CREATION_FAILED,
                 error_id="CONV_GET_005"
+            )
+
+    def join_conversation(self, conversation_uuid: str, user_id: int) -> Dict[str, Any]:
+        """
+        Add a user to a conversation if they're not already a participant.
+        
+        Args:
+            conversation_uuid: Decoded UUID of the conversation
+            user_id: ID of the user to add
+        
+        Returns:
+            Dict with success status and conversation data or error response
+        """
+        try:
+            conversation = self.conversation_repository.get_conversation_by_uuid(conversation_uuid)
+            if not conversation:
+                return create_error_response(
+                    ERROR_CONVERSATION_NOT_FOUND,
+                    error_id="CONV_JOIN_001"
+                )
+
+            # If user already has access, return success with conversation
+            if self.conversation_repository.check_user_access_to_conversation(conversation.id, user_id):
+                return {"success": True, "data": conversation.to_dict()}
+
+            # Add user to conversation users
+            self.conversation_repository.add_conversation_users(conversation.id, [user_id])
+            self.db.commit()
+
+            return {"success": True, "data": conversation.to_dict()}
+        except Exception as e:
+            self.db.rollback()
+            return create_error_response(
+                ERROR_CONVERSATION_CREATION_FAILED,
+                custom_message=f"Failed to add user to conversation: {str(e)}",
+                error_id="CONV_JOIN_002"
             )
 
     async def delete_conversation(self, conversation_uuid: str, user_id: int) -> Dict[str, Any]:

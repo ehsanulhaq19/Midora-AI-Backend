@@ -250,6 +250,61 @@ class MessageService:
                 error_id="MSG_GET_GROUPED_004"
             )
 
+    def get_grouped_messages_for_conversation_public(self, conversation_uuid: str, page: int = 1, per_page: int = 20, order_by: str = "-created_at") -> Dict[str, Any]:
+        """
+        Public variant of grouped messages retrieval that does not require user access check.
+        Useful for read-only public previews when caller is validated by domain middleware.
+        """
+        try:
+            conversation = self.conversation_repository.get_conversation_by_uuid(conversation_uuid)
+            
+            if not conversation:
+                return create_error_response(
+                    ERROR_CONVERSATION_NOT_FOUND,
+                    error_id="MSG_GET_GROUPED_PUBLIC_001"
+                )
+
+            # Use repository to prepare grouped items (repository implementation does not depend on user_id)
+            result = self.message_repository.get_grouped_messages_for_conversation(conversation.id, 0, page, per_page, order_by)
+
+            # Map repository grouped structure to response schema format
+            grouped_items = []
+            for group in result.get("grouped_items", []):
+                message_items = []
+                for msg in group.get("messages", []):
+                    message_dict = msg.to_dict()
+                    message_dict["model_name"] = self._get_model_name_from_message(msg, is_response=True)
+                    message_items.append(MessageResponse(**message_dict).model_dump())
+
+                parent_message_uuid = None
+                if group.get("parent_message_id"):
+                    parent_message = self.message_repository.get_message_by_id(group["parent_message_id"])
+                    if parent_message:
+                        parent_message_uuid = parent_message.to_dict().get("encoded_uuid")
+
+                grouped_items.append(GroupedMessageItem(
+                    type=group.get("type"),
+                    messages=message_items,
+                    parent_message_uuid=parent_message_uuid
+                ).model_dump())
+
+            return {
+                "success": True,
+                "data": {
+                    "items": grouped_items,
+                    "total": result.get("total", 0),
+                    "page": result.get("page", page),
+                    "per_page": result.get("per_page", per_page),
+                    "total_pages": result.get("total_pages", 0)
+                }
+            }
+        except Exception as e:
+            print(f"Error getting grouped messages for conversation public: {e}")
+            return create_error_response(
+                ERROR_MESSAGE_CREATION_FAILED,
+                error_id="MSG_GET_GROUPED_PUBLIC_002"
+            )
+
     def update_message(self, message_uuid: str, content: str, user_id: int) -> Dict[str, Any]:
         """
         Update a message if user is the sender.
