@@ -623,7 +623,8 @@ async def generate_content_stream(
                     file_uuids=decoded_file_uuids,
                     project_uuid=project_original_uuid,
                     background_tasks=background_tasks,
-                    user_data=current_user
+                    user_data=current_user,
+                    websocket_event_type="message_generate"
                 ):
                     chunk_str = chunk.strip()
                     if chunk_str.startswith("data: "):

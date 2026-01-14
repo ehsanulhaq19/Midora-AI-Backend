@@ -2002,7 +2002,8 @@ class AIContentStreamingService:
                 categorization_input_tokens=categorization_input_tokens,
                 categorization_output_tokens=categorization_output_tokens,
                 output_file_format=output_file_format,
-                background_tasks=background_tasks
+                background_tasks=background_tasks,
+                websocket_event_type=websocket_event_type
             ):
                 yield chunk
             return
@@ -2185,7 +2186,8 @@ class AIContentStreamingService:
         categorization_input_tokens: int,
         categorization_output_tokens: int,
         output_file_format: str = None,
-        background_tasks: BackgroundTasks = None
+        background_tasks: BackgroundTasks = None,
+        websocket_event_type: str = "message_generate"
     ) -> AsyncGenerator[str, None]:
         """
         Handle very low rank query (rank < 5) by using local_llm_response_content as final response.
