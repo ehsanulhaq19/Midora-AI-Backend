@@ -23,6 +23,7 @@ from app.services.ai_status_message_service import AIStatusMessageService
 from app.services.ai_content_streaming_service import AIContentStreamingService
 from app.services.conversation_embedding_service import ConversationEmbeddingService
 from app.services.file_read.file_read_service import FileReadService
+from app.services.websocket_message_service import WebSocketMessageService
 from app.repositories.message_file_repository import MessageFileRepository
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.core.database import get_db
@@ -965,7 +966,8 @@ async def regenerate_content_stream(
                 project_uuid=project_original_uuid,
                 skip_file_embedding=True,
                 background_tasks=background_tasks,
-                user_data=current_user
+                user_data=current_user,
+                websocket_event_type="message_regenerate"
             ):
                 if skip_next_initial_metadata and chunk.strip().startswith("data: "):
                     chunk_data_str = chunk.strip()[6:]

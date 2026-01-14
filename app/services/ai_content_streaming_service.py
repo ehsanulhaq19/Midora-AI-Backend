@@ -1335,7 +1335,8 @@ class AIContentStreamingService:
         conversation_uuid: str,
         background_tasks: BackgroundTasks = None,
         file_contents: List[Dict[str, Any]] = None,
-        skip_file_embedding: bool = False
+        skip_file_embedding: bool = False,
+        websocket_event_type: str = "message_generate"
     ) -> AsyncGenerator[str, None]:
         """
         Save content to database, stream additional message, yield completion data, and add background task.
@@ -1385,6 +1386,26 @@ class AIContentStreamingService:
         )
         
         if save_result.get("success"):
+            # Queue WebSocket message event for delivery after 5 seconds
+            try:
+                from app.services.websocket_message_service import WebSocketMessageService
+                ws_service = WebSocketMessageService(self.db)
+                ai_message_data = save_result.get("data", {}).get("ai_message", {})
+                
+                ws_service.queue_message_event(
+                    event_type=websocket_event_type,
+                    message_uuid=ai_message_data.get("uuid"),
+                    conversation_uuid=conversation_original_uuid,
+                    user_id=user_id,
+                    message_data=WebSocketMessageService.prepare_message_data(ai_message_data),
+                    conversation_data=WebSocketMessageService.prepare_conversation_data({
+                        "uuid": conversation_original_uuid,
+                        "name": save_result.get("data", {}).get("conversation_name", "Conversation")
+                    })
+                )
+            except Exception as e:
+                logger.error(f"Error queueing WebSocket message event: {str(e)}")
+            
             additional_message = save_result.get("data", {}).get("additional_message")
             if additional_message:
                 async for chunk in self._stream_additional_message(additional_message):
@@ -1626,7 +1647,8 @@ class AIContentStreamingService:
         project_uuid: str = None,
         skip_file_embedding: bool = False,
         background_tasks: BackgroundTasks = None,
-        user_data: Optional[Dict[str, Any]] = None
+        user_data: Optional[Dict[str, Any]] = None,
+        websocket_event_type: str = "message_generate"
     ) -> AsyncGenerator[str, None]:
         """
         Generate streaming content with intelligent model selection.
@@ -1664,13 +1686,13 @@ class AIContentStreamingService:
                 async for chunk in self._handle_manual_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
                     user_message_uuid, user_message_data, ai_model_uuid, file_contents, 
-                    project_uuid, skip_file_embedding, background_tasks, user_data
+                    project_uuid, skip_file_embedding, background_tasks, user_data, websocket_event_type
                 ):
                     yield chunk
             else:
                 async for chunk in self._handle_auto_mode(
                     user_query, user_id, conversation_uuid, conversation_original_uuid,
-                    user_message_uuid, user_message_data, file_contents, project_uuid, skip_file_embedding, background_tasks, user_data
+                    user_message_uuid, user_message_data, file_contents, project_uuid, skip_file_embedding, background_tasks, user_data, websocket_event_type
                 ):
                     yield chunk
                     
@@ -1692,7 +1714,8 @@ class AIContentStreamingService:
         project_uuid: str = None,
         skip_file_embedding: bool = False,
         background_tasks: BackgroundTasks = None,
-        user_data: Optional[Dict[str, Any]] = None
+        user_data: Optional[Dict[str, Any]] = None,
+        websocket_event_type: str = "message_generate"
     ) -> AsyncGenerator[str, None]:
         """
         Handle manual mode where user specifies a model UUID.
@@ -1899,7 +1922,8 @@ class AIContentStreamingService:
             conversation_uuid=conversation_uuid,
             background_tasks=background_tasks,
             file_contents=file_contents,
-            skip_file_embedding=skip_file_embedding
+            skip_file_embedding=skip_file_embedding,
+            websocket_event_type=websocket_event_type
         ):
             yield chunk
 
@@ -1915,7 +1939,8 @@ class AIContentStreamingService:
         project_uuid: str = None,
         skip_file_embedding: bool = False,
         background_tasks: BackgroundTasks = None,
-        user_data: Optional[Dict[str, Any]] = None
+        user_data: Optional[Dict[str, Any]] = None,
+        websocket_event_type: str = "message_generate"
     ) -> AsyncGenerator[str, None]:
         """
         Handle auto mode where system selects model based on categorization and ranking.
@@ -2059,7 +2084,8 @@ class AIContentStreamingService:
                 conversation_uuid=conversation_uuid,
                 background_tasks=background_tasks,
                 file_contents=file_contents,
-                skip_file_embedding=skip_file_embedding
+                skip_file_embedding=skip_file_embedding,
+                websocket_event_type=websocket_event_type
             ):
                 yield chunk
             return
@@ -2141,7 +2167,8 @@ class AIContentStreamingService:
             conversation_uuid=conversation_uuid,
             background_tasks=background_tasks,
             file_contents=file_contents,
-            skip_file_embedding=skip_file_embedding
+            skip_file_embedding=skip_file_embedding,
+            websocket_event_type=websocket_event_type
         ):
             yield chunk
 
@@ -2216,7 +2243,8 @@ class AIContentStreamingService:
             conversation_uuid=conversation_uuid,
             background_tasks=background_tasks,
             file_contents=None,
-            skip_file_embedding=True
+            skip_file_embedding=True,
+            websocket_event_type=websocket_event_type
         ):
             yield chunk
 

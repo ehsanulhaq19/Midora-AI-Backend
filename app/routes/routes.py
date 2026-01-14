@@ -26,6 +26,8 @@ from app.routes.v1.invoice_subscription_routes import router as invoice_subscrip
 from app.routes.v1.admin.user_routes import router as admin_user_router
 from app.routes.v1.admin.email_log_routes import router as admin_email_log_router
 from app.routes.v1.admin.invoice_subscription_log_routes import router as admin_invoice_subscription_log_router
+from app.routes.v1.admin.analytics_routes import router as admin_analytics_router
+from app.routes.v1.admin.payment_routes import router as admin_payment_router
 from app.websocket.routes import router as websocket_router
 
 router = APIRouter()
@@ -72,6 +74,8 @@ router.include_router(user_usage_router, prefix="/user-usage", tags=["User Usage
 router.include_router(admin_user_router, prefix="/admin", tags=["Admin - User Management"])
 router.include_router(admin_email_log_router, prefix="/admin", tags=["Admin - Email Logs"])
 router.include_router(admin_invoice_subscription_log_router, prefix="/admin", tags=["Admin - Invoice Subscription Logs"])
+router.include_router(admin_analytics_router, prefix="/admin", tags=["Admin - Analytics"])
+router.include_router(admin_payment_router, prefix="/admin", tags=["Admin - Payment Management"])
 
 # WebSocket Routes
 router.include_router(websocket_router, tags=["WebSocket"])

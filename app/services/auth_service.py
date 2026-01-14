@@ -1164,21 +1164,23 @@ class AuthService:
             logger.error(f"Error sending admin notification email: {str(e)}")
             return False
 
-    def get_all_users_paginated(self, page: int = 1, limit: int = 20, email_search: Optional[str] = None) -> Dict[str, Any]:
+    def get_all_users_paginated(self, page: int = 1, limit: int = 20, email_search: Optional[str] = None, status: Optional[str] = None, order_by: str = "-created_at") -> Dict[str, Any]:
         """
-        Get all users with pagination and optional email search.
+        Get all users with pagination, optional email search, status filtering, and ordering.
         
         Args:
             page: Page number (1-based)
             limit: Number of records per page
             email_search: Optional email search term
+            status: Optional status filter ('active', 'inactive', 'deleted', 'unverified', 'verified')
+            order_by: Field to order by (e.g., "id", "-id", "email", "-email", "created_at", "-created_at")
             
         Returns:
             dict: Paginated list of users or error response
         """
         try:
             skip = (page - 1) * limit
-            users, total = self.user_repository.get_users_paginated(skip=skip, limit=limit, email_search=email_search)
+            users, total = self.user_repository.get_users_paginated(skip=skip, limit=limit, email_search=email_search, status=status, order_by=order_by)
             
             user_responses = []
             for user in users:

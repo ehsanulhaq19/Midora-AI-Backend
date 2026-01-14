@@ -140,3 +140,51 @@ class PaymentRepository:
             return True
         return False
 
+    def get_payments_with_filters(
+        self,
+        skip: int = 0,
+        limit: int = 20,
+        status: Optional[str] = None,
+        payment_method: Optional[str] = None,
+        start_date: Optional[object] = None,
+        end_date: Optional[object] = None,
+        user_id: Optional[int] = None
+    ):
+        """
+        Get paginated payments with optional filters.
+        
+        Args:
+            skip: Number of records to skip for pagination
+            limit: Number of records to return
+            status: Filter by payment status
+            payment_method: Filter by payment method
+            start_date: Filter by created_at start date
+            end_date: Filter by created_at end date
+            user_id: Filter by user ID
+            
+        Returns:
+            tuple: (list of payments, total count)
+        """
+        query = self.db.query(Payment)
+        
+        if user_id:
+            query = query.filter(Payment.user_id == user_id)
+        
+        if status:
+            query = query.filter(Payment.status == status)
+        
+        if payment_method:
+            query = query.filter(Payment.payment_method == payment_method)
+        
+        if start_date:
+            query = query.filter(Payment.created_at >= start_date)
+        
+        if end_date:
+            query = query.filter(Payment.created_at <= end_date)
+        
+        total_count = query.count()
+        
+        payments = query.order_by(Payment.created_at.desc()).offset(skip).limit(limit).all()
+        
+        return payments, total_count
+

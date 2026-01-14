@@ -150,27 +150,91 @@ class UserRepository:
         """
         return self.db.query(User).all()
 
-    def get_users_paginated(self, skip: int = 0, limit: int = 20, email_search: Optional[str] = None) -> tuple[List[User], int]:
+    def get_users_paginated(self, skip: int = 0, limit: int = 20, email_search: Optional[str] = None, status: Optional[str] = None, order_by: str = "-created_at") -> tuple[List[User], int]:
         """
-        Get users with pagination and optional email search.
+        Get users with pagination, optional email search, status filtering, and ordering.
         
         Args:
             skip: Number of records to skip
             limit: Maximum number of records to return
             email_search: Optional email search term
+            status: Optional status filter ('active', 'inactive', 'deleted', 'unverified', 'verified')
+            order_by: Field to order by (e.g., "id", "-id", "email", "-email", "created_at", "-created_at", "is_active", "-is_active", "is_verified", "-is_verified")
             
         Returns:
             tuple: (List of user objects, total count)
         """
         query = self.db.query(User)
         
+        # Apply email search filter
         if email_search:
             query = query.filter(User.email.ilike(f"%{email_search}%"))
         
+        # Apply status filter
+        if status:
+            status = status.lower()
+            if status == "active":
+                query = query.filter(User.is_active == True, User.deleted_at.is_(None))
+            elif status == "inactive":
+                query = query.filter(User.is_active == False, User.deleted_at.is_(None))
+            elif status == "deleted":
+                query = query.filter(User.deleted_at.isnot(None))
+            elif status == "unverified":
+                query = query.filter(User.is_verified == False, User.deleted_at.is_(None))
+            elif status == "verified":
+                query = query.filter(User.is_verified == True, User.deleted_at.is_(None))
+        
         total = query.count()
-        users = query.order_by(User.created_at.desc()).offset(skip).limit(limit).all()
+        
+        # Apply ordering
+        query = self._apply_ordering(query, order_by)
+        
+        users = query.offset(skip).limit(limit).all()
         
         return users, total
+    
+    def _apply_ordering(self, query, order_by: str):
+        """
+        Apply ordering to a query.
+        
+        Args:
+            query: SQLAlchemy query object
+            order_by: Field to order by (e.g., "id", "-id", "email", "-email")
+            
+        Returns:
+            Modified query with ordering applied
+        """
+        if order_by.startswith("-"):
+            field_name = order_by[1:]
+            descending = True
+        else:
+            field_name = order_by
+            descending = False
+        
+        # Map field names to User attributes
+        field_mapping = {
+            "id": User.id,
+            "email": User.email,
+            "username": User.username,
+            "first_name": User.first_name,
+            "last_name": User.last_name,
+            "is_active": User.is_active,
+            "is_verified": User.is_verified,
+            "created_at": User.created_at,
+            "updated_at": User.updated_at
+        }
+        
+        if field_name in field_mapping:
+            field = field_mapping[field_name]
+            if descending:
+                query = query.order_by(field.desc())
+            else:
+                query = query.order_by(field.asc())
+        else:
+            # Default to created_at descending if invalid field
+            query = query.order_by(User.created_at.desc())
+        
+        return query
 
     def activate_user(self, user_id: int) -> bool:
         """
