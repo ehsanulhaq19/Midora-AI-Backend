@@ -410,7 +410,7 @@ async def delete_conversation(
         conversation_uuid=decoded_uuid,
         user_id=user_info["id"]
     )
-    print("------result------", result)
+    
     if not result["success"]:
         raise_http_exception(
             error_type=result.get("error_type", ERROR_CONVERSATION_DELETION_FAILED),

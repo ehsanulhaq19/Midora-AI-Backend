@@ -25,6 +25,7 @@ from app.constants.error_types import (
     ERROR_EMBEDDING_SEARCH_FAILED,
     ERROR_EMPTY_MESSAGE_CONTENT
 )
+from app.services.conversation_search_worker_service import ConversationSearchWorkerService
 
 class ConversationService:
     """
@@ -853,9 +854,22 @@ class ConversationService:
     ) -> Dict[str, Any]:
         """
         Search conversations by message content using vector embeddings (deep search).
-        For each conversation accessible to the user (including project-linked), uses
-        conversation embeddings search to find relevant context and returns conversations
-        with related embedding results.
+        
+        Uses parallel workers for each conversation to perform high-performance embedding
+        searches. For each conversation accessible to the user (including project-linked),
+        runs embedding search in a separate worker thread and aggregates results with
+        high relevance filtering.
+        
+        Args:
+            user_id: ID of the user performing the search
+            search_query: Search query string
+            page: Page number for pagination (default: 1)
+            per_page: Items per page (default: 10)
+            include_archived: Whether to include archived conversations (default: False)
+            top_k_per_conversation: Top results per conversation (default: 5)
+            
+        Returns:
+            Dict with success status, paginated conversation results, and related messages
         """
         try:
             if not search_query or not search_query.strip():
@@ -865,7 +879,6 @@ class ConversationService:
                     error_id="CONV_DEEP_SEARCH_001"
                 )
 
-            # Get conversations (regular + project-linked) similar to text search method
             if include_archived:
                 all_conversations_result = self.conversation_repository.get_archived_conversations_for_user(
                     user_id=user_id,
@@ -883,7 +896,6 @@ class ConversationService:
 
             conversations = all_conversations_result.get("conversations", [])
 
-            # Include project-linked conversations
             try:
                 project_repo = self._project_repository_class(self.db)
                 project_conv_repo = self._project_conversation_repository_class(self.db)
@@ -921,71 +933,26 @@ class ConversationService:
                     }
                 }
 
-            # Prepare embedding search across conversations
-            from app.services.conversation_embedding_service import ConversationEmbeddingService
-            embedding_service = ConversationEmbeddingService(self.db)
+            worker_service = ConversationSearchWorkerService(self.db, max_workers=10)
+            
+            conversation_groups, failed_searches = await worker_service.search_conversations_parallel(
+                conversations=conversations,
+                search_query=search_query,
+                top_k_per_conversation=top_k_per_conversation
+            )
 
-            conversation_groups = {}
-            for conv in conversations:
-                conv_uuid = conv.uuid
-                try:
-                    print("--------------------------------")
-                    print(conv_uuid)
-                    print(conv.name)
-                    print("--------------------------------")
-                    results = await embedding_service.search_conversation_context(
-                        conversation_uuid=conv_uuid,
-                        query=search_query.strip(),
-                        top_k=top_k_per_conversation
-                    )
-                except Exception:
-                    results = []
-
-                if not results:
-                    continue
-
-                # normalize and build message-like dicts, but only keep high relevance items
-                HIGH_RELEVANCE_THRESHOLD = 0.7
-                messages = []
-                for res in results:
-                    content = res.get("content", "") or res.get("document", "")
-                    relevance = None
-                    if isinstance(res.get("metadata", {}), dict):
-                        relevance = res["metadata"].get("relevance_score")
-                    if relevance is None:
-                        # derive from distance if available
-                        distance = res.get("distance")
-                        try:
-                            relevance = 1.0 - float(distance) if distance is not None else 0.0
-                            if relevance < 0:
-                                relevance = 0.0
-                        except Exception:
-                            relevance = 0.0
-
-                    try:
-                        relevance_val = float(relevance) if relevance is not None else 0.0
-                    except Exception:
-                        relevance_val = 0.0
-
-                    # Only include messages that meet high relevance threshold
-                    if relevance_val >= HIGH_RELEVANCE_THRESHOLD:
-                        msg = {
-                            "content": content,
-                            "uuid": res.get("message_uuid") or res.get("metadata", {}).get("message_uuid") or None,
-                            "relevance_score": relevance_val,
-                            "search_type": res.get("search_type", "vector"),
-                            "metadata": res.get("metadata", {})
-                        }
-                        messages.append(msg)
-
-                # Include conversation only if it has at least one high-relevance message
-                if messages:
-                    conversation_groups[conv_uuid] = {
-                        "conversation": conv,
-                        "messages": messages
+            if not conversation_groups:
+                return {
+                    "success": True,
+                    "data": {
+                        "items": [],
+                        "total": 0,
+                        "page": page,
+                        "per_page": per_page,
+                        "total_pages": 0
                     }
+                }
 
-            # Format conversations with related messages
             formatted_conversations = []
             for conv_uuid, group_data in conversation_groups.items():
                 conversation = group_data["conversation"]
@@ -1000,6 +967,7 @@ class ConversationService:
                         }
                     except Exception:
                         conv_dict["project"] = {"uuid": None, "name": project.name if project else None}
+                
                 conv_dict["related_messages"] = sorted(
                     group_data["messages"],
                     key=lambda x: (x.get("relevance_score") or 0.0),
@@ -1007,7 +975,6 @@ class ConversationService:
                 )[:20]
                 formatted_conversations.append(conv_dict)
 
-            # Sort conversations by number of matching messages and top relevance
             formatted_conversations.sort(
                 key=lambda x: (
                     len(x.get("related_messages", [])),
