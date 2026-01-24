@@ -58,7 +58,11 @@ class MessageRepository:
 
     def create_message(self, content: str, sender_id: int, conversation_id: int, parent_message_id: int = None) -> Message:
         """
-        Create a new message.
+        Create a new message with automatic content splitting.
+        
+        If the content exceeds 20000 characters, it will be split:
+        - First 20000 characters stored in 'content' field
+        - Remaining characters stored in 'content_2' field
         
         Args:
             content: Content of the message
@@ -69,8 +73,13 @@ class MessageRepository:
         Returns:
             Message: Created message object
         """
+        content_stripped = content.strip()
+        content_part_1 = content_stripped[:20000]
+        content_part_2 = content_stripped[20000:] if len(content_stripped) > 20000 else None
+        
         message = Message(
-            content=content.strip(),
+            content=content_part_1,
+            content_2=content_part_2,
             sender_id=sender_id,
             conversation_id=conversation_id,
             parent_message_id=parent_message_id
@@ -302,7 +311,11 @@ class MessageRepository:
 
     def update_message_content(self, message_id: int, new_content: str) -> Optional[Message]:
         """
-        Update message content.
+        Update message content with automatic splitting if it exceeds 20000 characters.
+        
+        If the content exceeds 20000 characters, it will be split:
+        - First 20000 characters stored in 'content' field
+        - Remaining characters stored in 'content_2' field
         
         Args:
             message_id: ID of the message
@@ -314,7 +327,9 @@ class MessageRepository:
         try:
             message = self.db.query(Message).filter(Message.id == message_id).first()
             if message:
-                message.content = new_content.strip()
+                content_stripped = new_content.strip()
+                message.content = content_stripped[:20000]
+                message.content_2 = content_stripped[20000:] if len(content_stripped) > 20000 else None
                 self.db.flush()
                 self.db.refresh(message)
             return message

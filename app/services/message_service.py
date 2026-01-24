@@ -62,8 +62,13 @@ class MessageService:
         """
         Create a new message in a conversation.
         
+        Supports automatic content splitting for messages exceeding 20000 characters:
+        - Content up to 20000 characters is stored in the 'content' field
+        - Remaining content (up to 20000 more) is stored in the 'content_2' field
+        - Maximum total message content: 40000 characters
+        
         Args:
-            content: Content of the message
+            content: Content of the message (max 40000 characters)
             sender_id: ID of the user sending the message
             conversation_uuid: UUID of the conversation (decoded)
             parent_message_id: ID of the parent message (optional)
@@ -78,7 +83,7 @@ class MessageService:
                     error_id="MSG_CREATE_001"
                 )
             
-            if len(content.strip()) > 10000:
+            if len(content.strip()) > 40000:
                 return create_error_response(
                     ERROR_MESSAGE_CONTENT_TOO_LONG,
                     error_id="MSG_CREATE_002"
@@ -309,9 +314,14 @@ class MessageService:
         """
         Update a message if user is the sender.
         
+        Supports automatic content splitting for messages exceeding 20000 characters:
+        - Content up to 20000 characters is stored in the 'content' field
+        - Remaining content (up to 20000 more) is stored in the 'content_2' field
+        - Maximum total message content: 40000 characters
+        
         Args:
             message_uuid: UUID of the message (decoded)
-            content: New content for the message
+            content: New content for the message (max 40000 characters)
             user_id: ID of the user requesting update
             
         Returns:
@@ -324,7 +334,7 @@ class MessageService:
                     error_id="MSG_UPDATE_001"
                 )
             
-            if len(content.strip()) > 10000:
+            if len(content.strip()) > 40000:
                 return create_error_response(
                     ERROR_MESSAGE_CONTENT_TOO_LONG,
                     error_id="MSG_UPDATE_002"
@@ -519,10 +529,15 @@ class MessageService:
             # Convert messages to response format
             message_data = []
             for message in messages:
+                # Combine content and content_2
+                full_content = message.content
+                if message.content_2:
+                    full_content += message.content_2
+                    
                 message_data.append({
                     "id": message.id,
                     "uuid": message.uuid,
-                    "content": message.content,
+                    "content": full_content,
                     "sender_id": message.sender_id,
                     "conversation_id": message.conversation_id,
                     "parent_message_id": message.parent_message_id,
@@ -539,5 +554,5 @@ class MessageService:
             return create_error_response(
                 ERROR_MESSAGE_NOT_FOUND,
                 error_id="MSG_GET_CONV_UUID_001"
-            ) 
+            )
     

@@ -8,10 +8,15 @@ class Message(BaseModel):
     
     Inherits from BaseModel to get id, uuid, created_at, and updated_at fields.
     Contains message-specific fields like content and sender information.
+    
+    Supports content splitting across content and content_2 fields for messages
+    exceeding 20000 characters. When content exceeds 20000 characters, the first
+    20000 characters are stored in content, and the remainder in content_2.
     """
     __tablename__ = "messages"
 
     content = Column(Text(length=20000), nullable=False)
+    content_2 = Column(Text(length=20000), nullable=True)
     sender_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     conversation_id = Column(Integer, ForeignKey("conversations.id"), nullable=False)
     parent_message_id = Column(Integer, ForeignKey("messages.id"), nullable=True)
@@ -41,7 +46,10 @@ class Message(BaseModel):
         Convert Message instance to dictionary representation.
         
         Returns both original and encoded UUID for internal use.
-        Includes linked files information.
+        Includes linked files information and combines content fields.
+        
+        Content from content and content_2 fields are combined into a single
+        'content' field in the response for seamless frontend integration.
         
         Returns:
             dict: Dictionary containing message fields with both original and encoded UUID
@@ -63,11 +71,16 @@ class Message(BaseModel):
                         "storage_type": file_dict["storage_type"]
                     })
         
+        # Combine content and content_2 to return full message content
+        full_content = self.content
+        if self.content_2:
+            full_content += self.content_2
+        
         message_dict = {
             "uuid": base_dict["uuid"],
             "encoded_uuid": base_dict["encoded_uuid"],
             "id": base_dict["id"],
-            "content": self.content,
+            "content": full_content,
             "sender_id": self.sender_id,
             "sender": self.sender.to_dict(),
             "conversation_id": self.conversation_id,

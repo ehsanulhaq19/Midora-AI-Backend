@@ -18,8 +18,12 @@ class LinkedFileResponse(BaseModel):
 class MessageBase(BaseModel):
     """
     Base message model with common message fields.
+    
+    Supports content up to 40000 characters. Messages exceeding 20000 characters
+    are automatically split across content and content_2 database fields, but
+    are transparently combined in API responses.
     """
-    content: str = Field(..., min_length=1, max_length=10000, description="Message content")
+    content: str = Field(..., min_length=1, max_length=40000, description="Message content (max 40000 characters)")
 
 class MessageCreate(MessageBase):
     """
@@ -30,8 +34,11 @@ class MessageCreate(MessageBase):
 class MessageUpdate(BaseModel):
     """
     Message update model.
+    
+    Supports content updates up to 40000 characters. Content exceeding 20000 characters
+    will be automatically split and stored across content and content_2 fields.
     """
-    content: Optional[str] = Field(None, min_length=1, max_length=10000, description="Message content")
+    content: Optional[str] = Field(None, min_length=1, max_length=40000, description="Message content (max 40000 characters)")
 
 class MessageResponse(MessageBase, BaseResponseSchema):
     """

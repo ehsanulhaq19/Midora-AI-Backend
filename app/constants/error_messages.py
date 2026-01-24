@@ -187,7 +187,7 @@ ERROR_MESSAGES = {
     ERROR_EMPTY_CONVERSATION_NAME: "Conversation name cannot be empty.",
     ERROR_EMPTY_MESSAGE_CONTENT: "Message content cannot be empty.",
     ERROR_CONVERSATION_NAME_TOO_LONG: "Conversation name is too long. Maximum 255 characters allowed.",
-    ERROR_MESSAGE_CONTENT_TOO_LONG: "Message content is too long. Maximum 10000 characters allowed.",
+    ERROR_MESSAGE_CONTENT_TOO_LONG: "Message content is too long. Maximum 40000 characters allowed.",
     ERROR_BOT_USER_CREATION_FAILED: "Failed to create bot user. Please try again.",
     ERROR_BOT_USER_NOT_FOUND: "Bot user not found in the system.",
     ERROR_CONVERSATION_UUID_REQUIRED: "Conversation UUID is required for this operation.",
