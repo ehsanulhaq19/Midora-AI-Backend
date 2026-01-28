@@ -431,7 +431,8 @@ class UserRepository:
 
     def update_user_profile(self, user_id: int, first_name: Optional[str] = None, 
                            last_name: Optional[str] = None, password: Optional[str] = None,
-                           profile_picture: Optional[str] = None, language: Optional[str] = None) -> Optional[User]:
+                           profile_picture: Optional[str] = None, language: Optional[str] = None,
+                           is_active: Optional[bool] = None, is_verified: Optional[bool] = None) -> Optional[User]:
         """
         Update user profile fields.
         
@@ -442,6 +443,8 @@ class UserRepository:
             password: Optional password to update
             profile_picture: Optional profile picture URL to update
             language: Optional language to update
+            is_active: Optional active status to update
+            is_verified: Optional verified status to update
             
         Returns:
             Optional[User]: Updated user object if successful, None otherwise
@@ -460,6 +463,10 @@ class UserRepository:
             user.profile_picture = profile_picture
         if language is not None:
             user.language = language
+        if is_active is not None:
+            user.is_active = is_active
+        if is_verified is not None:
+            user.is_verified = is_verified
         
         self.db.commit()
         self.db.refresh(user)
