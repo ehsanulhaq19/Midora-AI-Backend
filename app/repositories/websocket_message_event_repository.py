@@ -29,22 +29,21 @@ class WebSocketMessageEventRepository:
     def create_event(
         self,
         event_type: MessageEventType,
-        message_uuid: str,
-        conversation_uuid: str,
         user_id: int,
         message_data: Dict[str, Any],
-        conversation_data: Dict[str, Any]
+        response_message: Dict[str, Any] = None
     ) -> Dict[str, Any]:
         """
-        Create a new WebSocket message event scheduled for delivery 5 seconds from now
+        Create a new WebSocket message event scheduled for delivery 5 seconds from now.
+        
+        The event contains all necessary data for delivering the message to the user's
+        WebSocket channel without needing database lookups.
         
         Args:
             event_type: Type of message event (MESSAGE_GENERATE or MESSAGE_REGENERATE)
-            message_uuid: UUID of the message
-            conversation_uuid: UUID of the conversation
-            user_id: ID of the user
-            message_data: Message data to send
-            conversation_data: Conversation data to send
+            user_id: ID of the user who should receive this event
+            message_data: Complete message data dict containing message uuid, content, etc.
+            response_message: Optional response message metadata
             
         Returns:
             Dict with success status and event data
@@ -52,11 +51,9 @@ class WebSocketMessageEventRepository:
         try:
             event = WebSocketMessageEvent(
                 event_type=event_type,
-                message_uuid=message_uuid,
-                conversation_uuid=conversation_uuid,
                 user_id=user_id,
                 message_data=message_data,
-                conversation_data=conversation_data,
+                response_message=response_message,
                 status="pending",
                 scheduled_at=datetime.utcnow() + timedelta(seconds=5)
             )
@@ -68,9 +65,8 @@ class WebSocketMessageEventRepository:
                 "success": True,
                 "data": {
                     "id": event.id,
-                    "event_type": event.event_type,
-                    "message_uuid": event.message_uuid,
-                    "conversation_uuid": event.conversation_uuid,
+                    "event_type": event.event_type.value,
+                    "user_id": event.user_id,
                     "status": event.status
                 }
             }
@@ -85,17 +81,19 @@ class WebSocketMessageEventRepository:
     def get_pending_events_by_user(
         self,
         user_id: int,
-        limit: int = 10
+        limit: int = 100
     ) -> Dict[str, Any]:
         """
-        Get pending events for a specific user
+        Get pending events for a specific user that are ready to be sent.
+        
+        Retrieves events scheduled for delivery (scheduled_at <= now) with pending status.
         
         Args:
-            user_id: User ID
-            limit: Maximum number of events to retrieve
+            user_id: User ID to fetch events for
+            limit: Maximum number of events to retrieve (default 100)
             
         Returns:
-            Dict with success status and list of events
+            Dict with success status and list of pending events
         """
         try:
             events = self.db.query(WebSocketMessageEvent).filter(
@@ -109,11 +107,10 @@ class WebSocketMessageEventRepository:
                 "data": [
                     {
                         "id": event.id,
-                        "event_type": event.event_type,
-                        "message_uuid": event.message_uuid,
-                        "conversation_uuid": event.conversation_uuid,
+                        "event_type": event.event_type.value,
+                        "user_id": event.user_id,
                         "message_data": event.message_data,
-                        "conversation_data": event.conversation_data,
+                        "response_message": event.response_message,
                         "status": event.status
                     }
                     for event in events

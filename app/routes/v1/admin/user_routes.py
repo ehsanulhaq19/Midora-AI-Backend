@@ -15,7 +15,7 @@ from app.repositories.user_repository import UserRepository
 from app.repositories.user_payment_method_repository import UserPaymentMethodRepository
 from app.models.subscription import Subscription, SubscriptionStatus
 from app.models.query_usage import QueryUsage
-from app.models.user import User
+from app.models.user import User, USER_TYPE_USER
 
 router = APIRouter()
 security = HTTPBearer()
@@ -123,19 +123,24 @@ async def get_all_users(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     email_search: str = Query(None),
-    status: str = Query(None, description="Filter by user status: 'active', 'inactive', 'deleted', 'unverified', 'verified'"),
-    order_by: str = Query("-created_at", description="Order by field: 'id', 'email', 'username', 'is_active', 'is_verified', 'created_at', 'updated_at' (prefix with '-' for descending)"),
+    status: str = Query(None, description="Filter by user status: 'active', 'inactive', 'paid', 'unpaid'"),
+    order_by: str = Query("-created_at", description="Order by field: 'created_at', 'email', 'first_name', 'last_name' (prefix with '-' for descending)"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
     """
-    Get all users with pagination, email search, status filtering, sorting, and detailed subscription/payment information (admin only).
+    Get all regular users (USER_TYPE_USER) with role='user' with pagination, email search, status filtering, sorting, and detailed subscription/payment information (admin only).
+    
+    Status filters:
+    - 'active': Users with is_active = true and not deleted
+    - 'inactive': Users with is_active = false and not deleted
+    - 'paid': Users with active subscription and successful payment in current period
+    - 'unpaid': Users with active subscription but no successful payment in current period
     
     Includes for each user:
     - active_plan: Name of the active subscription plan
     - active_since: When the subscription started
     - total_queries_consumed: Total number of queries made
-    - recent_payment: Latest payment details
     - recent_payment_status: Status of the most recent payment
     - active_subscription_status: Current subscription status
     
@@ -143,7 +148,7 @@ async def get_all_users(
         page: Page number (1-based)
         limit: Number of records per page (max 100)
         email_search: Optional email search term
-        status: Optional status filter ('active', 'inactive', 'deleted', 'unverified', 'verified')
+        status: Optional status filter ('active', 'inactive', 'paid', 'unpaid')
         order_by: Field to order by with optional '-' prefix for descending (default: -created_at)
         credentials: JWT access token
         db: Database session
@@ -161,35 +166,43 @@ async def get_all_users(
             error_id="GET_USERS_002"
         )
     
-    result = auth_service.get_all_users_paginated(page=page, limit=limit, email_search=email_search, status=status, order_by=order_by)
+    user_repo = UserRepository(db)
+    skip = (page - 1) * limit
     
-    if isinstance(result, dict) and result.get("success") is False:
-        raise_http_exception(
-            error_type=result.get("error_type", ERROR_INVALID_TOKEN),
-            custom_message=result.get("error_message", "An error occurred"),
-            error_id=result.get("error_id")
+    try:
+        users_data, total = user_repo.get_users_by_type_and_role_paginated(
+            user_type=USER_TYPE_USER,
+            role_name="user",
+            skip=skip,
+            limit=limit,
+            email_search=email_search,
+            status=status,
+            order_by=order_by
         )
-    
-    if isinstance(result, dict) and result.get("success"):
-        users_data = result.get("data", [])
-        enriched_users = []
         
+        enriched_users = []
         for user_model in users_data:
             enriched_user = _get_user_with_details(user_model, db)
             enriched_users.append(enriched_user)
+        
+        total_pages = (total + limit - 1) // limit
         
         return {
             "success": True,
             "data": {
                 "data": enriched_users,
-                "total": result.get("total", 0),
-                "page": result.get("page", page),
-                "limit": result.get("limit", limit),
-                "total_pages": result.get("total_pages", 1)
+                "total": total,
+                "page": page,
+                "limit": limit,
+                "total_pages": total_pages
             }
         }
-    
-    return create_success_response(result)
+    except Exception as e:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message=f"Failed to fetch users: {str(e)}",
+            error_id="GET_USERS_003"
+        )
 
 @router.get("/user/{user_uuid}", response_model=SuccessResponse)
 async def get_user_details(
@@ -444,4 +457,86 @@ async def admin_delete_user(
     delete_data = handle_service_response(result)
     
     return create_success_response(delete_data)
+
+@router.get("/admins", response_model=SuccessResponse)
+async def get_all_admins(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    email_search: str = Query(None),
+    status: str = Query(None, description="Filter by admin status: 'active', 'inactive'"),
+    order_by: str = Query("-created_at", description="Order by field: 'created_at', 'email', 'first_name', 'last_name' (prefix with '-' for descending)"),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Get all admin users (USER_TYPE_USER) with role='admin' with pagination, email search, status filtering, and sorting (admin only).
+    
+    Status filters:
+    - 'active': Admins with is_active = true and not deleted
+    - 'inactive': Admins with is_active = false and not deleted
+    
+    Includes for each admin:
+    - active_plan: Name of the active subscription plan (if applicable)
+    - active_since: When the subscription started
+    - total_queries_consumed: Total number of queries made
+    
+    Args:
+        page: Page number (1-based)
+        limit: Number of records per page (max 100)
+        email_search: Optional email search term
+        status: Optional status filter ('active', 'inactive')
+        order_by: Field to order by with optional '-' prefix for descending (default: -created_at)
+        credentials: JWT access token
+        db: Database session
+        
+    Returns:
+        SuccessResponse: Paginated list of admin users with detailed information
+    """
+    auth_service = AuthService(db)
+    admin_info = auth_service.require_admin_access(credentials.credentials)
+    
+    if not admin_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Admin access required",
+            error_id="GET_ADMINS_002"
+        )
+    
+    user_repo = UserRepository(db)
+    skip = (page - 1) * limit
+    
+    try:
+        users_data, total = user_repo.get_users_by_type_and_role_paginated(
+            user_type=USER_TYPE_USER,
+            role_name="admin",
+            skip=skip,
+            limit=limit,
+            email_search=email_search,
+            status=status,
+            order_by=order_by
+        )
+        
+        enriched_users = []
+        for user_model in users_data:
+            enriched_user = _get_user_with_details(user_model, db)
+            enriched_users.append(enriched_user)
+        
+        total_pages = (total + limit - 1) // limit
+        
+        return {
+            "success": True,
+            "data": {
+                "data": enriched_users,
+                "total": total,
+                "page": page,
+                "limit": limit,
+                "total_pages": total_pages
+            }
+        }
+    except Exception as e:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message=f"Failed to fetch admins: {str(e)}",
+            error_id="GET_ADMINS_003"
+        )
 

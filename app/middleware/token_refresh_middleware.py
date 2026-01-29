@@ -44,7 +44,8 @@ class TokenRefreshMiddleware(BaseHTTPMiddleware):
             "/redoc",
             "/openapi.json",
             "/api/docs",
-            "/api/openapi.json"
+            "/api/openapi.json",
+            "/ws"
         }
         
         self.excluded_auth_paths = {
@@ -58,7 +59,8 @@ class TokenRefreshMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/github/auth-url",
             "/api/v1/auth/google/callback",
             "/api/v1/auth/microsoft/callback",
-            "/api/v1/auth/github/callback"
+            "/api/v1/auth/github/callback",
+            "/ws"
         }
     
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
@@ -166,7 +168,7 @@ class TokenRefreshMiddleware(BaseHTTPMiddleware):
         if path in self.excluded_auth_paths:
             return True
             
-        if path.startswith("/public/"):
+        if path.startswith("/public/") or path.startswith("/ws"):
             return True
             
         if request.headers.get("upgrade") == "websocket":

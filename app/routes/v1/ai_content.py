@@ -338,6 +338,21 @@ async def generate_content_stream(
             error_id="AI_GEN_STREAM_004"
         )
     
+    user_message_data = user_message_result.get("data", {})
+    try:
+        ws_service = WebSocketMessageService(db)
+        ws_service.queue_message_event(
+            event_type="message_generate",
+            user_id=current_user["id"],
+            message_data=WebSocketMessageService.prepare_message_data(user_message_data),
+            response_message={
+                "conversation_uuid": conversation_uuid,
+                "conversation_original_uuid": conversation_original_uuid
+            }
+        )
+    except Exception as e:
+        logger.error(f"Error queueing WebSocket event for user message: {str(e)}")
+    
     streaming_service = AIContentStreamingService(db)
     # Get recent messages for local model
     recent_messages_result = message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
@@ -381,7 +396,6 @@ async def generate_content_stream(
                 error_id="AI_GEN_STREAM_008"
             )
     
-    user_message_data = user_message_result.get("data", {})
     user_message_uuid = user_message_data.get("uuid")
     
     if user_message_uuid is not None:

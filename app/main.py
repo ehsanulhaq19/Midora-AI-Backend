@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse
 from fastapi import HTTPException
 from app.routes.routes import router
 from app.webhooks.stripe_webhook import router as stripe_webhook_router
+from app.websocket.routes import router as websocket_router
 from app.core.database import init_database
 from app.core.migrations import run_database_migrations, check_migration_status
 from app.commands.startup.run_startup_commands import run_startup_commands
@@ -51,6 +52,7 @@ app.add_middleware(
 
 app.include_router(router, prefix="/api/v1")
 app.include_router(stripe_webhook_router, prefix="/api/v1/webhooks", tags=["Webhooks"])
+app.include_router(websocket_router)
 
 app.mount("/public", StaticFiles(directory="public"), name="public")
 

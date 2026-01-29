@@ -250,17 +250,9 @@ async def websocket_user_endpoint(
             logger.warning(f"WebSocket authentication failed for connection {connection_id}")
             return
         
-        # Decode the user UUID and verify it matches the authenticated user
-        try:
-            user_uuid = uuid_service.decode_uuid(user_encoded_uuid)
-        except ValueError:
-            logger.warning(f"Invalid user UUID format: {user_encoded_uuid}")
-            await websocket.close(code=4002, reason="Invalid user UUID format")
-            return
-        
         # Verify that the authenticated user matches the requested user UUID
-        current_user_uuid = user_info.get("user_uuid")
-        if str(user_uuid) != str(current_user_uuid):
+        current_user_uuid = user_info.get("uuid")
+        if str(user_encoded_uuid) != str(current_user_uuid):
             logger.warning(
                 f"User {user_info.get('user_id')} attempted to access "
                 f"WebSocket for different user UUID"

@@ -1386,7 +1386,6 @@ class AIContentStreamingService:
         )
         
         if save_result.get("success"):
-            # Queue WebSocket message event for delivery after 5 seconds
             try:
                 from app.services.websocket_message_service import WebSocketMessageService
                 ws_service = WebSocketMessageService(self.db)
@@ -1394,14 +1393,12 @@ class AIContentStreamingService:
                 
                 ws_service.queue_message_event(
                     event_type=websocket_event_type,
-                    message_uuid=ai_message_data.get("uuid"),
-                    conversation_uuid=conversation_original_uuid,
                     user_id=user_id,
                     message_data=WebSocketMessageService.prepare_message_data(ai_message_data),
-                    conversation_data=WebSocketMessageService.prepare_conversation_data({
-                        "uuid": conversation_original_uuid,
-                        "name": save_result.get("data", {}).get("conversation_name", "Conversation")
-                    })
+                    response_message={
+                        "conversation_uuid": conversation_uuid,
+                        "conversation_original_uuid": conversation_original_uuid
+                    }
                 )
             except Exception as e:
                 logger.error(f"Error queueing WebSocket message event: {str(e)}")

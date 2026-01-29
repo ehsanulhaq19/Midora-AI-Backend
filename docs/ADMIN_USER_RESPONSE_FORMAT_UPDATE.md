@@ -308,3 +308,4 @@ ERROR    - Error creating admin user: Connection refused
 
 The command now uses a simpler, more consistent response format with comprehensive logging, following the established pattern in the codebase. The response format is more straightforward and easier to work with while maintaining all the information needed for users and error handling.
 
+

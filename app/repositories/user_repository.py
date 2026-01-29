@@ -1,4 +1,5 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
+from sqlalchemy import and_, or_
 from app.models.user import User
 from app.schemas.user import UserCreate
 from passlib.context import CryptContext
@@ -490,3 +491,146 @@ class UserRepository:
             self.db.commit()
             return True
         return False
+
+    def get_users_by_type_and_role_paginated(
+        self,
+        user_type: int,
+        role_name: str,
+        skip: int = 0,
+        limit: int = 20,
+        email_search: Optional[str] = None,
+        status: Optional[str] = None,
+        order_by: str = "-created_at"
+    ) -> tuple[List[User], int]:
+        """
+        Get users filtered by user type and role with pagination, search, filtering, and ordering.
+        
+        Args:
+            user_type: User type constant (1 for USER_TYPE_USER, 2 for USER_TYPE_BOT)
+            role_name: Role name to filter by (e.g., 'user', 'admin')
+            skip: Number of records to skip
+            limit: Maximum number of records to return
+            email_search: Optional email search term
+            status: Optional status filter ('active', 'inactive', 'paid', 'unpaid')
+            order_by: Field to order by (e.g., "created_at", "-email", "first_name", "-last_name")
+            
+        Returns:
+            tuple: (List of user objects, total count)
+        """
+        from app.models.user_role import UserRole
+        from app.models.role import Role
+        from app.models.subscription import Subscription, SubscriptionStatus
+        
+        # Use a subquery to get user IDs by role to avoid DISTINCT issues with ordering
+        user_ids_subquery = self.db.query(User.id).join(
+            UserRole, User.id == UserRole.user_id
+        ).join(
+            Role, UserRole.role_id == Role.id
+        ).filter(
+            User.user_type == user_type,
+            Role.name.ilike(role_name)
+        ).subquery()
+        
+        query = self.db.query(User).filter(User.id.in_(self.db.query(user_ids_subquery)))
+        
+        # Apply email search filter
+        if email_search:
+            query = query.filter(User.email.ilike(f"%{email_search}%"))
+        
+        # Apply status filter with payment status for 'paid' and 'unpaid'
+        if status:
+            status = status.lower()
+            if status == "active":
+                query = query.filter(User.is_active == True, User.deleted_at.is_(None))
+            elif status == "inactive":
+                query = query.filter(User.is_active == False, User.deleted_at.is_(None))
+            elif status == "paid":
+                # Users with active subscription and payment succeeded
+                active_sub = self.db.query(Subscription).filter(
+                    Subscription.status == SubscriptionStatus.ACTIVE
+                ).all()
+                active_sub_user_ids = [sub.user_id for sub in active_sub]
+                query = query.filter(User.id.in_(active_sub_user_ids))
+            elif status == "unpaid":
+                # Users with PAST_DUE subscriptions (unpaid)
+                past_due_sub = self.db.query(Subscription).filter(
+                    Subscription.status == SubscriptionStatus.PAST_DUE
+                ).all()
+                past_due_sub_user_ids = [sub.user_id for sub in past_due_sub]
+                # Get users with past due subscriptions
+                query = query.filter(User.id.in_(past_due_sub_user_ids))
+        
+        total = query.count()
+        
+        # Apply ordering
+        query = self._apply_ordering(query, order_by)
+        
+        users = query.offset(skip).limit(limit).all()
+        
+        return users, total
+
+    def get_users_by_type_and_subscription_status_paginated(
+        self,
+        user_type: int,
+        skip: int = 0,
+        limit: int = 20,
+        email_search: Optional[str] = None,
+        status: Optional[str] = None,
+        order_by: str = "-created_at"
+    ) -> tuple[List[User], int]:
+        """
+        Get users filtered by user type with subscription payment status, pagination, and ordering.
+        Supports both 'active' and 'inactive' statuses based on is_active field.
+        
+        Args:
+            user_type: User type constant (1 for USER_TYPE_USER, 2 for USER_TYPE_BOT)
+            skip: Number of records to skip
+            limit: Maximum number of records to return
+            email_search: Optional email search term
+            status: Optional status filter ('active', 'inactive', 'paid', 'unpaid')
+            order_by: Field to order by
+            
+        Returns:
+            tuple: (List of user objects, total count)
+        """
+        from app.models.subscription import Subscription, SubscriptionStatus
+        
+        query = self.db.query(User)
+        
+        # Filter by user type
+        query = query.filter(User.user_type == user_type)
+        
+        # Apply email search filter
+        if email_search:
+            query = query.filter(User.email.ilike(f"%{email_search}%"))
+        
+        # Apply status filter
+        if status:
+            status = status.lower()
+            if status == "active":
+                query = query.filter(User.is_active == True, User.deleted_at.is_(None))
+            elif status == "inactive":
+                query = query.filter(User.is_active == False, User.deleted_at.is_(None))
+            elif status == "paid":
+                # Users with active subscription
+                subscription_user_ids = self.db.query(Subscription.user_id).filter(
+                    Subscription.status == SubscriptionStatus.ACTIVE
+                ).all()
+                user_ids = [uid[0] for uid in subscription_user_ids]
+                query = query.filter(User.id.in_(user_ids))
+            elif status == "unpaid":
+                # Users with PAST_DUE subscriptions (unpaid)
+                subscription_user_ids = self.db.query(Subscription.user_id).filter(
+                    Subscription.status == SubscriptionStatus.PAST_DUE
+                ).all()
+                user_ids = [uid[0] for uid in subscription_user_ids]
+                query = query.filter(User.id.in_(user_ids))
+        
+        total = query.count()
+        
+        # Apply ordering
+        query = self._apply_ordering(query, order_by)
+        
+        users = query.offset(skip).limit(limit).all()
+        
+        return users, total
