@@ -237,7 +237,8 @@ class ClaudeService:
                                     temperature: float = DEFAULT_TEMPERATURE,
                                     system_prompt: Optional[str] = None,
                                     context_messages: List[Dict[str, str]] = None,
-                                    user_data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                                    user_data: Optional[Dict[str, Any]] = None,
+                                    auto_mode: bool = False) -> Dict[str, Any]:
         """
         Generate content using Claude API with streaming support
         
@@ -248,6 +249,8 @@ class ClaudeService:
             temperature: Response creativity
             system_prompt: Optional system prompt
             context_messages: List of context messages for conversation
+            user_data: Optional user data for context
+            auto_mode: Whether running in auto mode (for prompt formatting)
             
         Returns:
             Streaming content response
@@ -262,7 +265,7 @@ class ClaudeService:
         if model_name is None:
             model_name = DEFAULT_MODELS["Claude"]
         
-        markdown_prompt = get_markdown_response_format_prompt(user_data)
+        markdown_prompt = get_markdown_response_format_prompt(user_data, auto_mode=auto_mode)
         combined_system_prompt = markdown_prompt
         if system_prompt:
             combined_system_prompt = f"{system_prompt.strip()}\n\n{markdown_prompt}"

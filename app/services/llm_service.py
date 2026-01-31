@@ -204,9 +204,9 @@ class LLMService:
             api_model_name: API model name
             
         Returns:
-            True if model is GPT-5 chat model (nano, mini, 5.1), False otherwise
+            True if model is GPT-5 chat model (nano, mini, 5.1, 5.2, 5.2-pro), False otherwise
         """
-        return api_model_name in ["gpt-5-pro", "gpt-5-nano", "gpt-5-mini", "gpt-5.1"]
+        return api_model_name in ["gpt-5-pro", "gpt-5-nano", "gpt-5-mini", "gpt-5.1", "gpt-5.2", "gpt-5.2-pro"]
 
     def _calculate_optimal_max_tokens(self, model_name: str, provider: str,
                                       context_messages: List[Dict[str, str]] = None) -> int:

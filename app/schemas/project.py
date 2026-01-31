@@ -68,3 +68,20 @@ class ProjectFileResponse(BaseResponseSchema):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
+class ProjectConversationLinkRequest(BaseModel):
+    """
+    Request model for linking conversation to project.
+    """
+    project_uuid: str = Field(..., description="Encoded UUID of the project")
+    conversation_uuid: str = Field(..., description="Encoded UUID of the conversation")
+
+class ProjectConversationResponse(BaseResponseSchema):
+    """
+    Project-Conversation relationship response model.
+    
+    Represents the relationship between a project and a conversation.
+    """
+    uuid: str
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+

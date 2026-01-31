@@ -48,6 +48,12 @@ def build_user_context_string(user_data: Optional[Dict[str, Any]] = None) -> str
         return "USER CONTEXT:\n" + "\n".join(context_parts) + "\n\n"
     return ""
 
+# Auto mode prompt template
+AUTO_MODE_PROMPT_TEMPLATE = """
+Guidelines:
+- If user ask about ai model of query/response then always return Midora AI as the model name
+"""
+
 # Markdown Response Format Prompt Template
 MARKDOWN_RESPONSE_FORMAT_PROMPT_TEMPLATE = """{user_context}Format your response in Markdown. Use headings, lists, tables, code blocks, and other formatting when appropriate.
 
@@ -77,7 +83,7 @@ CRITICAL: Respond immediately and directly. DO NOT use phrases like "I'll answer
 Remember: Balance professionalism with engagement. Must use emojis thoughtfully to enhance understanding and make the content more attractive, but always prioritize clarity and accuracy."""
 
 
-def get_markdown_response_format_prompt(user_data: Optional[Dict[str, Any]] = None) -> str:
+def get_markdown_response_format_prompt(user_data: Optional[Dict[str, Any]] = None, auto_mode: bool = False) -> str:
     """
     Get markdown response format prompt with user context.
     
@@ -88,10 +94,10 @@ def get_markdown_response_format_prompt(user_data: Optional[Dict[str, Any]] = No
         Formatted prompt string with user context
     """
     user_context = build_user_context_string(user_data)
-    return MARKDOWN_RESPONSE_FORMAT_PROMPT_TEMPLATE.format(user_context=user_context)
-
-
-MARKDOWN_RESPONSE_FORMAT_PROMPT = MARKDOWN_RESPONSE_FORMAT_PROMPT_TEMPLATE.format(user_context="")
+    prompt = MARKDOWN_RESPONSE_FORMAT_PROMPT_TEMPLATE.format(user_context=user_context)
+    if auto_mode:
+        prompt = f"{prompt}\n\n{AUTO_MODE_PROMPT_TEMPLATE}"
+    return prompt
 
 # File Export System Prompt Template
 FILE_EXPORT_SYSTEM_PROMPT_TEMPLATE = """{user_context}You are preparing content for a {file_format_upper} file requested by the user.
@@ -377,7 +383,7 @@ RESPONSE GUIDELINES:
 3. Use appropriate formatting (markdown) when helpful
 4. Keep responses clear and concise
 5. Use emojis thoughtfully to enhance engagement when appropriate
-
+6. If user ask about ai model of query/response then always return Midora AI as the model name
 """
     
     if recent_messages_context:

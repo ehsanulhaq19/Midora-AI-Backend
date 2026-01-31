@@ -11,7 +11,9 @@ from app.schemas.project import (
     ProjectResponse,
     ProjectListResponse,
     ConversationInfo,
-    ProjectFileResponse
+    ProjectFileResponse,
+    ProjectConversationLinkRequest,
+    ProjectConversationResponse
 )
 from app.schemas.response import SuccessResponse, PaginatedSuccessResponse, SimpleSuccessResponse
 from app.utils.response_handler import raise_http_exception, handle_service_response
@@ -510,5 +512,63 @@ async def remove_project_file(
         "data": {
             "message": result.get("message", "File removed from project successfully")
         }
+    }
+
+@router.post("/{project_uuid}/conversations/{conversation_uuid}/link", response_model=SuccessResponse[ProjectConversationResponse])
+async def link_conversation_to_project(
+    project_uuid: str,
+    conversation_uuid: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    """
+    Link a conversation to a project.
+    
+    Links a conversation to a project with the following validations:
+    - Project must exist and belong to the authenticated user
+    - Conversation must exist and belong to the authenticated user
+    - If conversation is already linked to another project, removes that link first
+    
+    Args:
+        project_uuid: Encoded UUID of the project
+        conversation_uuid: Encoded UUID of the conversation
+        credentials: HTTP Bearer token credentials
+        db: Database session
+        
+    Returns:
+        SuccessResponse: Project-conversation relationship details
+    """
+    auth_service = AuthService(db)
+    user_info = auth_service.get_current_user(credentials.credentials)
+    
+    if not user_info:
+        raise_http_exception(
+            error_type=ERROR_INVALID_TOKEN,
+            custom_message="Invalid or expired token",
+            error_id="PROJ_CONV_LINK_ROUTE_001"
+        )
+    
+    try:
+        decoded_project_uuid = uuid_service.decode_uuid(project_uuid)
+        decoded_conversation_uuid = uuid_service.decode_uuid(conversation_uuid)
+    except ValueError:
+        raise_http_exception(
+            error_type=ERROR_INVALID_ENCODED_UUID,
+            error_id="PROJ_CONV_LINK_ROUTE_002"
+        )
+    
+    from app.services.project_conversation_service import ProjectConversationService
+    project_conversation_service = ProjectConversationService(db)
+    result = project_conversation_service.link_conversation_to_project(
+        project_uuid=decoded_project_uuid,
+        conversation_uuid=decoded_conversation_uuid,
+        user_id=user_info["id"]
+    )
+    
+    project_conversation_data = handle_service_response(result)
+    
+    return {
+        "success": True,
+        "data": project_conversation_data
     }
 

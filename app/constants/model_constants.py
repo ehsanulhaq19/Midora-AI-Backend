@@ -108,6 +108,24 @@ OPENAI_MODELS = [
         "image_path": "/images/providers/openai.png",
         "release_date": "2024-05-13"
     },
+    {
+        "model_name": "GPT - 5.2",
+        "input_cost_per_million": "1.75",
+        "output_cost_per_million": "14.00",
+        "provider": "OpenAI",
+        "api_model_name": "gpt-5.2",
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2025-12-11"
+    },
+    {
+        "model_name": "GPT - 5.2 Pro",
+        "input_cost_per_million": "21.00",
+        "output_cost_per_million": "168.00",
+        "provider": "OpenAI",
+        "api_model_name": "gpt-5.2-pro",
+        "image_path": "/images/providers/openai.png",
+        "release_date": "2025-12-11"
+    }
 ]
 
 # ---------------------------
