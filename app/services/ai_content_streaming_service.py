@@ -1451,7 +1451,7 @@ class AIContentStreamingService:
         Build chat context string from recent messages for categorization.
         
         Args:
-            recent_messages: List of recent conversation messages (last 5)
+            recent_messages: List of recent conversation messages (last 15)
             
         Returns:
             Formatted string with recent conversation context
@@ -1463,7 +1463,7 @@ class AIContentStreamingService:
         bot_user_id = bot_user_obj.id if bot_user_obj else None
         
         messages_text = []
-        for msg in recent_messages[-5:]:
+        for msg in recent_messages[-15:]:
             sender_id = msg.get("sender_id")
             if bot_user_id is not None:
                 sender_type = "Assistant" if sender_id == bot_user_id else "User"
@@ -1474,7 +1474,7 @@ class AIContentStreamingService:
                 messages_text.append(f"{sender_type}: {content}")
         
         if messages_text:
-            return f"\nRECENT CONVERSATION CONTEXT (last 5 messages):\n" + "\n".join(messages_text) + "\n\nUse this context to better understand the user's query and provide a more relevant ai_message.\n"
+            return f"\nRECENT CONVERSATION CONTEXT (last {len(recent_messages)} messages):\n" + "\n".join(messages_text) + "\n\nUse this context to better understand the user's query and provide a more relevant ai_message.\n"
         
         return ""
     
@@ -1599,13 +1599,13 @@ class AIContentStreamingService:
         
         Args:
             user_query: User's query
-            recent_messages: List of recent messages (last 5)
+            recent_messages: List of recent messages (last 15)
         """
         try:
             self.local_llm_response_content = ""
             
-            last_5_messages = recent_messages[-5:] if len(recent_messages) > 5 else recent_messages
-            chat_context = self._build_chat_context_for_categorization(last_5_messages)
+            last_15_messages = recent_messages[-15:] if len(recent_messages) > 15 else recent_messages
+            chat_context = self._build_chat_context_for_categorization(last_15_messages)
             
             local_llm_prompt = build_local_llm_prompt(
                 user_query=user_query,
@@ -1738,7 +1738,7 @@ class AIContentStreamingService:
             yield f"data: {json.dumps(error_data)}\n\n"
             return
         
-        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
+        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=15)
         all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
         
         current_user_message_uuid = user_message_data.get("uuid")
@@ -1798,14 +1798,14 @@ class AIContentStreamingService:
             project_top_k=5
         )
         
-        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=10)
+        recent_messages_result = self.message_service.get_messages_by_conversation_uuid(conversation_original_uuid, limit=15)
         all_recent_messages = recent_messages_result.get("data", []) if recent_messages_result.get("success") else []
         
         current_user_message_uuid = user_message_data.get("uuid")
         recent_messages = [
             msg for msg in all_recent_messages 
             if msg.get("uuid") != current_user_message_uuid
-        ][:8]
+        ][:12]
         
         context_prompt = await self._build_context_prompt(
             user_query=user_query,
@@ -1969,9 +1969,9 @@ class AIContentStreamingService:
             msg for msg in all_recent_messages 
             if msg.get("uuid") != current_user_message_uuid
         ][:12]
-        last_5_messages = recent_messages[-5:] if len(recent_messages) > 5 else recent_messages
+        last_15_messages = recent_messages[-15:] if len(recent_messages) > 15 else recent_messages
         
-        chat_context = self._build_chat_context_for_categorization(last_5_messages)
+        chat_context = self._build_chat_context_for_categorization(last_15_messages)
         
         categorization_result = await self.query_categorization_service.categorize_and_rank_query(
             query=user_query,
