@@ -230,5 +230,18 @@ ERROR_MESSAGES = {
     ERROR_LOG_FILE_CREATION_FAILED: "Failed to create log file. Please check permissions.",
     ERROR_LOG_ROTATION_FAILED: "Failed to rotate log files. Please check system resources.",
     ERROR_LOG_FORMAT_INVALID: "Invalid log format specified. Please check configuration.",
-    ERROR_LOG_LEVEL_INVALID: "Invalid log level specified. Please check configuration."
+    ERROR_LOG_LEVEL_INVALID: "Invalid log level specified. Please check configuration.",
+    
+    ERROR_REPORT_NOT_FOUND: "Report not found.",
+    ERROR_REPORT_CREATION_FAILED: "Failed to create report. Please try again.",
+    ERROR_REPORT_GENERATION_FAILED: "Failed to generate report. Please try again.",
+    ERROR_REPORT_DELETION_FAILED: "Failed to delete report. Please try again.",
+    ERROR_INVALID_REPORT_TYPE: "Invalid report type specified.",
+    ERROR_INVALID_REPORT_SUB_TYPE: "Invalid report sub-type specified.",
+    ERROR_INVALID_DATE_RANGE: "Invalid date range. Start date must be before end date.",
+    ERROR_INVALID_REPORT_FORMAT: "Invalid report format. Supported formats: csv, xlsx, docx, pdf.",
+    ERROR_REPORT_DATA_FETCH_FAILED: "Failed to fetch report data. Please try again.",
+    ERROR_REPORT_FILE_GENERATION_FAILED: "Failed to generate report file. Please try again.",
+    ERROR_REPORT_STORAGE_FAILED: "Failed to store report. Please try again.",
+    ERROR_REPORT_ACCESS_DENIED: "You do not have access to this report.",
 } 

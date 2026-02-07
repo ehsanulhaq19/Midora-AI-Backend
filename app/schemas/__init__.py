@@ -22,6 +22,10 @@ from app.schemas.ai_model_query_category import (
     AiModelQueryCategoryListResponse, AiModelQueryCategoryDetailResponse
 )
 from app.schemas.subscription_checkout import SubscriptionCheckoutRequest, SubscriptionCheckoutResponse
+from app.schemas.report import (
+    ReportCreate, ReportUpdate, ReportResponse, ReportListResponse,
+    ReportTypeResponse, ReportPaginatedResponse
+)
 
 __all__ = [
     "UserUsageCreate", "UserUsageUpdate", "UserUsageResponse",
@@ -37,5 +41,7 @@ __all__ = [
     "QueryCategoryListResponse", "QueryCategoryDetailResponse",
     "AiModelQueryCategoryCreate", "AiModelQueryCategoryUpdate", "AiModelQueryCategoryResponse",
     "AiModelQueryCategoryListResponse", "AiModelQueryCategoryDetailResponse",
-    "SubscriptionCheckoutRequest", "SubscriptionCheckoutResponse"
+    "SubscriptionCheckoutRequest", "SubscriptionCheckoutResponse",
+    "ReportCreate", "ReportUpdate", "ReportResponse", "ReportListResponse",
+    "ReportTypeResponse", "ReportPaginatedResponse"
 ] 

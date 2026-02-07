@@ -1,6 +1,7 @@
 from pydantic_settings import BaseSettings
 from typing import Optional, List
 import json
+import os
 
 class Settings(BaseSettings):
     APP_URL: str
@@ -238,6 +239,16 @@ class Settings(BaseSettings):
             str: Storage type ("s3" or "offline")
         """
         return self.FILE_STORAGE_TYPE.lower()
+    
+    @property
+    def project_root(self) -> str:
+        """
+        Get the project root directory path.
+        
+        Returns:
+            str: Absolute path to the project root directory
+        """
+        return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     
     @property
     def stripe_secret_key(self):

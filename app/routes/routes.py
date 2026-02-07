@@ -31,6 +31,7 @@ from app.routes.v1.admin.payment_routes import router as admin_payment_router
 from app.routes.v1.admin.app_routes import router as admin_app_router
 from app.routes.v1.admin.ai_service_provider_routes import router as admin_ai_service_provider_router
 from app.routes.v1.admin.ai_model_routes import router as admin_ai_model_router
+from app.routes.v1.admin.report_routes import router as admin_report_router
 
 router = APIRouter()
 
@@ -81,3 +82,4 @@ router.include_router(admin_payment_router, prefix="/admin", tags=["Admin - Paym
 router.include_router(admin_app_router, prefix="/admin", tags=["Admin - App Management"])
 router.include_router(admin_ai_service_provider_router, prefix="/admin", tags=["Admin - AI Service Provider Management"])
 router.include_router(admin_ai_model_router, prefix="/admin", tags=["Admin - AI Model Management"])
+router.include_router(admin_report_router, prefix="/admin/reports", tags=["Admin - Report Management"])
