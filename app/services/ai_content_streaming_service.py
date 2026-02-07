@@ -65,7 +65,7 @@ class AIContentStreamingService:
         self.conversation_embedding_service = ConversationEmbeddingService(db)
         self.project_embedding_service = ProjectEmbeddingService(db)
         self.project_service = ProjectService(db)
-        self.vector_db_service = VectorDatabaseService()
+        self.vector_db_service = VectorDatabaseService(db)
         self.user_repo = UserRepository(db)
         self.file_write_service = FileWriteService(db)
         self.file_repository = FileRepository(db)
@@ -165,6 +165,16 @@ class AIContentStreamingService:
                     temp_message_id = temp_message_data.get("id")
                     temp_message_uuid = temp_message_data.get("uuid")
                     
+                    from app.services.conversation_message_websocket_service import ConversationMessageWebSocketService
+                    ws_service = ConversationMessageWebSocketService(self.db)
+                    asyncio.create_task(
+                        ws_service.broadcast_message_created(
+                            conversation_id=conversation_data.get("id"),
+                            message_data=temp_message_data,
+                            exclude_user_id=None
+                        )
+                    )
+                    
                     if parsed_content.get("has_file_tags") and file_content_for_file:
                         file_result = await self._generate_and_save_file(
                             content=file_content_for_file,
@@ -262,6 +272,16 @@ class AIContentStreamingService:
                     ai_message_data = ai_message_result.get("data", {})
                     ai_message_id = ai_message_data.get("id")
                     ai_message_uuid = ai_message_data.get("uuid")
+                    
+                    from app.services.conversation_message_websocket_service import ConversationMessageWebSocketService
+                    ws_service = ConversationMessageWebSocketService(self.db)
+                    asyncio.create_task(
+                        ws_service.broadcast_message_created(
+                            conversation_id=conversation_data.get("id"),
+                            message_data=ai_message_data,
+                            exclude_user_id=None
+                        )
+                    )
             else:
                 ai_message_result = self.message_service.create_message(
                     content=message_content,
@@ -277,6 +297,16 @@ class AIContentStreamingService:
                 ai_message_data = ai_message_result.get("data", {})
                 ai_message_id = ai_message_data.get("id")
                 ai_message_uuid = ai_message_data.get("uuid")
+                
+                from app.services.conversation_message_websocket_service import ConversationMessageWebSocketService
+                ws_service = ConversationMessageWebSocketService(self.db)
+                asyncio.create_task(
+                    ws_service.broadcast_message_created(
+                        conversation_id=conversation_data.get("id"),
+                        message_data=ai_message_data,
+                        exclude_user_id=None
+                    )
+                )
             
             query_usage_result = self.query_usage_service.create_query_usage_record(
                 user_id=user_id,

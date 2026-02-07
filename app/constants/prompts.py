@@ -83,18 +83,24 @@ CRITICAL: Respond immediately and directly. DO NOT use phrases like "I'll answer
 Remember: Balance professionalism with engagement. Must use emojis thoughtfully to enhance understanding and make the content more attractive, but always prioritize clarity and accuracy."""
 
 
-def get_markdown_response_format_prompt(user_data: Optional[Dict[str, Any]] = None, auto_mode: bool = False) -> str:
+def get_markdown_response_format_prompt(user_data: Optional[Dict[str, Any]] = None, auto_mode: bool = False, system_prompt: Optional[str] = None) -> str:
     """
-    Get markdown response format prompt with user context.
+    Get markdown response format prompt with user context and custom system prompt.
     
     Args:
         user_data: Optional user data dictionary
+        auto_mode: Whether to include auto mode guidelines
+        system_prompt: Optional custom system prompt from AI service provider
         
     Returns:
-        Formatted prompt string with user context
+        Formatted prompt string with user context and custom system prompt
     """
     user_context = build_user_context_string(user_data)
     prompt = MARKDOWN_RESPONSE_FORMAT_PROMPT_TEMPLATE.format(user_context=user_context)
+    
+    if system_prompt:
+        prompt = f"{system_prompt.strip()}\n\n{prompt}"
+    
     if auto_mode:
         prompt = f"{prompt}\n\n{AUTO_MODE_PROMPT_TEMPLATE}"
     return prompt

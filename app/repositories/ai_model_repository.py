@@ -93,7 +93,8 @@ class AiModelRepository:
         Returns:
             List[AiModel]: List of model objects for the service provider
         """
-        return self.db.query(AiModel).options(joinedload(AiModel.service_provider)).filter(AiModel.service_provider_id == service_provider_id).all()
+        from sqlalchemy import desc
+        return self.db.query(AiModel).options(joinedload(AiModel.service_provider)).filter(AiModel.service_provider_id == service_provider_id).order_by(desc(AiModel.created_at)).all()
 
     def get_active_models_by_service_provider_uuid(self, service_provider_uuid: str) -> List[AiModel]:
         """

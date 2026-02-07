@@ -5,10 +5,6 @@ import json
 class Settings(BaseSettings):
     APP_URL: str
     DATABASE_URL: str
-    OPENAI_API_KEY: str
-    ANTHROPIC_API_KEY: str
-    GOOGLE_API_KEY: str
-    DEEPSEEK_API_KEY: str
     JWT_SECRET: str
     JWT_ALGORITHM: str
     JWT_EXPIRE_MINUTES: int
@@ -76,22 +72,6 @@ class Settings(BaseSettings):
     @property
     def app_url(self):
         return self.APP_URL
-    
-    @property
-    def openai_api_key(self):
-        return self.OPENAI_API_KEY
-    
-    @property
-    def anthropic_api_key(self):
-        return self.ANTHROPIC_API_KEY
-    
-    @property
-    def google_api_key(self):
-        return self.GOOGLE_API_KEY
-    
-    @property
-    def deepseek_api_key(self):
-        return self.DEEPSEEK_API_KEY
     
     @property
     def jwt_secret(self):

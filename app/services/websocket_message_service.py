@@ -78,18 +78,18 @@ class WebSocketMessageService:
                 "error": f"Failed to queue message event: {str(e)}"
             }
 
-    async def send_queued_events_to_user(self, user_id: int) -> Dict[str, Any]:
+    async def send_queued_events_to_user(self, user_id: int, user_encoded_uuid: str) -> Dict[str, Any]:
         """
-        Send all pending queued events to a user via WebSocket connection.
+        Send all pending queued events to a user via WebSocket using their encoded UUID.
         
-        Retrieves pending events scheduled for delivery and sends them to the user's
-        WebSocket channel. Events are marked as sent or failed based on delivery status.
+        Retrieves pending events and sends them to user's WebSocket channel.
         
         Args:
-            user_id: ID of the user to send queued events to
+            user_id: ID of the user
+            user_encoded_uuid: Encoded UUID of the user for WebSocket routing
             
         Returns:
-            Dict with success status, total events count, and sent events count
+            Dict with success status and sent events count
         """
         try:
             events_result = self.repository.get_pending_events_by_user(user_id, limit=100)
@@ -103,22 +103,21 @@ class WebSocketMessageService:
             for event in events:
                 try:
                     # Prepare event data for sending to frontend
-                    # Message data already contains encoded_uuid from backend preparation
                     event_data = {
                         "type": event["event_type"],
                         "message": event["message_data"],
                         "response_message": event.get("response_message")
                     }
 
-                    # Send to user via WebSocket
-                    sent = await connection_manager.send_to_user(event_data, str(user_id))
+                    # Send to user via WebSocket using encoded UUID
+                    sent = await connection_manager.send_to_user(event_data, user_encoded_uuid)
 
                     if sent:
                         # Mark event as successfully sent
                         self.repository.mark_event_sent(event["id"])
                         sent_count += 1
                     else:
-                        logger.warning(f"User {user_id} is not connected to WebSocket, event will be retried")
+                        logger.warning(f"User {user_encoded_uuid} is not connected to WebSocket, event will be retried")
                         break
 
                 except Exception as e:
@@ -135,7 +134,7 @@ class WebSocketMessageService:
             }
 
         except Exception as e:
-            logger.error(f"Error sending queued events for user {user_id}: {str(e)}")
+            logger.error(f"Error sending queued events for user {user_encoded_uuid}: {str(e)}")
             return {
                 "success": False,
                 "error": f"Failed to send queued events: {str(e)}"

@@ -275,12 +275,13 @@
 <li>Mock: Mocking utilities</li>
 </ul>
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
-<h3 id="environment-variables-required">Environment Variables Required<a class="headerlink" href="#environment-variables-required" title="Link to this section">&para;</a></h3>
-<pre><code class="language-bash">OPENAI_API_KEY=your_openai_api_key
-GOOGLE_API_KEY=your_google_api_key
-CLAUDE_API_KEY=your_claude_api_key
-DEEPSEEK_API_KEY=your_deepseek_api_key
+<h3 id="database-configuration">Database Configuration<a class="headerlink" href="#database-configuration" title="Link to this section">&para;</a></h3>
+<p>AI service provider API keys are now managed through the database using the AiServiceProvider model. Configure keys through the admin API endpoints:</p>
+<pre><code class="language-bash"># API keys are stored in database via:
+POST /api/v1/admin/service-providers
+PUT /api/v1/admin/service-providers/{encoded_uuid}
 </code></pre>
+<p>This eliminates the need for environment variables for AI provider keys.</p>
 <h3 id="model-configuration">Model Configuration<a class="headerlink" href="#model-configuration" title="Link to this section">&para;</a></h3>
 <p>Default models are configured in <code>app/constants/model_constants.py</code>:</p>
 <pre><code class="language-python">DEFAULT_MODELS = {

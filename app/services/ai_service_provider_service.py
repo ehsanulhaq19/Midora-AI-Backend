@@ -98,9 +98,10 @@ class AiServiceProviderService:
                     "AI service provider not found"
                 )
 
+            provider_dict = provider.to_dict()
             return {
                 "success": True,
-                "data": AiServiceProviderResponse(**provider.to_dict())
+                "data": AiServiceProviderResponse(**provider_dict)
             }
         except Exception as e:
             return create_error_response(
@@ -145,7 +146,8 @@ class AiServiceProviderService:
         """
         try:
             providers = self.provider_repo.get_all_service_providers()
-            provider_responses = [AiServiceProviderResponse(**provider.to_dict()) for provider in providers]
+            provider_responses = [provider.to_dict() for provider in providers]
+            provider_responses = [AiServiceProviderResponse(**data) for data in provider_responses]
             
             return {
                 "success": True,
@@ -322,14 +324,6 @@ class AiServiceProviderService:
                     ERROR_AI_SERVICE_PROVIDER_NOT_FOUND,
                     "AI service provider not found"
                 )
-
-            # Check if new name already exists (if name is being updated)
-            if update_data.name and update_data.name != provider.name:
-                if self.provider_repo.check_name_exists(update_data.name, exclude_id=provider.id):
-                    return create_error_response(
-                        ERROR_AI_SERVICE_PROVIDER_ALREADY_EXISTS,
-                        f"AI service provider with name '{update_data.name}' already exists"
-                    )
 
             # Validate API key if provided
             if update_data.api_key is not None and not update_data.api_key.strip():

@@ -61,12 +61,13 @@ class AiServiceProviderRepository:
 
     def get_all_service_providers(self) -> List[AiServiceProvider]:
         """
-        Get all AI service providers.
+        Get all AI service providers ordered by created_at descending (newest first).
         
         Returns:
-            List[AiServiceProvider]: List of all provider objects
+            List[AiServiceProvider]: List of all provider objects ordered by created_at descending
         """
-        return self.db.query(AiServiceProvider).all()
+        from sqlalchemy import desc
+        return self.db.query(AiServiceProvider).order_by(desc(AiServiceProvider.created_at)).all()
 
     def create_service_provider(self, provider_data: AiServiceProviderCreate) -> AiServiceProvider:
         """
@@ -80,7 +81,10 @@ class AiServiceProviderRepository:
         """
         db_provider = AiServiceProvider(
             name=provider_data.name,
-            api_key=provider_data.api_key
+            api_key=provider_data.api_key,
+            system_prompt=provider_data.system_prompt,
+            image_path=provider_data.image_path,
+            is_active=provider_data.is_active if provider_data.is_active is not None else True
         )
         self.db.add(db_provider)
         self.db.commit()
@@ -172,7 +176,7 @@ class AiServiceProviderRepository:
         from sqlalchemy import desc, asc
         
         # Step 1: Get all service providers
-        providers = self.db.query(AiServiceProvider).all()
+        providers = self.db.query(AiServiceProvider).filter(AiServiceProvider.is_active == True).all()
         
         # Step 2: Process each provider and find their related active AI models
         providers_data = []

@@ -6,10 +6,12 @@ Unified interface for all AI providers using direct API libraries
 import os
 import asyncio
 import json
+import logging
 from typing import Dict, Any, Optional, List, AsyncGenerator
 from app.core.config import settings
 # LLM Service uses database service for all model and provider data
 from app.services.ai_models_database_service import AiModelsDatabaseService
+from app.services.ai_provider_key_service import AIProviderKeyService
 import tiktoken
 from app.constants.token_constants import (
     DEFAULT_MAX_TOKENS, MAX_TOKEN_LIMITS, DEFAULT_TEMPERATURE,
@@ -23,6 +25,8 @@ from app.constants.error_types import (
     ERROR_AI_PROVIDER_ERROR,
 )
 from app.constants.error_messages import ERROR_MESSAGES
+
+logger = logging.getLogger(__name__)
 
 # Import API libraries with error handling
 try:
@@ -63,41 +67,61 @@ class LLMService:
             db_session: SQLAlchemy database session for model/provider data
         """
         self.clients = {}
+        self.provider_keys = {}
         self.db_session = db_session
         
-        # Initialize database service if session provided
+        # Initialize database services if session provided
         if db_session:
             self.ai_models_service = AiModelsDatabaseService(db_session)
+            self.provider_key_service = AIProviderKeyService(db_session)
         else:
             self.ai_models_service = None
+            self.provider_key_service = None
             
         self._setup_clients()
 
     def _setup_clients(self):
-        """Setup API clients for each provider"""
+        """Setup API clients for each provider using database API keys"""
+        
+        # Get API keys from database
+        if not self.provider_key_service:
+            logger.warning("AIProviderKeyService not initialized. API clients will not be configured.")
+            return
+        
+        db_keys = self.provider_key_service.get_all_provider_keys()
+        print("--------db_keys------", db_keys)
+        if not db_keys:
+            logger.warning("No API keys found in database. API clients will not be configured.")
+            return
+        
         # OpenAI client
-        if OPENAI_AVAILABLE and settings.openai_api_key:
+        if OPENAI_AVAILABLE and db_keys.get("OpenAI"):
+            self.provider_keys["OpenAI"] = db_keys["OpenAI"]
             self.clients["OpenAI"] = openai.AsyncOpenAI(
-                api_key=settings.openai_api_key
+                api_key=db_keys["OpenAI"]
             )
         
-        # Anthropic client
-        if ANTHROPIC_AVAILABLE and settings.anthropic_api_key:
+        # Anthropic (Claude) client
+        if ANTHROPIC_AVAILABLE and db_keys.get("Claude"):
+            self.provider_keys["Claude"] = db_keys["Claude"]
             self.clients["Claude"] = anthropic.AsyncAnthropic(
-                api_key=settings.anthropic_api_key
+                api_key=db_keys["Claude"]
             )
         
-        # Google client
-        if GOOGLE_AVAILABLE and settings.google_api_key:
-            genai.configure(api_key=settings.google_api_key)
+        # Google (Gemini) client
+        if GOOGLE_AVAILABLE and db_keys.get("Gemini"):
+            genai.configure(api_key=db_keys["Gemini"])
+            self.provider_keys["Gemini"] = db_keys["Gemini"]
             self.clients["Gemini"] = genai
         
         # DeepSeek client (using OpenAI-compatible API)
-        if OPENAI_AVAILABLE and settings.deepseek_api_key:
+        if OPENAI_AVAILABLE and db_keys.get("DeepSeek"):
+            self.provider_keys["DeepSeek"] = db_keys["DeepSeek"]
             self.clients["DeepSeek"] = openai.AsyncOpenAI(
-                api_key=settings.deepseek_api_key,
+                api_key=db_keys["DeepSeek"],
                 base_url="https://api.deepseek.com"
             )
+    
 
     def _validate_model(self, model_name: str, provider: str) -> bool:
         """Validate if model exists in our database configuration"""
@@ -255,7 +279,7 @@ class LLMService:
                 if not HTTPX_AVAILABLE:
                     return {"error": f"{ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}: httpx library required for GPT-5 models. Install with: pip install httpx"}
                 
-                if not settings.openai_api_key:
+                if not self.provider_keys.get("OpenAI"):
                     return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
                 
                 input_text = ""
@@ -282,7 +306,7 @@ class LLMService:
                         response = await client.post(
                             "https://api.openai.com/v1/responses",
                             headers={
-                                "Authorization": f"Bearer {settings.openai_api_key}",
+                                "Authorization": f"Bearer {self.provider_keys.get('OpenAI')}",
                                 "Content-Type": "application/json"
                             },
                             json=request_payload,
@@ -476,7 +500,7 @@ class LLMService:
         if provider == "OpenAI" and (self._is_gpt5_model(api_model_name)):
             if not HTTPX_AVAILABLE:
                 return {"error": "httpx library required for GPT-5 models. Install with: pip install httpx"}
-            if not settings.openai_api_key:
+            if not self.provider_keys.get("OpenAI"):
                 return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
         elif provider not in self.clients:
             return {"error": f"{provider} client not available. Check API key and library installation."}
@@ -530,7 +554,20 @@ class LLMService:
                                     max_tokens: Optional[int] = None,
                                     temperature: float = DEFAULT_TEMPERATURE,
                                     system_prompt: Optional[str] = None) -> Dict[str, Any]:
-        """Generate streaming content using the appropriate provider"""
+        """Generate streaming content using the appropriate provider
+        
+        Args:
+            prompt: Input prompt text
+            model_name: Model name to use
+            provider: AI provider name
+            context_messages: Optional context messages for conversation
+            max_tokens: Optional max tokens for response
+            temperature: Response temperature parameter
+            system_prompt: Optional system prompt
+            
+        Returns:
+            Dictionary with stream generator and metadata
+        """
         if not prompt.strip():
             return {"error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED]}
 
@@ -544,7 +581,7 @@ class LLMService:
         if provider == "OpenAI" and (self._is_gpt5_model(api_model_name)):
             if not HTTPX_AVAILABLE:
                 return {"error": "httpx library required for GPT-5 models. Install with: pip install httpx"}
-            if not settings.openai_api_key:
+            if not self.provider_keys.get("OpenAI"):
                 return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
         elif provider not in self.clients:
             return {"error": f"{provider} client not available. Check API key and library installation."}
@@ -562,7 +599,7 @@ class LLMService:
                                 yield f"Error: {ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}: httpx library required for GPT-5 streaming. Install with: pip install httpx"
                                 return
                             
-                            if not settings.openai_api_key:
+                            if not self.provider_keys.get("OpenAI"):
                                 yield f"Error: {ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}"
                                 return
                             
@@ -592,7 +629,7 @@ class LLMService:
                                         "POST",
                                         "https://api.openai.com/v1/responses",
                                         headers={
-                                            "Authorization": f"Bearer {settings.openai_api_key}",
+                                            "Authorization": f"Bearer {self.provider_keys.get('OpenAI')}",
                                             "Content-Type": "application/json"
                                         },
                                         json=request_payload

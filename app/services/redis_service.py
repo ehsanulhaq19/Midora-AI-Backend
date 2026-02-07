@@ -20,7 +20,7 @@ class RedisService:
     Redis service for caching and session management
     """
     
-    def __init__(self, host: str = "localhost", port: int = 6379, db: int = 0):
+    def __init__(self, host: str = "redis", port: int = 6379, db: int = 0):
         """
         Initialize Redis connection
         Args:
@@ -40,6 +40,7 @@ class RedisService:
             )
             self.redis_client.ping()
         except redis.RedisError as e:
+            print("--------redis.RedisError: ", e)
             return handle_database_error(
                 error_type=ERROR_REDIS_CONNECTION_FAILED,
                 operation_context={

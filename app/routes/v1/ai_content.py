@@ -23,7 +23,6 @@ from app.services.ai_status_message_service import AIStatusMessageService
 from app.services.ai_content_streaming_service import AIContentStreamingService
 from app.services.conversation_embedding_service import ConversationEmbeddingService
 from app.services.file_read.file_read_service import FileReadService
-from app.services.websocket_message_service import WebSocketMessageService
 from app.repositories.message_file_repository import MessageFileRepository
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.core.database import get_db
@@ -339,19 +338,16 @@ async def generate_content_stream(
         )
     
     user_message_data = user_message_result.get("data", {})
-    try:
-        ws_service = WebSocketMessageService(db)
-        ws_service.queue_message_event(
-            event_type="message_generate",
-            user_id=current_user["id"],
-            message_data=WebSocketMessageService.prepare_message_data(user_message_data),
-            response_message={
-                "conversation_uuid": conversation_uuid,
-                "conversation_original_uuid": conversation_original_uuid
-            }
+    
+    from app.services.conversation_message_websocket_service import ConversationMessageWebSocketService
+    ws_service = ConversationMessageWebSocketService(db)
+    asyncio.create_task(
+        ws_service.broadcast_message_created(
+            conversation_id=conversation.id,
+            message_data=user_message_data,
+            exclude_user_id=current_user["id"]
         )
-    except Exception as e:
-        logger.error(f"Error queueing WebSocket event for user message: {str(e)}")
+    )
     
     streaming_service = AIContentStreamingService(db)
     # Get recent messages for local model

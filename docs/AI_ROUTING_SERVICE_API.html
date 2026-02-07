@@ -277,14 +277,12 @@
     &quot;&quot;&quot;
 </code></pre>
 <h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
-<h3 id="environment-variables">Environment Variables<a class="headerlink" href="#environment-variables" title="Link to this section">&para;</a></h3>
-<p>The service requires API keys for each AI provider:</p>
-<ul>
-<li><code>OPENAI_API_KEY</code>: OpenAI API key</li>
-<li><code>GOOGLE_API_KEY</code>: Google Gemini API key</li>
-<li><code>CLAUDE_API_KEY</code>: Anthropic Claude API key</li>
-<li><code>DEEPSEEK_API_KEY</code>: DeepSeek API key</li>
-</ul>
+<h3 id="database-configuration">Database Configuration<a class="headerlink" href="#database-configuration" title="Link to this section">&para;</a></h3>
+<p>API keys for all providers are stored in the database using the AiServiceProvider model. Keys are fetched dynamically at runtime:</p>
+<pre><code class="language-bash"># Manage API keys via admin endpoints:
+GET /api/v1/admin/service-providers
+PUT /api/v1/admin/service-providers/{encoded_uuid}
+</code></pre>
 <h3 id="model-constants">Model Constants<a class="headerlink" href="#model-constants" title="Link to this section">&para;</a></h3>
 <p>Default models are configured in <code>app/constants/model_constants.py</code>:</p>
 <pre><code class="language-python">DEFAULT_MODELS = {

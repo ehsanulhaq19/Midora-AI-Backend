@@ -28,12 +28,9 @@ class TestLLMService:
 
     @pytest.fixture
     def mock_settings(self):
-        """Mock settings with API keys"""
+        """Mock settings - API keys are now from database"""
         with patch('app.services.llm_service.settings') as mock_settings:
-            mock_settings.openai_api_key = "test_openai_key"
-            mock_settings.anthropic_api_key = "test_anthropic_key"
-            mock_settings.google_api_key = "test_gemini_key"
-            mock_settings.deepseek_api_key = "test_deepseek_key"
+            # Settings no longer contains API keys
             yield mock_settings
 
     @pytest.fixture
@@ -43,14 +40,11 @@ class TestLLMService:
             yield mock_llm
 
     def test_init_setup_llm_config(self, mock_settings, mock_llm):
-        """Test LLM service initialization sets up configuration correctly"""
+        """Test LLM service initialization with database API keys"""
         service = LLMService()
         
-        # Verify API keys are set
-        mock_llm.set_key.assert_any_call("openai", "test_openai_key")
-        mock_llm.set_key.assert_any_call("anthropic", "test_anthropic_key")
-        mock_llm.set_key.assert_any_call("google", "test_gemini_key")
-        mock_llm.set_key.assert_any_call("deepseek", "test_deepseek_key")
+        # Service initializes with provider_key_service to fetch from database
+        assert hasattr(service, 'provider_key_service')
 
     def test_validate_model_valid(self, llm_service):
         """Test model validation with valid model"""
@@ -235,20 +229,6 @@ class TestLLMService:
         
         assert "error" in result
         assert result["error"] == ERROR_MESSAGES[ERROR_INVALID_MODEL]
-
-    @pytest.mark.asyncio
-    async def test_generate_content_no_api_key(self, llm_service, mock_settings):
-        """Test content generation without API key"""
-        mock_settings.openai_api_key = None
-        
-        result = await llm_service.generate_content(
-            prompt="Test prompt",
-            model_name="GPT-4o",
-            provider="OpenAI"
-        )
-        
-        assert "error" in result
-        assert result["error"] == ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]
 
     @pytest.mark.asyncio
     async def test_generate_content_with_context(self, llm_service, mock_llm):

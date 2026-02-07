@@ -160,16 +160,11 @@ async def test_cost_estimation():
 
 
 if __name__ == "__main__":
-    # Check if API keys are configured
-    required_keys = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "DEEPSEEK_API_KEY"]
-    missing_keys = [key for key in required_keys if not os.getenv(key)]
-    
-    if missing_keys:
-        print("⚠️  Warning: Some API keys are missing:")
-        for key in missing_keys:
-            print(f"   - {key}")
-        print("\nPlease set the missing API keys in your .env file to test the full functionality.")
-        print("The system will still work for testing categorization and cost estimation.")
+    # API keys are now managed through the database AiServiceProvider model
+    print("ℹ️  API keys are now configured through the database:")
+    print("   - Use POST /api/v1/admin/service-providers to add providers")
+    print("   - Use PUT /api/v1/admin/service-providers/{uuid} to update keys")
+    print("   - Keys are fetched automatically from database at runtime\n")
     
     # Run tests
     asyncio.run(test_ai_routing())

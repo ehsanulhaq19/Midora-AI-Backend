@@ -76,6 +76,18 @@ SYSTEM_MESSAGE_TYPES = {
     PENDING_CHECK_COMPLETE,
 }
 
+# Conversation message event types (broadcast to all conversation users)
+MESSAGE_CREATED = "message_created"
+MESSAGE_UPDATED = "message_updated"
+MESSAGE_DELETED = "message_deleted"
+
+# Conversation message event types collection
+CONVERSATION_MESSAGE_EVENT_TYPES = {
+    MESSAGE_CREATED,
+    MESSAGE_UPDATED,
+    MESSAGE_DELETED,
+}
+
 # ============================================================================
 # WebSocket Error Codes
 # ============================================================================

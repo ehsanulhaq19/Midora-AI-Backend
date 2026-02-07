@@ -13,6 +13,8 @@ from abc import ABC, abstractmethod
 import numpy as np
 from openai import OpenAI
 from app.core.config import settings
+from app.services.ai_provider_key_service import AIProviderKeyService
+from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -546,7 +548,7 @@ class VectorDatabaseService:
     Main vector database service that handles embedding generation and vector operations.
     """
     
-    def __init__(self):
+    def __init__(self, db_session: Session = None):
         """
         Initialize vector database service with lazy initialization.
         """
@@ -554,8 +556,23 @@ class VectorDatabaseService:
         self.embedding_dimension = settings.embedding_dimension
         self.top_k = settings.vector_search_top_k
         
+        # Get database session
+        if not db_session:
+            from app.core.database import SessionLocal
+            db_session = SessionLocal()
+            self._own_db_session = True
+        else:
+            self._own_db_session = False
+        
+        self.db_session = db_session
+        self.provider_key_service = AIProviderKeyService(db_session)
+        
         # Initialize OpenAI client for embeddings
-        self.openai_client = OpenAI(api_key=settings.openai_api_key)
+        openai_api_key = self.provider_key_service.get_provider_api_key("OpenAI")
+        if openai_api_key:
+            self.openai_client = OpenAI(api_key=openai_api_key)
+        else:
+            logger.warning("OpenAI API key not configured in database. Vector embeddings will not be available.")
         
         # Lazy initialization of vector database
         self._vector_db = None
@@ -586,6 +603,22 @@ class VectorDatabaseService:
     def vector_db(self):
         """Get vector database with lazy initialization."""
         return self._ensure_vector_db()
+    
+    def close(self):
+        """
+        Close database session if created by this service.
+        Should be called during service cleanup.
+        """
+        if self._own_db_session and self.db_session:
+            try:
+                self.db_session.close()
+                logger.debug("Vector database service session closed")
+            except Exception as e:
+                logger.error(f"Error closing database session: {str(e)}")
+    
+    def __del__(self):
+        """Ensure session is closed when service is destroyed."""
+        self.close()
     
     async def generate_embedding(self, text: Union[str, List[str]]) -> Union[List[float], List[List[float]]]:
         """

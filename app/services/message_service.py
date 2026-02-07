@@ -3,6 +3,7 @@ Message Service
 Handles business logic for message operations
 """
 
+import logging
 from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
 from app.models.query_usage import MODEL_SELECTION_AUTO
@@ -22,6 +23,8 @@ from app.constants.error_types import (
 )
 from app.schemas.message import MessageData, GroupedMessageItem, MessageResponse
 from app.constants.model_constants import MIDORA_AI_MODEL_NAME
+
+logger = logging.getLogger(__name__)
 
 class MessageService:
     """
@@ -114,11 +117,13 @@ class MessageService:
             message_dict = message.to_dict()
             message_dict["model_name"] = self._get_model_name_from_message(message)
             
+            response_data = MessageData(
+                **message_dict
+            ).model_dump()
+            
             return {
                 "success": True,
-                "data": MessageData(
-                    **message_dict
-                ).model_dump()
+                "data": response_data
             }
             
         except Exception as e:

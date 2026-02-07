@@ -27,12 +27,9 @@ class TestAIServicesLLMIntegration:
 
     @pytest.fixture
     def mock_settings(self):
-        """Mock settings with API keys"""
+        """Mock settings - API keys are now from database"""
         with patch('app.services.llm_service.settings') as mock_settings:
-            mock_settings.openai_api_key = "test_openai_key"
-            mock_settings.anthropic_api_key = "test_anthropic_key"
-            mock_settings.google_api_key = "test_gemini_key"
-            mock_settings.deepseek_api_key = "test_deepseek_key"
+            # Settings no longer contains API keys
             yield mock_settings
 
     @pytest.fixture

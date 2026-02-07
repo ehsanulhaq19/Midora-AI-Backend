@@ -269,7 +269,7 @@ class DeepSeekService:
         if model_name is None:
             model_name = DEFAULT_MODELS["DeepSeek"]
         
-        markdown_prompt = get_markdown_response_format_prompt(user_data, auto_mode=auto_mode)
+        markdown_prompt = get_markdown_response_format_prompt(user_data, auto_mode=auto_mode, system_prompt=system_prompt)
         combined_system_prompt = markdown_prompt
         if system_prompt:
             combined_system_prompt = f"{system_prompt.strip()}\n\n{markdown_prompt}"

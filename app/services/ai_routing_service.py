@@ -76,6 +76,19 @@ class AIRoutingService:
         default_model = self.ai_models_service.get_default_model_for_provider(provider)
         return default_model.model_name if default_model else None
 
+    def _get_provider_system_prompt(self, provider_name: str) -> Optional[str]:
+        """
+        Get the system prompt from the AI service provider
+        
+        Args:
+            provider_name: Provider name
+            
+        Returns:
+            System prompt from provider or None
+        """
+        provider = self.ai_models_service.get_provider_by_name(provider_name)
+        return provider.system_prompt if provider else None
+
     async def _generate_with_provider(self, provider: str, query: str, max_tokens: int = None, model_name: str = None, system_prompt: Optional[str] = None) -> Dict[str, Any]:
         """
         Generate content with the specified provider
@@ -481,9 +494,14 @@ class AIRoutingService:
             if not max_tokens:
                 max_tokens = self._get_max_tokens_for_provider(provider, model_name)
             
+            provider_system_prompt = self._get_provider_system_prompt(provider)
+            combined_system_prompt = system_prompt
+            if provider_system_prompt:
+                combined_system_prompt = f"{provider_system_prompt.strip()}\n\n{system_prompt}" if system_prompt else provider_system_prompt
+            
             if provider == "OpenAI":
                 service = OpenAIService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt, user_data=user_data, auto_mode=auto_mode)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=combined_system_prompt, user_data=user_data, auto_mode=auto_mode)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -494,7 +512,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "Gemini":
                 service = GeminiService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt, user_data=user_data, auto_mode=auto_mode)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=combined_system_prompt, user_data=user_data, auto_mode=auto_mode)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -505,7 +523,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "Claude":
                 service = ClaudeService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt, user_data=user_data, auto_mode=auto_mode)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=combined_system_prompt, user_data=user_data, auto_mode=auto_mode)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg
@@ -516,7 +534,7 @@ class AIRoutingService:
                             yield chunk
             elif provider == "DeepSeek":
                 service = DeepSeekService(self.db_session)
-                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=system_prompt, user_data=user_data, auto_mode=auto_mode)
+                result = await service.generate_content_stream(query, max_tokens=max_tokens, model_name=model_name, system_prompt=combined_system_prompt, user_data=user_data, auto_mode=auto_mode)
                 if result.get("error"):
                     error_msg = result["error"] if isinstance(result["error"], str) else str(result["error"])
                     yield error_msg

@@ -59,6 +59,9 @@ class UserAvailableAiModelsService:
 
             available_models = []
             for model in models:
+                if not model.service_provider.is_active:
+                    continue
+                
                 if not model.is_active:
                     continue
                 
