@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Content Generation Conversation API</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 4px;
+            font-weight: bold;
+            color: white;
+            margin-right: 10px;
+        }
+        .post { background-color: #28a745; }
+        .get { background-color: #007bff; }
+        .put { background-color: #ffc107; color: #212529; }
+        .delete { background-color: #dc3545; }
+        .url {
+            font-family: 'Courier New', monospace;
+            background: #e9ecef;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        code {
+            background: #f8f9fa;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            border: 1px solid #e9ecef;
+        }
+        pre {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            border: 1px solid #4a5568;
+        }
+        .request-example, .response-example {
+            margin: 15px 0;
+        }
+        .field {
+            margin: 10px 0;
+        }
+        .field-name {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .field-type {
+            color: #7f8c8d;
+            font-style: italic;
+        }
+        .required {
+            color: #e74c3c;
+        }
+        .optional {
+            color: #27ae60;
+        }
+        .note {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+            color: #495057;
+        }
+        .stream-example {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 6px;
+            padding: 15px;
+            margin: 15px 0;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Content Generation Conversation API</h1>
+        
+        <p>This API provides AI-powered content generation with conversation management, supporting both traditional query-based model selection and direct model specification via UUID.</p>
+
+        <h2>Overview</h2>
+        <p>The AI Content Generation API offers two main flows:</p>
+        <ul>
+            <li><strong>Auto-selection flow:</strong> Query is categorized using DeepSeek, and appropriate AI model/provider is automatically selected</li>
+            <li><strong>Direct model selection:</strong> Specific AI model is selected via provided UUID, with query still categorized for ethical filtering</li>
+        </ul>
+
+        <div class="note">
+            <strong>Note:</strong> All queries are first processed through DeepSeek for categorization and ethical content filtering, regardless of the selected flow.
+        </div>
+
+        <h2>Endpoints</h2>
+
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> /api/v1/ai-content/generate</h3>
+            <div class="url">/api/v1/ai-content/generate</div>
+            <p>Generate AI content with conversation management (non-streaming)</p>
+
+            <h4>Request Body</h4>
+            <div class="request-example">
+                <pre><code>{
+  "query": "Write a Python function to sort numbers",
+  "conversation_uuid": "optional-encoded-uuid",
+  "stream": false,
+  "ai_model_uuid": "optional-encoded-model-uuid"
+}</code></pre>
+            </div>
+
+            <table>
+                <tr>
+                    <th>Field</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+                <tr>
+                    <td><code>query</code></td>
+                    <td>string</td>
+                    <td class="required">Yes</td>
+                    <td>The user's query or prompt for AI content generation</td>
+                </tr>
+                <tr>
+                    <td><code>conversation_uuid</code></td>
+                    <td>string</td>
+                    <td class="optional">No</td>
+                    <td>Encoded UUID of existing conversation. If not provided, a new conversation will be created</td>
+                </tr>
+                <tr>
+                    <td><code>stream</code></td>
+                    <td>boolean</td>
+                    <td class="optional">No</td>
+                    <td>Whether to use streaming response (default: false)</td>
+                </tr>
+                <tr>
+                    <td><code>ai_model_uuid</code></td>
+                    <td>string</td>
+                    <td class="optional">No</td>
+                    <td>Encoded UUID of specific AI model to use. If not provided, model will be auto-selected based on query category</td>
+                </tr>
+            </table>
+
+            <h4>Response</h4>
+            <div class="response-example">
+                <pre><code>{
+  "success": true,
+  "data": {
+    "content": "# Python Function to Sort Numbers\n\n```python\ndef sort_numbers(numbers):\n    \"\"\"Sort a list of numbers in ascending order\"\"\"\n    return sorted(numbers)\n\n# Example usage\nnumbers = [3, 1, 4, 1, 5, 9, 2, 6]\nsorted_numbers = sort_numbers(numbers)\nprint(sorted_numbers)  # [1, 1, 2, 3, 4, 5, 6, 9]\n```",
+    "model_used": "claude-3-5-sonnet-latest",
+    "query_category": "code",
+    "selected_provider": "Claude",
+    "selected_model": "claude-3-5-sonnet-latest",
+    "conversation_uuid": "encoded-conversation-uuid"
+  }
+}</code></pre>
+            </div>
+        </div>
+
+        <div class="endpoint">
+            <h3><span class="method post">POST</span> /api/v1/ai-content/generate-stream</h3>
+            <div class="url">/api/v1/ai-content/generate-stream</div>
+            <p>Generate AI content with real-time streaming response</p>
+
+            <h4>Request Body</h4>
+            <div class="request-example">
+                <pre><code>{
+  "query": "Write a creative story about a magical forest",
+  "conversation_uuid": "optional-encoded-uuid",
+  "ai_model_uuid": "optional-encoded-model-uuid"
+}</code></pre>
+            </div>
+
+            <h4>Streaming Response Format</h4>
+            <p>The response is sent as Server-Sent Events (SSE) with the following event types:</p>
+
+            <table>
+                <tr>
+                    <th>Event Type</th>
+                    <th>Description</th>
+                    <th>Example</th>
+                </tr>
+                <tr>
+                    <td><code>initial_metadata</code></td>
+                    <td>Initial conversation and message metadata</td>
+                    <td>Contains conversation_uuid, message_id, and user message data</td>
+                </tr>
+                <tr>
+                    <td><code>model_selection</code></td>
+                    <td>AI model and provider selection announcement</td>
+                    <td>Contains selected_model, selected_provider, and query_category</td>
+                </tr>
+                <tr>
+                    <td><code>content</code></td>
+                    <td>Real-time content chunks</td>
+                    <td>Contains incremental content pieces</td>
+                </tr>
+                <tr>
+                    <td><code>completion</code></td>
+                    <td>Final completion metadata</td>
+                    <td>Contains final model info and AI message data</td>
+                </tr>
+                <tr>
+                    <td><code>error</code></td>
+                    <td>Error messages</td>
+                    <td>Contains error details</td>
+                </tr>
+                <tr>
+                    <td><code>unethical</code></td>
+                    <td>Unethical content detection</td>
+                    <td>Contains message about content policy violation</td>
+                </tr>
+            </table>
+
+            <h4>Streaming Example</h4>
+            <div class="stream-example">
+data: {"type": "initial_metadata", "conversation_uuid": "abc123", "message_id": 456, "message": {...}}
+
+data: {"type": "model_selection", "selected_model": "gemini-2.5-pro", "selected_provider": "Gemini", "query_category": "creative"}
+
+data: {"type": "content", "chunk": "Once upon a time, in a magical forest"}
+
+data: {"type": "content", "chunk": " where the trees whispered secrets"}
+
+data: {"type": "content", "chunk": " and the flowers sang lullabies..."}
+
+data: {"type": "completion", "model_used": "gemini-2.5-pro", "query_category": "creative", "selected_provider": "Gemini", "selected_model": "gemini-2.5-pro", "ai_message_id": 789, "message": {...}}
+            </div>
+        </div>
+
+        <h2>AI Model Selection</h2>
+
+        <h3>Auto-Selection Flow</h3>
+        <p>When no <code>ai_model_uuid</code> is provided, the system:</p>
+        <ol>
+            <li>Categorizes the query using DeepSeek</li>
+            <li>Maps the category to appropriate AI provider:
+                <ul>
+                    <li><strong>code</strong> → Claude</li>
+                    <li><strong>creative</strong> → Gemini</li>
+                    <li><strong>analytical</strong> → OpenAI</li>
+                    <li><strong>general</strong> → OpenAI</li>
+                    <li><strong>unethical</strong> → No provider (error returned)</li>
+                </ul>
+            </li>
+            <li>Selects the default model for the chosen provider</li>
+        </ol>
+
+        <h3>Direct Model Selection</h3>
+        <p>When <code>ai_model_uuid</code> is provided, the system:</p>
+        <ol>
+            <li>Still categorizes the query using DeepSeek for ethical filtering</li>
+            <li>Decodes the provided model UUID</li>
+            <li>Retrieves the specific model and its service provider</li>
+            <li>Uses that exact model for content generation</li>
+        </ol>
+
+        <div class="note">
+            <strong>Important:</strong> Even when a specific model is selected via UUID, the query is still processed through DeepSeek categorization to ensure ethical content filtering and prevent inappropriate requests.
+        </div>
+
+        <h2>Error Handling</h2>
+
+        <h3>Common Error Responses</h3>
+        <table>
+            <tr>
+                <th>Error Type</th>
+                <th>HTTP Status</th>
+                <th>Description</th>
+            </tr>
+            <tr>
+                <td><code>INVALID_TOKEN</code></td>
+                <td>401</td>
+                <td>Invalid or expired authentication token</td>
+            </tr>
+            <tr>
+                <td><code>AI_MODEL_NOT_FOUND</code></td>
+                <td>404</td>
+                <td>Specified AI model UUID not found or invalid format</td>
+            </tr>
+            <tr>
+                <td><code>UNETHICAL_CONTENT</code></td>
+                <td>400</td>
+                <td>Query contains unethical or inappropriate content</td>
+            </tr>
+            <tr>
+                <td><code>CONTENT_GENERATION_FAILED</code></td>
+                <td>500</td>
+                <td>AI service error during content generation</td>
+            </tr>
+            <tr>
+                <td><code>CONVERSATION_CREATION_FAILED</code></td>
+                <td>500</td>
+                <td>Failed to create new conversation</td>
+            </tr>
+            <tr>
+                <td><code>MESSAGE_CREATION_FAILED</code></td>
+                <td>500</td>
+                <td>Failed to save user or AI message</td>
+            </tr>
+        </table>
+
+        <h3>Error Response Format</h3>
+        <div class="response-example">
+            <pre><code>{
+  "success": false,
+  "error_type": "AI_MODEL_NOT_FOUND",
+  "error_message": "AI model with UUID abc123 not found",
+  "error_id": "AI_GEN_009"
+}</code></pre>
+        </div>
+
+        <h2>Authentication</h2>
+        <p>All endpoints require Bearer token authentication:</p>
+        <div class="request-example">
+            <pre><code>Authorization: Bearer your_jwt_token_here</code></pre>
+        </div>
+
+        <h2>Usage Examples</h2>
+
+        <h3>Auto-Selection Example</h3>
+        <div class="request-example">
+            <pre><code>curl -X POST "https://api.midora.ai/api/v1/ai-content/generate" \
+  -H "Authorization: Bearer your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Write a Python function to calculate fibonacci numbers",
+    "conversation_uuid": "encoded-uuid-123"
+  }'</code></pre>
+        </div>
+
+        <h3>Direct Model Selection Example</h3>
+        <div class="request-example">
+            <pre><code>curl -X POST "https://api.midora.ai/api/v1/ai-content/generate" \
+  -H "Authorization: Bearer your_token" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Write a creative story about space exploration",
+    "ai_model_uuid": "encoded-model-uuid-456"
+  }'</code></pre>
+        </div>
+
+        <h3>Streaming Example</h3>
+        <div class="request-example">
+            <pre><code>curl -X POST "https://api.midora.ai/api/v1/ai-content/generate-stream" \
+  -H "Authorization: Bearer your_token" \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream" \
+  -d '{
+    "query": "Explain quantum computing in simple terms",
+    "ai_model_uuid": "encoded-model-uuid-789"
+  }'</code></pre>
+        </div>
+
+        <h2>Rate Limiting</h2>
+        <p>API requests are subject to rate limiting based on the user's subscription plan. Exceeding the rate limit will result in a <code>429 Too Many Requests</code> response.</p>
+
+        <h2>Query Categories</h2>
+        <p>The system automatically categorizes queries into the following categories:</p>
+        <ul>
+            <li><strong>code:</strong> Programming, software development, technical implementation</li>
+            <li><strong>creative:</strong> Creative writing, stories, art, design, imaginative content</li>
+            <li><strong>analytical:</strong> Data analysis, research, statistics, problem-solving</li>
+            <li><strong>general:</strong> General questions, casual conversation, miscellaneous topics</li>
+            <li><strong>unethical:</strong> Harmful, illegal, or inappropriate content (blocked)</li>
+        </ul>
+
+        <div class="warning">
+            <strong>Content Policy:</strong> The system automatically detects and blocks unethical, harmful, or inappropriate content. Such requests will return an error message without generating any content.
+        </div>
+
+        <h2>Best Practices</h2>
+        <ul>
+            <li>Always handle streaming responses properly by listening for different event types</li>
+            <li>Implement proper error handling for all possible error scenarios</li>
+            <li>Use conversation_uuid to maintain conversation context across multiple requests</li>
+            <li>Validate ai_model_uuid format before sending requests</li>
+            <li>Monitor rate limits and implement appropriate retry logic</li>
+            <li>Cache model UUIDs to avoid repeated lookups</li>
+        </ul>
+
+        <h2>Changelog</h2>
+        <h3>Version 2.0.0</h3>
+        <ul>
+            <li>Added optional <code>ai_model_uuid</code> field for direct model selection</li>
+            <li>Implemented DeepSeek-based query categorization for ethical filtering</li>
+            <li>Added model and provider selection announcements in streaming responses</li>
+            <li>Enhanced error handling for invalid model UUIDs</li>
+            <li>Improved streaming response format with structured event types</li>
+        </ul>
+    </div>
+</body>
+</html>

@@ -11,7 +11,7 @@ from app.constants.error_types import (
     ERROR_LOG_FILE_CREATION_FAILED,
     ERROR_LOG_ROTATION_FAILED
 )
-from app.utils.error_handler import handle_system_error
+from app.utils.response_handler import handle_system_error
 
 
 class LogService:

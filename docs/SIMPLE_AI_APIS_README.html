@@ -1,0 +1,197 @@
+<h1 id="simple-ai-apis">Simple AI APIs<a class="headerlink" href="#simple-ai-apis" title="Link to this section">&para;</a></h1>
+<p>This document describes the 4 simple AI service APIs that provide direct access to different AI providers with minimal complexity.</p>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The Simple AI APIs are designed to be straightforward endpoints that accept a user query (with a maximum length of 4096 characters) and return AI-generated responses from the respective services.</p>
+<h2 id="available-endpoints">Available Endpoints<a class="headerlink" href="#available-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="1-openai-api">1. OpenAI API<a class="headerlink" href="#1-openai-api" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Endpoint</strong>: <code>POST /api/v1/simple-ai/openai</code></li>
+<li><strong>Provider</strong>: OpenAI</li>
+<li><strong>Description</strong>: Direct access to OpenAI's language models</li>
+</ul>
+<h3 id="2-gemini-api">2. Gemini API<a class="headerlink" href="#2-gemini-api" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Endpoint</strong>: <code>POST /api/v1/simple-ai/gemini</code></li>
+<li><strong>Provider</strong>: Google Gemini</li>
+<li><strong>Description</strong>: Direct access to Google's Gemini models</li>
+</ul>
+<h3 id="3-deepseek-api">3. DeepSeek API<a class="headerlink" href="#3-deepseek-api" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Endpoint</strong>: <code>POST /api/v1/simple-ai/deepseek</code></li>
+<li><strong>Provider</strong>: DeepSeek</li>
+<li><strong>Description</strong>: Direct access to DeepSeek's language models</li>
+</ul>
+<h3 id="4-claude-api">4. Claude API<a class="headerlink" href="#4-claude-api" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Endpoint</strong>: <code>POST /api/v1/simple-ai/claude</code></li>
+<li><strong>Provider</strong>: Anthropic Claude</li>
+<li><strong>Description</strong>: Direct access to Anthropic's Claude models</li>
+</ul>
+<h2 id="request-format">Request Format<a class="headerlink" href="#request-format" title="Link to this section">&para;</a></h2>
+<p>All endpoints accept the same request format:</p>
+<pre><code class="language-json">{
+  &quot;query&quot;: &quot;Your question or prompt here&quot;
+}
+</code></pre>
+<h3 id="request-parameters">Request Parameters<a class="headerlink" href="#request-parameters" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>query</strong> (string, required): The user's input query</li>
+<li>Maximum length: 4096 characters</li>
+<li>Cannot be empty</li>
+<li>Will be automatically trimmed of leading/trailing whitespace</li>
+</ul>
+<h2 id="response-format">Response Format<a class="headerlink" href="#response-format" title="Link to this section">&para;</a></h2>
+<p>All endpoints return the same response format:</p>
+<pre><code class="language-json">{
+  &quot;content&quot;: &quot;AI-generated response content&quot;,
+  &quot;error&quot;: null,
+  &quot;model_used&quot;: &quot;gpt-4&quot;,
+  &quot;input_tokens&quot;: 15,
+  &quot;output_tokens&quot;: 45,
+  &quot;total_tokens&quot;: 60,
+  &quot;success&quot;: true
+}
+</code></pre>
+<h3 id="response-fields">Response Fields<a class="headerlink" href="#response-fields" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>content</strong> (string, nullable): The AI-generated response content</li>
+<li><strong>error</strong> (string, nullable): Error message if the request failed</li>
+<li><strong>model_used</strong> (string): Name of the AI model that was used</li>
+<li><strong>input_tokens</strong> (integer, nullable): Number of tokens in the input</li>
+<li><strong>output_tokens</strong> (integer, nullable): Number of tokens in the output</li>
+<li><strong>total_tokens</strong> (integer, nullable): Total tokens used</li>
+<li><strong>success</strong> (boolean): Whether the request was successful</li>
+</ul>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="curl-examples">cURL Examples<a class="headerlink" href="#curl-examples" title="Link to this section">&para;</a></h3>
+<h4 id="openai">OpenAI<a class="headerlink" href="#openai" title="Link to this section">&para;</a></h4>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/simple-ai/openai&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;query&quot;: &quot;What is the capital of France?&quot;}'
+</code></pre>
+<h4 id="gemini">Gemini<a class="headerlink" href="#gemini" title="Link to this section">&para;</a></h4>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/simple-ai/gemini&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;query&quot;: &quot;Explain quantum computing in simple terms&quot;}'
+</code></pre>
+<h4 id="deepseek">DeepSeek<a class="headerlink" href="#deepseek" title="Link to this section">&para;</a></h4>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/simple-ai/deepseek&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;query&quot;: &quot;Write a short poem about technology&quot;}'
+</code></pre>
+<h4 id="claude">Claude<a class="headerlink" href="#claude" title="Link to this section">&para;</a></h4>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/simple-ai/claude&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;query&quot;: &quot;What are the benefits of renewable energy?&quot;}'
+</code></pre>
+<h3 id="python-examples">Python Examples<a class="headerlink" href="#python-examples" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">import httpx
+import asyncio
+
+async def test_openai():
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            &quot;http://localhost:8000/api/v1/simple-ai/openai&quot;,
+            json={&quot;query&quot;: &quot;What is machine learning?&quot;}
+        )
+        return response.json()
+
+# Run the example
+result = asyncio.run(test_openai())
+print(result)
+</code></pre>
+<h3 id="javascript-examples">JavaScript Examples<a class="headerlink" href="#javascript-examples" title="Link to this section">&para;</a></h3>
+<pre><code class="language-javascript">// Using fetch
+async function testGemini() {
+    const response = await fetch('http://localhost:8000/api/v1/simple-ai/gemini', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            query: 'Explain artificial intelligence'
+        })
+    });
+
+    const result = await response.json();
+    console.log(result);
+}
+
+testGemini();
+</code></pre>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="validation-errors">Validation Errors<a class="headerlink" href="#validation-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Empty Query</strong>: Returns 422 Unprocessable Entity</li>
+<li><strong>Query Too Long</strong>: Returns 422 Unprocessable Entity (if &gt; 4096 characters)</li>
+</ul>
+<h3 id="service-errors">Service Errors<a class="headerlink" href="#service-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>API Key Missing</strong>: Returns error in response body</li>
+<li><strong>Service Unavailable</strong>: Returns 500 Internal Server Error</li>
+<li><strong>Rate Limiting</strong>: Returns error in response body</li>
+</ul>
+<h3 id="example-error-response">Example Error Response<a class="headerlink" href="#example-error-response" title="Link to this section">&para;</a></h3>
+<pre><code class="language-json">{
+  &quot;content&quot;: null,
+  &quot;error&quot;: &quot;OpenAI API key not configured&quot;,
+  &quot;model_used&quot;: &quot;gpt-4&quot;,
+  &quot;input_tokens&quot;: null,
+  &quot;output_tokens&quot;: null,
+  &quot;total_tokens&quot;: null,
+  &quot;success&quot;: false
+}
+</code></pre>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
+<h3 id="environment-variables">Environment Variables<a class="headerlink" href="#environment-variables" title="Link to this section">&para;</a></h3>
+<p>Make sure the following environment variables are set:</p>
+<pre><code class="language-bash"># OpenAI
+OPENAI_API_KEY=your_openai_api_key
+
+# Google Gemini
+GOOGLE_API_KEY=your_google_api_key
+
+# DeepSeek
+DEEPSEEK_API_KEY=your_deepseek_api_key
+
+# Anthropic Claude
+ANTHROPIC_API_KEY=your_anthropic_api_key
+</code></pre>
+<h3 id="model-configuration">Model Configuration<a class="headerlink" href="#model-configuration" title="Link to this section">&para;</a></h3>
+<p>Default models are configured in <code>app/constants/model_constants.py</code>:</p>
+<pre><code class="language-python">DEFAULT_MODELS = {
+    &quot;OpenAI&quot;: &quot;gpt-4&quot;,
+    &quot;Gemini&quot;: &quot;gemini-pro&quot;,
+    &quot;DeepSeek&quot;: &quot;deepseek-chat&quot;,
+    &quot;Claude&quot;: &quot;claude-3-sonnet-20240229&quot;
+}
+</code></pre>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<p>Run the test script to verify all APIs are working:</p>
+<pre><code class="language-bash">python test_simple_ai_apis.py
+</code></pre>
+<p>This will test all 4 endpoints with sample queries and validation scenarios.</p>
+<h2 id="rate-limits-and-costs">Rate Limits and Costs<a class="headerlink" href="#rate-limits-and-costs" title="Link to this section">&para;</a></h2>
+<ul>
+<li>Each API call counts towards the respective provider's rate limits</li>
+<li>Token usage is tracked and returned in the response</li>
+<li>Consider implementing rate limiting at the application level for production use</li>
+</ul>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ul>
+<li>These endpoints do not require authentication (unlike the main AI routing service)</li>
+<li>Consider adding authentication middleware for production use</li>
+<li>Monitor API usage to prevent abuse</li>
+<li>Implement proper logging for audit trails</li>
+</ul>
+<h2 id="integration-notes">Integration Notes<a class="headerlink" href="#integration-notes" title="Link to this section">&para;</a></h2>
+<ul>
+<li>These APIs are separate from the main AI routing service</li>
+<li>They provide direct access without smart routing or cost optimization</li>
+<li>Use these for simple, direct AI interactions</li>
+<li>For complex use cases, consider using the main <code>/api/v1/ai/generate</code> endpoint </li>
+</ul>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

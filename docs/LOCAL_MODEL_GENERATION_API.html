@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local Model Generation API</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 4px;
+            font-weight: bold;
+            color: white;
+            margin-right: 10px;
+        }
+        .post { background-color: #28a745; }
+        .url {
+            font-family: 'Courier New', monospace;
+            background: #e9ecef;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        code {
+            background: #f8f9fa;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            border: 1px solid #e9ecef;
+        }
+        pre {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            border: 1px solid #4a5568;
+        }
+        .request-example, .response-example {
+            margin: 15px 0;
+        }
+        .parameter {
+            background: #fff;
+            border-left: 3px solid #3498db;
+            padding: 10px;
+            margin: 10px 0;
+        }
+        .parameter-name {
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .parameter-type {
+            color: #7f8c8d;
+            font-style: italic;
+        }
+        .required {
+            color: #e74c3c;
+            font-weight: bold;
+        }
+        .optional {
+            color: #27ae60;
+        }
+        .error {
+            background: #fee;
+            border-left: 4px solid #e74c3c;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .info {
+            background: #e7f3ff;
+            border-left: 4px solid #3498db;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #3498db;
+            color: white;
+        }
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Local Model Generation API</h1>
+        
+        <div class="info">
+            <strong>Overview:</strong> This API allows users to generate content using local GPT-2 model (gpt2-q8_0) served by Ollama. 
+            It supports both streaming and non-streaming responses. The API integrates with Ollama to provide 
+            local model inference capabilities using the OpenAI service.
+        </div>
+
+        <h2>Endpoint</h2>
+        <div class="endpoint">
+            <span class="method post">POST</span>
+            <span class="url">/api/v1/ai-content/local-model-generate</span>
+        </div>
+
+        <h2>Authentication</h2>
+        <p>This endpoint requires authentication via Bearer token in the Authorization header:</p>
+        <pre>Authorization: Bearer &lt;your_token&gt;</pre>
+
+        <h2>Request Parameters</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>query</code></td>
+                    <td>string</td>
+                    <td class="required">Yes</td>
+                    <td>The user query/prompt for content generation</td>
+                </tr>
+                <tr>
+                    <td><code>stream</code></td>
+                    <td>boolean</td>
+                    <td class="optional">No</td>
+                    <td>Whether to stream the response. Default: true</td>
+                </tr>
+                <tr>
+                    <td><code>max_tokens</code></td>
+                    <td>integer</td>
+                    <td class="optional">No</td>
+                    <td>Maximum number of tokens to generate</td>
+                </tr>
+                <tr>
+                    <td><code>temperature</code></td>
+                    <td>float</td>
+                    <td class="optional">No</td>
+                    <td>Sampling temperature (0.0 to 1.0). Higher values make output more random. Default: 0.7</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Request Example</h2>
+        <div class="request-example">
+            <h3>Non-Streaming Request</h3>
+            <pre>POST /api/v1/ai-content/local-model-generate
+Content-Type: application/json
+Authorization: Bearer &lt;token&gt;
+
+{
+    "query": "Write a Python function to calculate fibonacci numbers",
+    "stream": false,
+    "max_tokens": 500,
+    "temperature": 0.7
+}</pre>
+        </div>
+
+        <div class="request-example">
+            <h3>Streaming Request</h3>
+            <pre>POST /api/v1/ai-content/local-model-generate
+Content-Type: application/json
+Authorization: Bearer &lt;token&gt;
+
+{
+    "query": "Explain quantum computing in simple terms",
+    "stream": true,
+    "temperature": 0.8
+}</pre>
+        </div>
+
+        <h2>Response Format</h2>
+
+        <h3>Non-Streaming Response</h3>
+        <div class="response-example">
+            <h4>Success Response</h4>
+            <pre>HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+    "success": true,
+    "data": {
+        "content": "def fibonacci(n):\n    if n <= 1:\n        return n\n    return fibonacci(n-1) + fibonacci(n-2)",
+        "model_used": "gpt2-q8_0",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+    }
+}</pre>
+        </div>
+
+        <h3>Streaming Response</h3>
+        <div class="response-example">
+            <h4>Success Response (Server-Sent Events)</h4>
+            <pre>HTTP/1.1 200 OK
+Content-Type: text/event-stream
+Cache-Control: no-cache
+Connection: keep-alive
+
+data: {"type": "content", "chunk": "def"}
+
+data: {"type": "content", "chunk": " fibonacci"}
+
+data: {"type": "content", "chunk": "(n):\n"}
+
+data: {"type": "completion", "model_used": "gpt2-q8_0"}</pre>
+        </div>
+
+        <h2>Error Responses</h2>
+        
+        <div class="error">
+            <h3>401 Unauthorized</h3>
+            <pre>{
+    "success": false,
+    "error_type": "INVALID_TOKEN",
+    "error_message": "Invalid or expired token",
+    "error_id": "LOCAL_MODEL_GEN_001"
+}</pre>
+        </div>
+
+        <div class="error">
+            <h3>400 Bad Request - Empty Query</h3>
+            <pre>{
+    "success": false,
+    "error_type": "EMPTY_QUERY_PROVIDED",
+    "error_message": "Query cannot be empty",
+    "error_id": "LOCAL_MODEL_GEN_002"
+}</pre>
+        </div>
+
+        <div class="error">
+            <h3>500 Internal Server Error - Generation Failed</h3>
+            <pre>{
+    "success": false,
+    "error_type": "CONTENT_GENERATION_FAILED",
+    "error_message": "Failed to generate content: &lt;error_details&gt;",
+    "error_id": "LOCAL_MODEL_GEN_004"
+}</pre>
+        </div>
+
+        <div class="error">
+            <h3>503 Service Unavailable - Ollama Connection Error</h3>
+            <pre>{
+    "success": false,
+    "error_type": "CONTENT_GENERATION_FAILED",
+    "error_message": "Cannot connect to Ollama service. Please ensure Ollama is running.",
+    "error_id": "LOCAL_MODEL_GEN_005"
+}</pre>
+        </div>
+
+        <h2>Configuration</h2>
+        <p>The API uses the following environment variables for Ollama configuration:</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>Variable</th>
+                    <th>Default</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>OLLAMA_BASE_URL</code></td>
+                    <td>http://localhost:11434</td>
+                    <td>Base URL of the Ollama API server</td>
+                </tr>
+                <tr>
+                    <td><code>OLLAMA_TIMEOUT</code></td>
+                    <td>300</td>
+                    <td>Request timeout in seconds</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>Usage Notes</h2>
+        <div class="info">
+            <ul>
+                <li><strong>Model:</strong> This endpoint uses the GPT-2 model (gpt2-q8_0) served by Ollama. 
+                    The model is automatically initialized when Docker Compose starts.</li>
+                <li><strong>Ollama Setup:</strong> Ensure Ollama is running and accessible at the configured base URL before making requests. 
+                    The model file (gpt2-q8_0.gguf) must be present in the ai-models directory.</li>
+                <li><strong>Streaming:</strong> When streaming is enabled (default), the response uses Server-Sent Events (SSE) format. 
+                    Each chunk is sent as a separate <code>data:</code> line.</li>
+                <li><strong>Service Integration:</strong> This endpoint uses the OpenAI service with Ollama backend for local model inference.</li>
+                <li><strong>Token Counting:</strong> Token counts are provided by Ollama when available, otherwise set to 0.</li>
+                <li><strong>Error Handling:</strong> The API handles connection errors, timeouts, and model not found errors gracefully.</li>
+            </ul>
+        </div>
+
+        <h2>Example Usage</h2>
+        
+        <h3>cURL - Non-Streaming</h3>
+        <pre>curl -X POST "http://localhost:8000/api/v1/ai-content/local-model-generate" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Write a hello world program in Python",
+    "stream": false
+  }'</pre>
+
+        <h3>cURL - Streaming</h3>
+        <pre>curl -X POST "http://localhost:8000/api/v1/ai-content/local-model-generate" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "Explain machine learning",
+    "stream": true
+  }' \
+  --no-buffer</pre>
+
+        <h3>Python Example</h3>
+        <pre>import requests
+
+url = "http://localhost:8000/api/v1/ai-content/local-model-generate"
+headers = {
+    "Authorization": "Bearer YOUR_TOKEN",
+    "Content-Type": "application/json"
+}
+data = {
+    "query": "Write a function to sort a list",
+    "stream": False,
+    "temperature": 0.7
+}
+
+response = requests.post(url, json=data, headers=headers)
+result = response.json()
+
+if result.get("success"):
+    print(result["data"]["content"])
+else:
+    print(f"Error: {result.get('error_message')}")</pre>
+
+        <h3>JavaScript/TypeScript Example</h3>
+        <pre>const response = await fetch('http://localhost:8000/api/v1/ai-content/local-model-generate', {
+    method: 'POST',
+    headers: {
+        'Authorization': 'Bearer YOUR_TOKEN',
+        'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+        query: 'Write a hello world program',
+        stream: false
+    })
+});
+
+const result = await response.json();
+
+if (result.success) {
+    console.log(result.data.content);
+} else {
+    console.error('Error:', result.error_message);
+}</pre>
+
+        <h2>Integration with OpenAI Service</h2>
+        <p>The local GPT-2 model is integrated into the OpenAI service, allowing local models to be used 
+        alongside cloud-based AI providers. The endpoint uses <code>OpenAIService.generate_local_openai_model()</code> 
+        which internally uses OllamaService to communicate with the local Ollama instance.</p>
+
+        <h2>Model Information</h2>
+        <div class="info">
+            <ul>
+                <li><strong>Model Name:</strong> gpt2-q8_0</li>
+                <li><strong>Model File:</strong> gpt2-q8_0.gguf</li>
+                <li><strong>Provider:</strong> OpenAI (via Ollama)</li>
+                <li><strong>Initialization:</strong> The model is automatically created in Ollama when Docker Compose starts</li>
+            </ul>
+        </div>
+
+        <h2>Changelog</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Version</th>
+                    <th>Date</th>
+                    <th>Changes</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>2.0.0</td>
+                    <td>2025-10-31</td>
+                    <td>Updated to use GPT-2 model (gpt2-q8_0) via OpenAI service, removed Gemma model support</td>
+                </tr>
+                <tr>
+                    <td>1.0.0</td>
+                    <td>2025-01-XX</td>
+                    <td>Initial implementation of local model generation API with Ollama integration</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</body>
+</html>
+

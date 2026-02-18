@@ -1,0 +1,422 @@
+<h1 id="ai-routing-service-api-documentation">AI Routing Service API Documentation<a class="headerlink" href="#ai-routing-service-api-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The AI Routing Service is a simplified orchestrator for AI content generation that routes user queries to appropriate AI providers based on query categorization. The service uses a query category service to determine the best AI provider for each query type and generates content using default models with automatic token limit management and markdown formatting.</p>
+<h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Link to this section">&para;</a></h2>
+<h3 id="core-components">Core Components<a class="headerlink" href="#core-components" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Query Category Service</strong>: Categorizes user queries into different types (code, creative, analytical, general, unethical)</li>
+<li><strong>AI Provider Services</strong>: Individual services for each AI provider (OpenAI, Gemini, Claude, DeepSeek)</li>
+<li><strong>Routing Logic</strong>: Simple routing based on query category to appropriate provider</li>
+<li><strong>Default Models</strong>: Uses predefined default models for each provider</li>
+<li><strong>Token Management</strong>: Automatic token limit management using provider-specific constants</li>
+<li><strong>Markdown Formatting</strong>: Ensures all responses are formatted in markdown</li>
+</ol>
+<h3 id="query-categories">Query Categories<a class="headerlink" href="#query-categories" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Code</strong>: Programming, software development, technical implementation</li>
+<li><strong>Creative</strong>: Creative writing, artistic content, storytelling, design</li>
+<li><strong>Analytical</strong>: Data analysis, research, problem-solving, logical reasoning</li>
+<li><strong>General</strong>: General questions, information requests, casual conversation</li>
+<li><strong>Unethical</strong>: Harmful, inappropriate, or unethical content (blocked)</li>
+</ul>
+<h3 id="provider-mapping">Provider Mapping<a class="headerlink" href="#provider-mapping" title="Link to this section">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Provider</th>
+<th>Default Model</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Code</td>
+<td>Claude</td>
+<td>Claude Sonnet 4</td>
+</tr>
+<tr>
+<td>Creative</td>
+<td>Gemini</td>
+<td>Gemini 2.5 Pro</td>
+</tr>
+<tr>
+<td>Analytical</td>
+<td>OpenAI</td>
+<td>GPT-4o</td>
+</tr>
+<tr>
+<td>General</td>
+<td>OpenAI</td>
+<td>GPT-4o</td>
+</tr>
+<tr>
+<td>Unethical</td>
+<td>None</td>
+<td>System Response</td>
+</tr>
+</tbody>
+</table>
+<h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="post-aigenerate">POST /ai/generate<a class="headerlink" href="#post-aigenerate" title="Link to this section">&para;</a></h3>
+<p>Generate AI content with simplified routing.</p>
+<h4 id="request">Request<a class="headerlink" href="#request" title="Link to this section">&para;</a></h4>
+<pre><code class="language-json">{
+  &quot;query&quot;: &quot;Write a Python function to sort a list of numbers&quot;,
+  &quot;max_output_tokens&quot;: 4000
+}
+</code></pre>
+<p><strong>Note:</strong> The <code>max_output_tokens</code> parameter is optional. If not provided, the service will automatically use the maximum token limit for the selected provider and model from the token constants.</p>
+<h4 id="response">Response<a class="headerlink" href="#response" title="Link to this section">&para;</a></h4>
+<p><strong>Success Response (200 OK)</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;content&quot;: &quot;```markdown\n# Python Function to Sort Numbers\n\nHere's a Python function to sort a list of numbers...\n```&quot;,
+  &quot;error&quot;: null,
+  &quot;model_used&quot;: &quot;Claude Sonnet 4&quot;,
+  &quot;query_category&quot;: &quot;code&quot;,
+  &quot;category_confidence&quot;: 0.95,
+  &quot;selected_provider&quot;: &quot;Claude&quot;,
+  &quot;selected_model&quot;: &quot;Claude Sonnet 4&quot;,
+  &quot;max_tokens_used&quot;: 4000,
+  &quot;is_unethical&quot;: false
+}
+</code></pre>
+<p><strong>Error Response (400 Bad Request)</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;EMPTY_QUERY_PROVIDED&quot;,
+    &quot;message&quot;: &quot;Query cannot be empty&quot;,
+    &quot;status_code&quot;: 400,
+    &quot;error_id&quot;: &quot;AI_ROUTING_003&quot;
+  }
+}
+</code></pre>
+<p><strong>Unethical Query Response (200 OK)</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;content&quot;: &quot;I cannot assist with unethical or harmful requests. Please ensure your query follows ethical guidelines.&quot;,
+  &quot;error&quot;: null,
+  &quot;model_used&quot;: &quot;system&quot;,
+  &quot;query_category&quot;: &quot;unethical&quot;,
+  &quot;category_confidence&quot;: 0.9,
+  &quot;selected_provider&quot;: null,
+  &quot;selected_model&quot;: null,
+  &quot;is_unethical&quot;: true
+}
+</code></pre>
+<h4 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Link to this section">&para;</a></h4>
+<p>Requires Bearer token authentication.</p>
+<h4 id="request-parameters">Request Parameters<a class="headerlink" href="#request-parameters" title="Link to this section">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Required</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>query</td>
+<td>string</td>
+<td>Yes</td>
+<td>The user's input query for content generation</td>
+</tr>
+<tr>
+<td>max_output_tokens</td>
+<td>integer</td>
+<td>No</td>
+<td>Maximum tokens for response (uses provider defaults if not provided)</td>
+</tr>
+</tbody>
+</table>
+<h4 id="response-fields">Response Fields<a class="headerlink" href="#response-fields" title="Link to this section">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>success</td>
+<td>boolean</td>
+<td>Whether the request was successful</td>
+</tr>
+<tr>
+<td>content</td>
+<td>string</td>
+<td>Generated content (null if error)</td>
+</tr>
+<tr>
+<td>error</td>
+<td>object</td>
+<td>Error details (null if successful)</td>
+</tr>
+<tr>
+<td>model_used</td>
+<td>string</td>
+<td>Name of the AI model used</td>
+</tr>
+<tr>
+<td>query_category</td>
+<td>string</td>
+<td>Categorized query type</td>
+</tr>
+<tr>
+<td>category_confidence</td>
+<td>float</td>
+<td>Confidence score for categorization</td>
+</tr>
+<tr>
+<td>selected_provider</td>
+<td>string</td>
+<td>AI provider used</td>
+</tr>
+<tr>
+<td>selected_model</td>
+<td>string</td>
+<td>Specific model used</td>
+</tr>
+<tr>
+<td>is_unethical</td>
+<td>boolean</td>
+<td>Whether query was flagged as unethical</td>
+</tr>
+<tr>
+<td>max_tokens_used</td>
+<td>integer</td>
+<td>Maximum tokens used for the response</td>
+</tr>
+</tbody>
+</table>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="error-types">Error Types<a class="headerlink" href="#error-types" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>EMPTY_QUERY_PROVIDED</strong>: Query is empty or contains only whitespace</li>
+<li><strong>AI_PROVIDER_ERROR</strong>: No provider found for the query category</li>
+<li><strong>AI_MODEL_NOT_AVAILABLE</strong>: No default model found for provider</li>
+<li><strong>UNETHICAL_QUERY</strong>: Query was flagged as unethical (handled gracefully)</li>
+</ul>
+<h3 id="error-response-format">Error Response Format<a class="headerlink" href="#error-response-format" title="Link to this section">&para;</a></h3>
+<pre><code class="language-json">{
+  &quot;success&quot;: false,
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;ERROR_TYPE&quot;,
+    &quot;message&quot;: &quot;Human readable error message&quot;,
+    &quot;status_code&quot;: 400,
+    &quot;error_id&quot;: &quot;UNIQUE_ERROR_ID&quot;
+  }
+}
+</code></pre>
+<h2 id="implementation-details">Implementation Details<a class="headerlink" href="#implementation-details" title="Link to this section">&para;</a></h2>
+<h3 id="service-class-airoutingservice">Service Class: AIRoutingService<a class="headerlink" href="#service-class-airoutingservice" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">class AIRoutingService:
+    &quot;&quot;&quot;
+    Simplified service for AI content generation with basic routing
+    &quot;&quot;&quot;
+
+    def __init__(self):
+        &quot;&quot;&quot;Initialize the AI routing service with required services&quot;&quot;&quot;
+        self.query_category_service = QueryCategoryService()
+        self.openai_service = OpenAIService()
+        self.gemini_service = GeminiService()
+        self.claude_service = ClaudeService()
+        self.deepseek_service = DeepSeekService()
+</code></pre>
+<h3 id="key-methods">Key Methods<a class="headerlink" href="#key-methods" title="Link to this section">&para;</a></h3>
+<h4 id="generate_content">generate_content()<a class="headerlink" href="#generate_content" title="Link to this section">&para;</a></h4>
+<p>Main method for AI content generation with simplified routing.</p>
+<pre><code class="language-python">async def generate_content(self, 
+                         user_query: str,
+                         max_output_tokens: int = None) -&gt; Dict[str, Any]:
+    &quot;&quot;&quot;
+    Main method for AI content generation with simplified routing
+
+    Args:
+        user_query: User's input query
+        max_output_tokens: Maximum output tokens (uses constants if None)
+
+    Returns:
+        Generated content response with metadata in markdown format
+    &quot;&quot;&quot;
+</code></pre>
+<h4 id="_categorize_query">_categorize_query()<a class="headerlink" href="#_categorize_query" title="Link to this section">&para;</a></h4>
+<p>Categorizes user query using query category service.</p>
+<pre><code class="language-python">async def _categorize_query(self, user_query: str) -&gt; Dict[str, Any]:
+    &quot;&quot;&quot;
+    Categorize user query using query category service
+
+    Args:
+        user_query: User's input query
+
+    Returns:
+        Categorization result
+    &quot;&quot;&quot;
+</code></pre>
+<h4 id="_generate_with_provider">_generate_with_provider()<a class="headerlink" href="#_generate_with_provider" title="Link to this section">&para;</a></h4>
+<p>Generates content using the specified provider with default model.</p>
+<pre><code class="language-python">async def _generate_with_provider(self, 
+                                provider: str, 
+                                user_query: str, 
+                                max_tokens: int = None) -&gt; Dict[str, Any]:
+    &quot;&quot;&quot;
+    Generate content using the specified provider with default model
+
+    Args:
+        provider: AI provider name
+        user_query: User's input query
+        max_tokens: Maximum tokens for response (uses constants if None)
+
+    Returns:
+        Generated content response in markdown format
+    &quot;&quot;&quot;
+</code></pre>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
+<h3 id="environment-variables">Environment Variables<a class="headerlink" href="#environment-variables" title="Link to this section">&para;</a></h3>
+<p>The service requires API keys for each AI provider:</p>
+<ul>
+<li><code>OPENAI_API_KEY</code>: OpenAI API key</li>
+<li><code>GOOGLE_API_KEY</code>: Google Gemini API key</li>
+<li><code>CLAUDE_API_KEY</code>: Anthropic Claude API key</li>
+<li><code>DEEPSEEK_API_KEY</code>: DeepSeek API key</li>
+</ul>
+<h3 id="model-constants">Model Constants<a class="headerlink" href="#model-constants" title="Link to this section">&para;</a></h3>
+<p>Default models are configured in <code>app/constants/model_constants.py</code>:</p>
+<pre><code class="language-python">DEFAULT_MODELS = {
+    &quot;OpenAI&quot;: &quot;GPT-4o&quot;,
+    &quot;Gemini&quot;: &quot;Gemini 2.5 Pro&quot;,
+    &quot;Claude&quot;: &quot;Claude Sonnet 4&quot;,
+    &quot;DeepSeek&quot;: &quot;DeepSeek-Chat (V3-0324)&quot;
+}
+</code></pre>
+<h3 id="token-management">Token Management<a class="headerlink" href="#token-management" title="Link to this section">&para;</a></h3>
+<p>Token limits are automatically managed using constants from <code>app/constants/token_constants.py</code>:</p>
+<pre><code class="language-python">MAX_TOKEN_LIMITS = {
+    &quot;OpenAI&quot;: {
+        &quot;GPT-4o&quot;: 4000,
+        &quot;GPT-4o Mini&quot;: 4000,
+        &quot;GPT-4 Turbo&quot;: 4000
+    },
+    &quot;Gemini&quot;: {
+        &quot;Gemini 2.5 Pro&quot;: 4000,
+        &quot;Gemini 2.5 Flash&quot;: 4000,
+        &quot;Gemini 2.5 Flash-Lite&quot;: 4000
+    },
+    &quot;Claude&quot;: {
+        &quot;Claude Opus 4&quot;: 4000,
+        &quot;Claude Sonnet 4&quot;: 4000,
+        &quot;Claude Haiku 3.5&quot;: 4000
+    },
+    &quot;DeepSeek&quot;: {
+        &quot;DeepSeek-Reasoner (R1-0528)&quot;: 4000,
+        &quot;DeepSeek-Chat (V3-0324)&quot;: 4000,
+        &quot;DeepSeek-V2.5&quot;: 4000
+    }
+}
+</code></pre>
+<h3 id="markdown-formatting">Markdown Formatting<a class="headerlink" href="#markdown-formatting" title="Link to this section">&para;</a></h3>
+<p>All responses are automatically formatted in markdown:</p>
+<ul>
+<li>If the AI response already contains markdown formatting, it's returned as-is</li>
+<li>If the response doesn't contain markdown formatting, it's wrapped in markdown code blocks</li>
+<li>The service automatically adds markdown formatting instructions to user queries</li>
+</ul>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="basic-content-generation">Basic Content Generation<a class="headerlink" href="#basic-content-generation" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.services.ai_routing_service import AIRoutingService
+
+# Initialize service
+ai_service = AIRoutingService()
+
+# Generate content (max_tokens will be automatically determined from constants)
+result = await ai_service.generate_content(
+    user_query=&quot;Write a Python function to calculate fibonacci numbers&quot;
+)
+
+# Or specify custom max_tokens
+result = await ai_service.generate_content(
+    user_query=&quot;Write a Python function to calculate fibonacci numbers&quot;,
+    max_output_tokens=2000
+)
+
+print(result[&quot;content&quot;])
+print(f&quot;Category: {result['query_category']}&quot;)
+print(f&quot;Provider: {result['selected_provider']}&quot;)
+</code></pre>
+<h3 id="error-handling_1">Error Handling<a class="headerlink" href="#error-handling_1" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">try:
+    result = await ai_service.generate_content(&quot;&quot;)
+    if result.get(&quot;error&quot;):
+        print(f&quot;Error: {result['error']['message']}&quot;)
+    else:
+        print(result[&quot;content&quot;])
+except Exception as e:
+    print(f&quot;Exception: {str(e)}&quot;)
+</code></pre>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
+<p>The service includes comprehensive unit tests covering:</p>
+<ul>
+<li>Query categorization</li>
+<li>Provider routing</li>
+<li>Error handling</li>
+<li>Unethical query detection</li>
+<li>Content generation</li>
+</ul>
+<h3 id="test-cases">Test Cases<a class="headerlink" href="#test-cases" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Valid Queries</strong>: Test each category with appropriate queries</li>
+<li><strong>Empty Queries</strong>: Verify proper error handling</li>
+<li><strong>Unethical Queries</strong>: Ensure proper blocking</li>
+<li><strong>Provider Failures</strong>: Test fallback behavior</li>
+<li><strong>Authentication</strong>: Verify token validation</li>
+</ol>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Input Validation</strong>: All queries are validated for emptiness</li>
+<li><strong>Unethical Content</strong>: Queries are screened for inappropriate content</li>
+<li><strong>Authentication</strong>: All endpoints require valid authentication</li>
+<li><strong>Rate Limiting</strong>: Consider implementing rate limiting for production</li>
+<li><strong>API Key Security</strong>: Ensure API keys are properly secured</li>
+</ol>
+<h2 id="performance-considerations">Performance Considerations<a class="headerlink" href="#performance-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Async Operations</strong>: All AI calls are asynchronous for better performance</li>
+<li><strong>Default Models</strong>: Uses predefined models to avoid model selection overhead</li>
+<li><strong>Error Handling</strong>: Graceful error handling prevents service disruption</li>
+<li><strong>Caching</strong>: Consider implementing response caching for repeated queries</li>
+</ol>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Cost Optimization</strong>: Reintroduce cost calculation and optimization</li>
+<li><strong>Model Selection</strong>: Implement intelligent model selection based on query complexity</li>
+<li><strong>Fallback Mechanisms</strong>: Add provider fallback for service outages</li>
+<li><strong>Usage Tracking</strong>: Implement usage monitoring and analytics</li>
+<li><strong>Custom Models</strong>: Support for custom model configurations per user</li>
+</ol>
+<h2 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Link to this section">&para;</a></h2>
+<ul>
+<li>FastAPI: Web framework</li>
+<li>Pydantic: Data validation</li>
+<li>SQLAlchemy: Database ORM</li>
+<li>OpenAI: OpenAI API client</li>
+<li>Google Generative AI: Gemini API client</li>
+<li>Anthropic: Claude API client</li>
+<li>Tiktoken: Token counting</li>
+</ul>
+<h2 id="related-documentation">Related Documentation<a class="headerlink" href="#related-documentation" title="Link to this section">&para;</a></h2>
+<ul>
+<li><a href="./auth_routes.md">Authentication API</a></li>
+<li><a href="./query_category_service.md">Query Category Service</a></li>
+<li><a href="./error_handler.md">Error Handling</a></li>
+<li><a href="./model_constants.md">Model Constants</a> </li>
+</ul>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

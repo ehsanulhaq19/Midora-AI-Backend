@@ -5,16 +5,18 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.models.verify_token import VERIFY_TOKEN_TYPES
-from app.models.user import User
+from app.models.user import User, USER_TYPE_USER
 from app.repositories.user_repository import UserRepository
+from app.repositories.role_repository import RoleRepository
 from app.services.otp_service import OTPService
 from app.services.uuid_service import uuid_service
-from app.schemas.user import UserCreate, UserLogin, Token, RefreshToken
-from app.utils.error_handler import (
+from app.schemas.user import UserCreate, UserLogin, Token, RefreshToken, EmailCheckRequest, EmailCheckResponse
+from app.utils.response_handler import (
     handle_validation_error, 
     handle_authentication_error, 
     handle_verification_error,
-    handle_email_service_error
+    handle_email_service_error,
+    create_error_response
 )
 from app.constants.error_types import (
     ERROR_EMAIL_ALREADY_REGISTERED,
@@ -27,7 +29,9 @@ from app.constants.error_types import (
     ERROR_INVALID_INPUT,
     ERROR_PASSWORD_TOO_WEAK,
     ERROR_EMAIL_NOT_FOUND,
-    ERROR_PASSWORD_RESET_FAILED
+    ERROR_PASSWORD_RESET_FAILED,
+    ERROR_INSUFFICIENT_PERMISSIONS,
+    ERROR_ADMIN_ACCESS_REQUIRED
 )
 import hashlib
 from app.schemas.otp import OTPVerificationRequest
@@ -51,6 +55,7 @@ class AuthService:
         """
         self.db = db
         self.user_repository = UserRepository(db)
+        self.role_repository = RoleRepository(db)
         self.otp_service = OTPService(db)
 
     def create_access_token(self, data: dict, expires_delta: Optional[timedelta] = None) -> str:
@@ -144,7 +149,7 @@ class AuthService:
             "is_verified": user.is_verified
         }
             
-    def register_user(self, user_data: UserCreate) -> Union[Dict[str, Any], Dict[str, Any]]:
+    def register_user(self, user_data: UserCreate) -> Dict[str, Any]:
         """
         Register a new user and send verification OTP.
         
@@ -152,10 +157,10 @@ class AuthService:
             user_data: User registration data
             
         Returns:
-            dict or error response: Registration response with encoded UUID or error response
+            dict: Registration response with encoded UUID or error response
         """
         if self.user_repository.get_user_by_email(user_data.email):
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_EMAIL_ALREADY_REGISTERED,
                 error_id="REG_001"
             )
@@ -168,6 +173,33 @@ class AuthService:
         user_data.first_name = user_data.first_name.title() if user_data.first_name else ""
         user_data.last_name = user_data.last_name.title() if user_data.last_name else ""
         user = self.user_repository.create_user(user_data)
+        
+        # Create free plan subscription for new user
+        from app.repositories.subscription_plan_repository import SubscriptionPlanRepository
+        from app.repositories.subscription_repository import SubscriptionRepository
+        from app.models.subscription import SubscriptionStatus, BillingCycle
+        from app.schemas.subscription import SubscriptionCreate
+        from datetime import datetime, timedelta
+        
+        plan_repo = SubscriptionPlanRepository(self.db)
+        subscription_repo = SubscriptionRepository(self.db)
+        
+        free_plan = plan_repo.get_plan_by_name("Free")
+        if free_plan:
+            current_time = datetime.utcnow()
+            free_subscription_data = SubscriptionCreate(
+                user_id=user.id,
+                plan_id=free_plan.id,
+                status=SubscriptionStatus.ACTIVE.value,
+                billing_cycle=BillingCycle.MONTHLY.value,
+                current_period_start=current_time,
+                current_period_end=current_time + timedelta(days=365),  # Free plan can be long term
+                cancel_at_period_end=False,
+                canceled_at=None,
+                stripe_subscription_id=None,
+                stripe_customer_id=None
+            )
+            subscription_repo.create_subscription(free_subscription_data)
         
         otp_sent = self.otp_service.generate_and_send_otp(
             user_email=user.email,
@@ -182,18 +214,21 @@ class AuthService:
             )
         
         return {
-            "uuid": uuid_service.encode_uuid(user.uuid),
-            "email": user.email,
-            "username": user.username,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-            "is_active": user.is_active,
-            "is_verified": user.is_verified,
-            "created_at": user.created_at.isoformat() if user.created_at else None,
-            "message": "Registration successful. Please check your email for verification code."
+            "success": True,
+            "data": {
+                "uuid": uuid_service.encode_uuid(user.uuid),
+                "email": user.email,
+                "username": user.username,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "is_active": user.is_active,
+                "is_verified": user.is_verified,
+                "created_at": user.created_at.isoformat() if user.created_at else None,
+                "message": "Registration successful. Please check your email for verification code."
+            }
         }
 
-    def login_user(self, user_data: UserLogin) -> Union[Token, Dict[str, Any]]:
+    def login_user(self, user_data: UserLogin) -> Dict[str, Any]:
         """
         Login user and return access and refresh tokens.
         
@@ -201,27 +236,33 @@ class AuthService:
             user_data: User login credentials
             
         Returns:
-            Token or error response: Access and refresh tokens or error response
+            dict: Access and refresh tokens or error response
         """
         user_info = self.authenticate_user(user_data.email, user_data.password)
         
         if not user_info:
-            return handle_authentication_error(
+            return create_error_response(
                 error_type=ERROR_INVALID_CREDENTIALS,
                 error_id="LOGIN_001"
             )
 
         user = self.user_repository.get_user_by_id(user_info["id"])
         if not user.is_active:
-            return handle_authentication_error(
+            return create_error_response(
                 error_type=ERROR_ACCOUNT_DISABLED,
                 error_id="LOGIN_002"
             )
 
         if not user.is_verified:
-            return handle_verification_error(
+            return create_error_response(
                 error_type=ERROR_NOT_VERIFIED_USER,
                 error_id="LOGIN_003"
+            )
+
+        if user.user_type != USER_TYPE_USER:
+            return create_error_response(
+                error_type=ERROR_INSUFFICIENT_PERMISSIONS,
+                error_id="LOGIN_004"
             )
 
         access_token = self.create_access_token(data={"sub": user.email})
@@ -236,14 +277,17 @@ class AuthService:
         self.user_repository.update_user_tokens(
             user.id, access_token_hash, refresh_token_hash, access_expires, refresh_expires
         )
+        
+        return {
+            "success": True,
+            "data": {
+                "access_token": access_token,
+                "refresh_token": refresh_token,
+                "token_type": "bearer"
+            }
+        }
 
-        return Token(
-            access_token=access_token,
-            refresh_token=refresh_token,
-            token_type="bearer"
-        )
-
-    def refresh_access_token(self, refresh_token_data: RefreshToken) -> Union[Token, Dict[str, Any]]:
+    def refresh_access_token(self, refresh_token_data: RefreshToken) -> Dict[str, Any]:
         """
         Refresh access token using refresh token.
         
@@ -251,18 +295,18 @@ class AuthService:
             refresh_token_data: Refresh token data
             
         Returns:
-            Token or error response: New access and refresh tokens or error response
+            dict: New access and refresh tokens or error response
         """
         payload = self.verify_token(refresh_token_data.refresh_token)
         if not payload:
-            return handle_authentication_error(
+            return create_error_response(
                 error_type=ERROR_INVALID_TOKEN,
                 error_id="REFRESH_001"
             )
 
         email = payload.get("sub")
         if not email:
-            return handle_authentication_error(
+            return create_error_response(
                 error_type=ERROR_INVALID_TOKEN,
                 error_id="REFRESH_002"
             )
@@ -271,7 +315,7 @@ class AuthService:
         user = self.user_repository.get_user_by_refresh_token(refresh_token_hash)
         
         if not user:
-            return handle_authentication_error(
+            return create_error_response(
                 error_type=ERROR_INVALID_TOKEN,
                 error_id="REFRESH_003"
             )
@@ -289,13 +333,16 @@ class AuthService:
             user.id, new_access_token_hash, new_refresh_token_hash, access_expires, refresh_expires
         )
 
-        return Token(
-            access_token=new_access_token,
-            refresh_token=new_refresh_token,
-            token_type="bearer"
-        )
+        return {
+            "success": True,
+            "data": {
+                "access_token": new_access_token,
+                "refresh_token": new_refresh_token,
+                "token_type": "bearer"
+            }
+        }
 
-    def logout_user(self, access_token: str) -> Union[bool, Dict[str, Any]]:
+    def logout_user(self, access_token: str) -> Dict[str, Any]:
         """
         Logout user by clearing tokens.
         
@@ -303,30 +350,43 @@ class AuthService:
             access_token: User's access token
             
         Returns:
-            bool or error response: True if logout successful or error response
+            dict: Success response or error response
         """
         payload = self.verify_token(access_token)
         if not payload:
-            return handle_authentication_error(
+            return create_error_response(
                 error_type=ERROR_INVALID_TOKEN,
                 error_id="LOGOUT_001"
             )
 
         email = payload.get("sub")
         if not email:
-            return handle_authentication_error(
+            return create_error_response(
                 error_type=ERROR_INVALID_TOKEN,
                 error_id="LOGOUT_002"
             )
 
         user = self.user_repository.get_user_by_email(email)
         if not user:
-            return handle_authentication_error(
+            return create_error_response(
                 error_type=ERROR_USER_NOT_FOUND,
                 error_id="LOGOUT_003"
             )
 
-        return self.user_repository.clear_user_tokens(user.id)
+        success = self.user_repository.clear_user_tokens(user.id)
+        if success:
+            return {
+                "success": True,
+                "data": {
+                    "message": "Successfully logged out"
+                }
+            }
+        else:
+            return create_error_response(
+                error_type=ERROR_INTERNAL_SERVER_ERROR,
+                custom_message="Failed to logout user",
+                error_id="LOGOUT_004"
+            )
 
     def get_current_user(self, access_token: str) -> Optional[dict]:
         """
@@ -359,7 +419,103 @@ class AuthService:
             "last_name": user.last_name,
             "is_active": user.is_active,
             "is_verified": user.is_verified,
-        } 
+        }
+
+    def get_current_user_with_roles(self, access_token: str) -> Optional[dict]:
+        """
+        Get current user from access token with role information.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information with roles if valid, None otherwise
+        """
+        user_info = self.get_current_user(access_token)
+        if not user_info:
+            return None
+        
+        # Get user roles
+        roles = self.role_repository.get_user_role_names(user_info["id"])
+        user_info["roles"] = roles
+        
+        return user_info
+
+    def authenticate_and_authorize(self, access_token: str, required_roles: list = None) -> Optional[dict]:
+        """
+        Authenticate user and check authorization for specific roles.
+        
+        Args:
+            access_token: User's access token
+            required_roles: List of required roles (optional)
+            
+        Returns:
+            Optional[dict]: User information with roles if authorized, None otherwise
+        """
+        user_info = self.get_current_user_with_roles(access_token)
+        if not user_info:
+            return None
+        
+        # If no specific roles required, return user info
+        if not required_roles:
+            return user_info
+        
+        # Check if user has any of the required roles
+        user_roles = user_info.get("roles", [])
+        has_required_role = any(role in user_roles for role in required_roles)
+        
+        if not has_required_role:
+            return None
+        
+        return user_info
+
+    def require_admin_access(self, access_token: str) -> Optional[dict]:
+        """
+        Authenticate user and require admin role access.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information if admin, None otherwise
+        """
+        return self.authenticate_and_authorize(access_token, required_roles=["admin"])
+
+    def require_user_access(self, access_token: str) -> Optional[dict]:
+        """
+        Authenticate user and require user role access.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information if user, None otherwise
+        """
+        return self.authenticate_and_authorize(access_token, required_roles=["user"])
+
+    def require_admin_or_user_access(self, access_token: str) -> Optional[dict]:
+        """
+        Authenticate user and require either admin or user role access.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information if admin or user, None otherwise
+        """
+        return self.authenticate_and_authorize(access_token, required_roles=["admin", "user"])
+
+    def require_authenticated_user(self, access_token: str) -> Optional[dict]:
+        """
+        Authenticate user without role restrictions.
+        
+        Args:
+            access_token: User's access token
+            
+        Returns:
+            Optional[dict]: User information if authenticated, None otherwise
+        """
+        return self.get_current_user_with_roles(access_token)
 
     def validate_password(self, password: str) -> Union[bool, Dict[str, Any]]:
         """
@@ -379,28 +535,28 @@ class AuthService:
             bool or error response: True if password is valid, error response otherwise
         """
         if len(password) < 8:
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_PASSWORD_TOO_WEAK,
                 custom_message="Password must be at least 8 characters long",
                 error_id="PWD_001"
             )
         
         if not any(c.isupper() for c in password):
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_PASSWORD_TOO_WEAK,
                 custom_message="Password must contain at least one uppercase letter",
                 error_id="PWD_002"
             )
         
         if not any(c.islower() for c in password):
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_PASSWORD_TOO_WEAK,
                 custom_message="Password must contain at least one lowercase letter",
                 error_id="PWD_003"
             )
         
         if not any(c.isdigit() for c in password):
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_PASSWORD_TOO_WEAK,
                 custom_message="Password must contain at least one digit",
                 error_id="PWD_004"
@@ -408,7 +564,7 @@ class AuthService:
         
         special_chars = "!@#$%^&*()_+-=[]{}|;:,.<>?"
         if not any(c in special_chars for c in password):
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_PASSWORD_TOO_WEAK,
                 custom_message=f"Password must contain at least one special character ({special_chars})",
                 error_id="PWD_005"
@@ -416,7 +572,36 @@ class AuthService:
         
         return True
 
-    def forgot_password(self, email: str) -> Union[Dict[str, Any], Dict[str, Any]]:
+    def check_email_exists(self, email: str) -> Dict[str, Any]:
+        """
+        Check if email already exists in the system.
+        
+        Args:
+            email: Email address to check
+            
+        Returns:
+            dict: Response indicating if email exists or not
+        """
+        email_exists = self.user_repository.check_email_exists(email)
+        
+        if email_exists:
+            return {
+                "success": True,
+                "data": {
+                    "exists": True,
+                    "message": "Email already exists in the system"
+                }
+            }
+        else:
+            return {
+                "success": True,
+                "data": {
+                    "exists": False,
+                    "message": "Email is available for registration"
+                }
+            }
+
+    def forgot_password(self, email: str) -> Dict[str, Any]:
         """
         Initiate forgot password process by sending OTP to user's email.
         
@@ -424,11 +609,11 @@ class AuthService:
             email: User's email address
             
         Returns:
-            dict or error response: Success response or error response
+            dict: Success response or error response
         """
         user = self.user_repository.get_user_by_email(email)
         if not user:
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_EMAIL_NOT_FOUND,
                 error_id="FP_001"
             )
@@ -439,17 +624,20 @@ class AuthService:
         )
         
         if not otp_sent:
-            return handle_email_service_error(
+            return create_error_response(
                 error_type=ERROR_EMAIL_SEND_FAILED,
                 error_id="FP_002"
             )
         
         return {
-            "message": "Password reset code has been sent to your email address.",
-            "email": user.email
+            "success": True,
+            "data": {
+                "message": "Password reset code has been sent to your email address.",
+                "email": user.email
+            }
         }
 
-    def reset_password(self, email: str, otp_code: str, new_password: str) -> Union[Dict[str, Any], Dict[str, Any]]:
+    def reset_password(self, email: str, otp_code: str, new_password: str) -> Dict[str, Any]:
         """
         Reset user password using OTP verification.
         
@@ -459,11 +647,11 @@ class AuthService:
             new_password: New password to set
             
         Returns:
-            dict or error response: Success response or error response
+            dict: Success response or error response
         """
         user = self.user_repository.get_user_by_email(email)
         if not user:
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_USER_NOT_FOUND,
                 error_id="RP_001"
             )
@@ -480,12 +668,15 @@ class AuthService:
         
         success = self.user_repository.update_user_password(user.id, new_password)
         if not success:
-            return handle_validation_error(
+            return create_error_response(
                 error_type=ERROR_PASSWORD_RESET_FAILED,
                 error_id="RP_002"
             )
         
         return {
-            "message": "Password has been successfully reset.",
-            "email": user.email
+            "success": True,
+            "data": {
+                "message": "Password has been successfully reset.",
+                "email": user.email
+            }
         } 

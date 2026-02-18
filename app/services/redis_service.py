@@ -1,7 +1,7 @@
 import redis
 import json
 from typing import Optional, Any, Union, Dict
-from app.utils.error_handler import handle_database_error
+from app.utils.response_handler import handle_database_error
 from app.constants.error_types import (
     ERROR_REDIS_CONNECTION_FAILED,
     ERROR_REDIS_SET_FAILED,

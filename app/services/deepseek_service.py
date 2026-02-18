@@ -1,12 +1,12 @@
 """
 DeepSeek Service
-Handles communication with DeepSeek API for content generation and fallback scenarios
+Handles communication with DeepSeek API for content generation using LLM service
 """
 
-from openai import AsyncOpenAI
-from typing import Dict, Any, Optional, List
-from app.core.config import settings
-from app.constants.model_constants import DEEPSEEK_MODELS, DEFAULT_MODELS, FALLBACK_MODELS
+from typing import Dict, Any, Optional, List, AsyncGenerator
+# DeepSeek Service uses database service for all model and provider data
+from app.services.ai_models_database_service import AiModelsDatabaseService
+from app.constants.token_constants import DEFAULT_MAX_TOKENS, DEFAULT_TEMPERATURE
 from app.constants.error_types import (
     ERROR_INVALID_MODEL, 
     ERROR_AI_PROVIDER_ERROR,
@@ -15,19 +15,28 @@ from app.constants.error_types import (
     ERROR_AI_REQUEST_FAILED
 )
 from app.constants.error_messages import ERROR_MESSAGES
+from app.services.llm_service import LLMService
+from app.services.ollama_service import OllamaService
+from app.constants.prompts import MARKDOWN_RESPONSE_FORMAT_PROMPT
+
+LOCAL_DEEPSEEK_MODEL_NAME = "deepseek-coder:1.3b-base-q4_k_m"
 
 
 class DeepSeekService:
     """
-    Service for interacting with DeepSeek API
+    Service for interacting with DeepSeek API using LLM service
     """
     
-    def __init__(self):
-        """Initialize DeepSeek service with API configuration"""
-        self.client = AsyncOpenAI(
-            api_key=settings.deepseek_api_key,
-            base_url="https://api.deepseek.com"
-        )
+    def __init__(self, db_session=None):
+        """
+        Initialize DeepSeek service with LLM service
+        
+        Args:
+            db_session: SQLAlchemy database session for model/provider data
+        """
+        self.db_session = db_session
+        self.llm_service = LLMService(db_session)
+        self.provider = "DeepSeek"
         
     def _validate_model(self, model_name: str) -> bool:
         """
@@ -39,8 +48,7 @@ class DeepSeekService:
         Returns:
             True if model is valid, False otherwise
         """
-        valid_models = [model["model_name"] for model in DEEPSEEK_MODELS]
-        return model_name in valid_models
+        return self.llm_service._validate_model(model_name, self.provider)
     
     def _get_model_mapping(self, model_name: str) -> str:
         """
@@ -52,72 +60,68 @@ class DeepSeekService:
         Returns:
             DeepSeek API model name
         """
-        for model in DEEPSEEK_MODELS:
-            if model["model_name"] == model_name:
-                return model["api_model_name"]
-        
-        return DEFAULT_MODELS["DeepSeek"]
+        return self.llm_service._get_model_mapping(model_name, self.provider)
     
     async def _make_api_request(self, 
                               messages: List[Dict[str, str]], 
                               model_name: str,
-                              max_tokens: int = 4000,
-                              temperature: float = 0.7) -> Optional[Dict[str, Any]]:
+                              max_tokens: int = None,
+                              temperature: float = DEFAULT_TEMPERATURE) -> Optional[Dict[str, Any]]:
         """
-        Make API request to DeepSeek
+        Make API request to DeepSeek using LLM service
         
         Args:
             messages: List of message dictionaries
             model_name: Model to use
-            max_tokens: Maximum tokens for response
+            max_tokens: Maximum tokens for response (auto-calculated if None)
             temperature: Response creativity (0-2)
             
         Returns:
             API response or None if error
         """
-        if not settings.deepseek_api_key:
-            return {"error": ERROR_MESSAGES[ERROR_AI_API_KEY_NOT_CONFIGURED]}
-            
-        if not self._validate_model(model_name):
-            return {"error": ERROR_MESSAGES[ERROR_INVALID_MODEL]}
-            
-        api_model = self._get_model_mapping(model_name)
+        if not messages:
+            return {"error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED]}
         
-        try:
-            response = await self.client.chat.completions.create(
-                model=api_model,
-                messages=messages,
-                max_tokens=max_tokens,
-                temperature=temperature
-            )
-            
-            return {
-                "choices": [{"message": {"content": response.choices[0].message.content}}],
-                "usage": {
-                    "prompt_tokens": response.usage.prompt_tokens,
-                    "completion_tokens": response.usage.completion_tokens,
-                    "total_tokens": response.usage.total_tokens
-                }
-            }
-                    
-        except Exception as e:
-            return {"error": ERROR_MESSAGES[ERROR_AI_REQUEST_FAILED]}
+        # Extract the last user message as prompt
+        prompt = ""
+        context_messages = []
+        
+        for message in messages:
+            if message.get("role") == "user":
+                if message == messages[-1]:  # Last message
+                    prompt = message.get("content", "")
+                else:
+                    context_messages.append(message)
+            else:
+                context_messages.append(message)
+        
+        # Use LLM service to generate content
+        return await self.llm_service.generate_content(
+            prompt=prompt,
+            model_name=model_name,
+            provider=self.provider,
+            context_messages=context_messages,
+            max_tokens=max_tokens,
+            temperature=temperature
+        )
     
     async def generate_content(self, 
-                             user_query: str, 
+                             user_query: str,
                              model_name: str = None,
-                             max_tokens: int = 4000,
-                             temperature: float = 0.7,
-                             system_prompt: Optional[str] = None) -> Dict[str, Any]:
+                             max_tokens: int = None,
+                             temperature: float = DEFAULT_TEMPERATURE,
+                             system_prompt: Optional[str] = None,
+                             context_messages: List[Dict[str, str]] = None) -> Dict[str, Any]:
         """
-        Generate content using DeepSeek API
+        Generate content using DeepSeek API with context window support
         
         Args:
             user_query: User's input query
             model_name: Model to use for generation
-            max_tokens: Maximum tokens for response
+            max_tokens: Maximum tokens for response (auto-calculated if None)
             temperature: Response creativity
             system_prompt: Optional system prompt
+            context_messages: List of context messages for conversation
             
         Returns:
             Generated content response
@@ -132,6 +136,7 @@ class DeepSeekService:
         if model_name is None:
             model_name = DEFAULT_MODELS["DeepSeek"]
         
+        # Prepare messages with context
         messages = []
         
         if system_prompt:
@@ -139,6 +144,10 @@ class DeepSeekService:
                 "role": "system",
                 "content": system_prompt
             })
+        
+        # Add context messages if provided
+        if context_messages:
+            messages.extend(context_messages)
         
         messages.append({
             "role": "user",
@@ -161,15 +170,15 @@ class DeepSeekService:
             }
         
         try:
-            content = response["choices"][0]["message"]["content"]
-            usage = response.get("usage", {})
-            
+            # Handle unified LLM service response format
+            content = response["text"]
+            # LLM library doesn't provide detailed token usage
             return {
                 "content": content,
                 "model_used": model_name,
-                "input_tokens": usage.get("prompt_tokens", 0),
-                "output_tokens": usage.get("completion_tokens", 0),
-                "total_tokens": usage.get("total_tokens", 0),
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "total_tokens": 0,
                 "error": None
             }
             
@@ -184,7 +193,8 @@ class DeepSeekService:
                                    user_query: str,
                                    primary_model: str = None,
                                    fallback_model: str = None,
-                                   max_tokens: int = 4000) -> Dict[str, Any]:
+                                   max_tokens: int = None,
+                                   context_messages: List[Dict[str, str]] = None) -> Dict[str, Any]:
         """
         Generate content with fallback model if primary fails
         
@@ -206,14 +216,16 @@ class DeepSeekService:
         result = await self.generate_content(
             user_query=user_query,
             model_name=primary_model,
-            max_tokens=max_tokens
+            max_tokens=max_tokens,
+            context_messages=context_messages
         )
         
         if result.get("error"):
             result = await self.generate_content(
                 user_query=user_query,
                 model_name=fallback_model,
-                max_tokens=max_tokens
+                max_tokens=max_tokens,
+                context_messages=context_messages
             )
             
             if not result.get("error"):
@@ -221,6 +233,67 @@ class DeepSeekService:
                 result["fallback_model"] = fallback_model
         
         return result
+    
+    async def generate_content_stream(self, 
+                                    user_query: str,
+                                    model_name: str = None,
+                                    max_tokens: int = None,
+                                    temperature: float = DEFAULT_TEMPERATURE,
+                                    system_prompt: Optional[str] = None,
+                                    context_messages: List[Dict[str, str]] = None) -> Dict[str, Any]:
+        """
+        Generate content using DeepSeek API with streaming support
+        
+        Args:
+            user_query: User's input query
+            model_name: Model to use for generation
+            max_tokens: Maximum tokens for response (auto-calculated if None)
+            temperature: Response creativity
+            system_prompt: Optional system prompt
+            context_messages: List of context messages for conversation
+            
+        Returns:
+            Streaming content response
+        """
+        if not user_query or not user_query.strip():
+            return {
+                "error": ERROR_MESSAGES[ERROR_EMPTY_QUERY_PROVIDED],
+                "content": None,
+                "model_used": model_name or DEFAULT_MODELS["DeepSeek"]
+            }
+        
+        if model_name is None:
+            model_name = DEFAULT_MODELS["DeepSeek"]
+        
+        combined_system_prompt = MARKDOWN_RESPONSE_FORMAT_PROMPT
+        if system_prompt:
+            combined_system_prompt = f"{system_prompt.strip()}\n\n{MARKDOWN_RESPONSE_FORMAT_PROMPT}"
+        
+        # Use LLM service to generate streaming content
+        response = await self.llm_service.generate_content_stream(
+            prompt=user_query,
+            model_name=model_name,
+            provider=self.provider,
+            context_messages=context_messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            system_prompt=combined_system_prompt
+        )
+        
+        if "error" in response:
+            return {
+                "error": response["error"],
+                "content": None,
+                "model_used": model_name,
+                "details": response.get("details")
+            }
+        
+        return {
+            "stream": response.get("stream"),
+            "model_used": model_name,
+            "provider": self.provider,
+            "error": None
+        }
     
     def get_available_models(self) -> List[Dict[str, Any]]:
         """
@@ -258,4 +331,5 @@ class DeepSeekService:
             key=lambda x: (x.get("input_cost_per_million", 0) + x.get("output_cost_per_million", 0))
         )
         
-        return sorted_models[0] if sorted_models else None 
+        return sorted_models[0] if sorted_models else None
+    

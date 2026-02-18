@@ -129,6 +129,8 @@ class TestAuthService:
         mock_user.id = 1
         mock_user.email = "test@example.com"
         mock_user.is_active = True
+        mock_user.is_verified = True
+        mock_user.user_type = 1  # Regular user type
         
         self.auth_service.authenticate_user = Mock(return_value={"id": 1, "email": "test@example.com", "username": "testuser"})
         self.auth_service.user_repository.get_user_by_id.return_value = mock_user
@@ -162,4 +164,22 @@ class TestAuthService:
         with pytest.raises(HTTPException) as exc_info:
             self.auth_service.login_user(user_data)
         assert exc_info.value.status_code == 401
-        assert "User account is disabled" in str(exc_info.value.detail) 
+        assert "User account is disabled" in str(exc_info.value.detail)
+
+    def test_login_user_restricted_user_type(self):
+        """Test login with restricted user type (bot users cannot login)"""
+        user_data = UserLogin(email="bot@example.com", password="password")
+        mock_user = Mock()
+        mock_user.id = 1
+        mock_user.email = "bot@example.com"
+        mock_user.is_active = True
+        mock_user.is_verified = True
+        mock_user.user_type = 2  # Bot user type
+        
+        self.auth_service.authenticate_user = Mock(return_value={"id": 1, "email": "bot@example.com", "username": "botuser"})
+        self.auth_service.user_repository.get_user_by_id.return_value = mock_user
+        
+        with pytest.raises(HTTPException) as exc_info:
+            self.auth_service.login_user(user_data)
+        assert exc_info.value.status_code == 403
+        assert "You do not have sufficient permissions" in str(exc_info.value.detail) 

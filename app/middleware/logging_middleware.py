@@ -6,8 +6,8 @@ from fastapi import Request, Response, HTTPException
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.services.log_service import log_service
-from app.utils.error_handler import handle_system_error
-from app.constants.error_types import ERROR_INTERNAL_SERVER_ERROR
+from app.utils.response_handler import handle_system_error
+from app.constants.error_types import ERROR_INTERNAL_SERVER_ERROR, ERROR_STATUS_CODES
 
 
 class LoggingMiddleware(BaseHTTPMiddleware):
@@ -94,7 +94,7 @@ class LoggingMiddleware(BaseHTTPMiddleware):
             )
             
             return JSONResponse(
-                status_code=error_response["error"]["status_code"],
+                status_code=ERROR_STATUS_CODES.get(ERROR_INTERNAL_SERVER_ERROR, 500),
                 content=error_response
             )
     

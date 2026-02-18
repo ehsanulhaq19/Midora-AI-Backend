@@ -1,0 +1,91 @@
+<h1 id="email-service-documentation">Email Service Documentation<a class="headerlink" href="#email-service-documentation" title="Link to this section">&para;</a></h1>
+<p>This document describes the email service implementation using SendGrid for the Midora.ai backend.</p>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The email service provides functionality to send emails using SendGrid API. It includes both HTML and plain text email support.</p>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
+<p>The service uses the <code>SENDGRID_API_KEY</code> from the application configuration (<code>app/core/config.py</code>). Make sure this environment variable is set in your <code>.env</code> file:</p>
+<pre><code class="language-env">SENDGRID_API_KEY=your_sendgrid_api_key_here
+</code></pre>
+<h2 id="api-endpoint">API Endpoint<a class="headerlink" href="#api-endpoint" title="Link to this section">&para;</a></h2>
+<h3 id="send-email">Send Email<a class="headerlink" href="#send-email" title="Link to this section">&para;</a></h3>
+<p><strong>Endpoint:</strong> <code>POST /api/v1/email/send</code></p>
+<p><strong>Request Body:</strong></p>
+<pre><code class="language-json">{
+  &quot;to_email&quot;: &quot;recipient@example.com&quot;,
+  &quot;subject&quot;: &quot;Email Subject&quot;,
+  &quot;message&quot;: &quot;Email message content (HTML or plain text)&quot;,
+  &quot;from_email&quot;: &quot;sender@example.com&quot;,  // Optional, defaults to noreply@midora.ai
+  &quot;is_plain_text&quot;: false  // Optional, defaults to false (HTML)
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;message&quot;: &quot;Email sent successfully&quot;,
+  &quot;to_email&quot;: &quot;recipient@example.com&quot;,
+  &quot;subject&quot;: &quot;Email Subject&quot;
+}
+</code></pre>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="html-email">HTML Email<a class="headerlink" href="#html-email" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/email/send&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;to_email&quot;: &quot;user@example.com&quot;,
+    &quot;subject&quot;: &quot;Welcome to Midora.ai&quot;,
+    &quot;message&quot;: &quot;&lt;h1&gt;Welcome!&lt;/h1&gt;&lt;p&gt;Thank you for joining our platform.&lt;/p&gt;&quot;
+  }'
+</code></pre>
+<h3 id="plain-text-email">Plain Text Email<a class="headerlink" href="#plain-text-email" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash">curl -X POST &quot;http://localhost:8000/api/v1/email/send&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{
+    &quot;to_email&quot;: &quot;user@example.com&quot;,
+    &quot;subject&quot;: &quot;Password Reset&quot;,
+    &quot;message&quot;: &quot;Your password has been reset successfully.&quot;,
+    &quot;is_plain_text&quot;: true
+  }'
+</code></pre>
+<h2 id="service-methods">Service Methods<a class="headerlink" href="#service-methods" title="Link to this section">&para;</a></h2>
+<h3 id="emailservice-class">EmailService Class<a class="headerlink" href="#emailservice-class" title="Link to this section">&para;</a></h3>
+<p>The <code>EmailService</code> class provides two main methods:</p>
+<ol>
+<li>
+<p><strong><code>send_email(to_email, subject, message, from_email=None)</code></strong><br />
+   - Sends HTML email<br />
+   - Returns <code>True</code> if successful, <code>False</code> otherwise</p>
+</li>
+<li>
+<p><strong><code>send_plain_text_email(to_email, subject, message, from_email=None)</code></strong><br />
+   - Sends plain text email<br />
+   - Returns <code>True</code> if successful, <code>False</code> otherwise</p>
+</li>
+</ol>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<p>The service includes comprehensive error handling:<br />
+- Invalid email addresses are validated by Pydantic<br />
+- SendGrid API errors are caught and logged<br />
+- HTTP status codes are checked for success (200, 201, 202)<br />
+- All errors are logged for debugging</p>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<p>Run the email service tests:</p>
+<pre><code class="language-bash">pytest test/unit/test_email_service.py -v
+</code></pre>
+<h2 id="files-created">Files Created<a class="headerlink" href="#files-created" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong><code>app/services/email_service.py</code></strong> - Main email service implementation</li>
+<li><strong><code>app/schemas/email.py</code></strong> - Pydantic models for request/response validation</li>
+<li><strong><code>app/routes/v1/email_routes.py</code></strong> - FastAPI route handlers</li>
+<li><strong><code>test/unit/test_email_service.py</code></strong> - Unit tests for the email service</li>
+</ol>
+<h2 id="notes">Notes<a class="headerlink" href="#notes" title="Link to this section">&para;</a></h2>
+<ul>
+<li>The default sender email is set to <code>noreply@midora.ai</code></li>
+<li>You can customize the sender email by modifying the <code>from_email</code> property in the <code>EmailService</code> class</li>
+<li>The service supports both HTML and plain text email formats</li>
+<li>All email sending operations are logged for monitoring and debugging </li>
+</ul>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

@@ -1,0 +1,161 @@
+<h1 id="startup-commands-documentation">Startup Commands Documentation<a class="headerlink" href="#startup-commands-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The startup commands system provides a structured approach to handle application initialization tasks. All startup-related code has been organized into separate command files within the <code>app/commands/startup/</code> directory.</p>
+<h2 id="directory-structure">Directory Structure<a class="headerlink" href="#directory-structure" title="Link to this section">&para;</a></h2>
+<pre><code>app/commands/
+├── __init__.py
+└── startup/
+    ├── __init__.py
+    ├── create_bot_user.py
+    ├── seed_subscription_data.py
+    └── run_startup_commands.py
+</code></pre>
+<h2 id="command-files">Command Files<a class="headerlink" href="#command-files" title="Link to this section">&para;</a></h2>
+<h3 id="1-create_bot_userpy">1. create_bot_user.py<a class="headerlink" href="#1-create_bot_userpy" title="Link to this section">&para;</a></h3>
+<p><strong>Purpose</strong>: Creates a bot user during application startup if it doesn't exist.</p>
+<p><strong>Function</strong>: <code>create_bot_user_command()</code></p>
+<p><strong>Description</strong>:<br />
+- Initializes a database session<br />
+- Creates a BotUserService instance<br />
+- Calls the bot user creation service method<br />
+- Logs success or failure messages<br />
+- Properly closes the database session</p>
+<p><strong>Bot User Details</strong>:<br />
+- Email: bot@midora.ai<br />
+- Username: midora_bot<br />
+- Name: Midora Bot<br />
+- Type: BOT (user_type = 2)<br />
+- Status: Active and verified</p>
+<h3 id="2-seed_subscription_datapy">2. seed_subscription_data.py<a class="headerlink" href="#2-seed_subscription_datapy" title="Link to this section">&para;</a></h3>
+<p><strong>Purpose</strong>: Seeds the database with predefined subscription plans and configurations.</p>
+<p><strong>Function</strong>: <code>seed_subscription_data_command()</code></p>
+<p><strong>Description</strong>:<br />
+- Initializes a database session<br />
+- Creates a SubscriptionDataSeeder instance<br />
+- Executes subscription data seeding<br />
+- Logs detailed results including counts of created entities<br />
+- Properly closes the database session</p>
+<p><strong>Seeded Data</strong>:<br />
+- <strong>Plans</strong>: Lite, Core, Power, Power+, Custom<br />
+- <strong>Allowances</strong>: Associated with each plan<br />
+- <strong>Custom Plan Pricing</strong>: Pricing configuration for custom plans<br />
+- <strong>Custom Plan Rules</strong>: Abuse prevention rules</p>
+<h4 id="subscriptiondataseeder-class">SubscriptionDataSeeder Class<a class="headerlink" href="#subscriptiondataseeder-class" title="Link to this section">&para;</a></h4>
+<p><strong>Methods</strong>:<br />
+- <code>seed_subscription_data()</code>: Main seeding method<br />
+- <code>_create_predefined_plans()</code>: Creates subscription plans and allowances<br />
+- <code>_create_custom_plan_pricing()</code>: Creates custom plan pricing configuration<br />
+- <code>_create_custom_plan_rules()</code>: Creates abuse prevention rules</p>
+<h3 id="3-run_startup_commandspy">3. run_startup_commands.py<a class="headerlink" href="#3-run_startup_commandspy" title="Link to this section">&para;</a></h3>
+<p><strong>Purpose</strong>: Orchestrates the execution of all startup commands.</p>
+<p><strong>Function</strong>: <code>run_startup_commands()</code></p>
+<p><strong>Description</strong>:<br />
+- Executes all startup commands in the correct order<br />
+- Provides centralized logging for startup process<br />
+- Ensures proper initialization sequence</p>
+<h2 id="integration">Integration<a class="headerlink" href="#integration" title="Link to this section">&para;</a></h2>
+<h3 id="main-application-integration">Main Application Integration<a class="headerlink" href="#main-application-integration" title="Link to this section">&para;</a></h3>
+<p>The startup commands are integrated into the main application through <code>app/main.py</code>:</p>
+<pre><code class="language-python">from app.commands.startup.run_startup_commands import run_startup_commands
+
+init_database()
+run_startup_commands()
+</code></pre>
+<h3 id="execution-order">Execution Order<a class="headerlink" href="#execution-order" title="Link to this section">&para;</a></h3>
+<ol>
+<li>Database initialization</li>
+<li>Bot user creation</li>
+<li>Subscription data seeding</li>
+<li>Application startup completion</li>
+</ol>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<p>Each command implements proper error handling:</p>
+<ul>
+<li><strong>Database Session Management</strong>: Proper session creation and cleanup</li>
+<li><strong>Exception Handling</strong>: Try-catch blocks with appropriate logging</li>
+<li><strong>Service Integration</strong>: Uses existing service layer for business logic</li>
+<li><strong>Logging</strong>: Comprehensive logging for monitoring and debugging</li>
+</ul>
+<h2 id="benefits">Benefits<a class="headerlink" href="#benefits" title="Link to this section">&para;</a></h2>
+<h3 id="1-separation-of-concerns">1. Separation of Concerns<a class="headerlink" href="#1-separation-of-concerns" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Each startup task is isolated in its own command file</li>
+<li>Clear responsibility boundaries</li>
+<li>Easy to maintain and modify individual commands</li>
+</ul>
+<h3 id="2-modularity">2. Modularity<a class="headerlink" href="#2-modularity" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Commands can be executed independently</li>
+<li>Easy to add new startup commands</li>
+<li>Reusable command structure</li>
+</ul>
+<h3 id="3-maintainability">3. Maintainability<a class="headerlink" href="#3-maintainability" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Clear file organization</li>
+<li>Consistent code structure</li>
+<li>Easy to test individual commands</li>
+</ul>
+<h3 id="4-scalability">4. Scalability<a class="headerlink" href="#4-scalability" title="Link to this section">&para;</a></h3>
+<ul>
+<li>New startup tasks can be easily added</li>
+<li>Commands can be conditionally executed</li>
+<li>Support for different environments</li>
+</ul>
+<h2 id="adding-new-startup-commands">Adding New Startup Commands<a class="headerlink" href="#adding-new-startup-commands" title="Link to this section">&para;</a></h2>
+<p>To add a new startup command:</p>
+<ol>
+<li>Create a new file in <code>app/commands/startup/</code></li>
+<li>Implement the command function with proper error handling</li>
+<li>Add the command to <code>run_startup_commands.py</code></li>
+<li>Update this documentation</li>
+</ol>
+<h3 id="example-template">Example Template<a class="headerlink" href="#example-template" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">&quot;&quot;&quot;
+New Startup Command
+Handles [specific task] during application startup
+&quot;&quot;&quot;
+
+import logging
+from app.core.database import SessionLocal
+
+logger = logging.getLogger(__name__)
+
+def new_startup_command():
+    &quot;&quot;&quot;
+    [Description of what this command does].
+    This command should be called during application initialization.
+    &quot;&quot;&quot;
+    try:
+        db = SessionLocal()
+        # Command implementation
+        logger.info(&quot;Command executed successfully&quot;)
+    except Exception as e:
+        logger.error(f&quot;Error during command execution: {e}&quot;)
+    finally:
+        db.close()
+</code></pre>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<p>Each command should have corresponding unit tests:</p>
+<ul>
+<li>Test successful execution</li>
+<li>Test error handling</li>
+<li>Test database session management</li>
+<li>Test logging output</li>
+</ul>
+<h2 id="monitoring">Monitoring<a class="headerlink" href="#monitoring" title="Link to this section">&para;</a></h2>
+<p>Startup commands provide comprehensive logging:</p>
+<ul>
+<li>Success messages with details</li>
+<li>Error messages with context</li>
+<li>Performance metrics (counts, timing)</li>
+<li>Database operation results</li>
+</ul>
+<p>This logging can be used for:<br />
+- Application health monitoring<br />
+- Debugging startup issues<br />
+- Performance optimization<br />
+- Audit trails </p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

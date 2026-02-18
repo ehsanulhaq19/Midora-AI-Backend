@@ -1,0 +1,369 @@
+<h1 id="websocket-implementation-summary">WebSocket Implementation Summary<a class="headerlink" href="#websocket-implementation-summary" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document provides a comprehensive overview of the WebSocket implementation in the Midora.ai backend. The WebSocket functionality enables real-time communication between authenticated users and the server, supporting broadcasting, personal messaging, and connection management.</p>
+<h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Link to this section">&para;</a></h2>
+<h3 id="core-components">Core Components<a class="headerlink" href="#core-components" title="Link to this section">&para;</a></h3>
+<ol>
+<li>
+<p><strong>ConnectionManager</strong> (<code>app/core/websocket_manager.py</code>)<br />
+   - Manages all WebSocket connections<br />
+   - Handles user authentication and connection tracking<br />
+   - Provides broadcasting and personal messaging capabilities<br />
+   - Maintains connection statistics</p>
+</li>
+<li>
+<p><strong>WebSocketAuthenticator</strong> (<code>app/core/websocket_manager.py</code>)<br />
+   - Handles JWT token-based authentication for WebSocket connections<br />
+   - Integrates with the existing AuthService<br />
+   - Validates user permissions and roles</p>
+</li>
+<li>
+<p><strong>WebSocket Routes</strong> (<code>app/websocket/routes.py</code>)<br />
+   - Provides WebSocket endpoints for real-time communication<br />
+   - Handles connection establishment and message processing<br />
+   - Implements REST API endpoints for broadcasting and statistics</p>
+</li>
+</ol>
+<h3 id="file-structure">File Structure<a class="headerlink" href="#file-structure" title="Link to this section">&para;</a></h3>
+<pre><code>app/
+├── core/
+│   └── websocket_manager.py          # Connection manager and authenticator
+├── websocket/
+│   ├── __init__.py                   # Package initialization
+│   └── routes.py                     # WebSocket endpoints and routes
+└── constants/
+    ├── error_types.py                # WebSocket error types
+    └── error_messages.py             # WebSocket error messages
+
+test/
+├── unit/
+│   └── test_websocket_manager.py     # Unit tests for connection manager
+└── feature/
+    └── test_websocket_api.py         # Feature tests for WebSocket API
+
+test_websocket.py                     # Manual test client
+</code></pre>
+<h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="websocket-endpoints">WebSocket Endpoints<a class="headerlink" href="#websocket-endpoints" title="Link to this section">&para;</a></h3>
+<h4 id="1-general-websocket-connection">1. General WebSocket Connection<a class="headerlink" href="#1-general-websocket-connection" title="Link to this section">&para;</a></h4>
+<ul>
+<li><strong>URL</strong>: <code>ws://localhost:8000/api/v1/ws/general</code></li>
+<li><strong>Method</strong>: WebSocket</li>
+<li><strong>Authentication</strong>: Required (JWT token as query parameter)</li>
+<li><strong>Description</strong>: Establishes a WebSocket connection for real-time communication</li>
+</ul>
+<p><strong>Query Parameters:</strong><br />
+- <code>token</code> (required): JWT access token for authentication</p>
+<p><strong>Connection Flow:</strong><br />
+1. Client connects with JWT token<br />
+2. Server validates token and authenticates user<br />
+3. Server accepts connection and sends welcome message<br />
+4. Client can send and receive messages</p>
+<p><strong>Message Format:</strong></p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;Your message content&quot;,
+  &quot;timestamp&quot;: 1234567890
+}
+</code></pre>
+<p><strong>Response Messages:</strong><br />
+- <code>connection_established</code>: Sent when connection is established<br />
+- <code>connection_stats</code>: Current connection statistics<br />
+- <code>broadcast</code>: Messages broadcasted by other users<br />
+- <code>system_broadcast</code>: System-generated broadcast messages<br />
+- <code>message_sent</code>: Confirmation of sent message<br />
+- <code>error</code>: Error messages with details</p>
+<h3 id="rest-api-endpoints">REST API Endpoints<a class="headerlink" href="#rest-api-endpoints" title="Link to this section">&para;</a></h3>
+<h4 id="1-get-websocket-statistics">1. Get WebSocket Statistics<a class="headerlink" href="#1-get-websocket-statistics" title="Link to this section">&para;</a></h4>
+<ul>
+<li><strong>URL</strong>: <code>GET /api/v1/ws/stats</code></li>
+<li><strong>Authentication</strong>: Not required</li>
+<li><strong>Description</strong>: Returns current WebSocket connection statistics</li>
+</ul>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;data&quot;: {
+    &quot;total_connections&quot;: 5,
+    &quot;authenticated_users&quot;: 3,
+    &quot;user_connections&quot;: {
+      &quot;user1&quot;: 2,
+      &quot;user2&quot;: 1
+    }
+  }
+}
+</code></pre>
+<h4 id="2-broadcast-message">2. Broadcast Message<a class="headerlink" href="#2-broadcast-message" title="Link to this section">&para;</a></h4>
+<ul>
+<li><strong>URL</strong>: <code>POST /api/v1/ws/broadcast</code></li>
+<li><strong>Authentication</strong>: Required (JWT token in Authorization header)</li>
+<li><strong>Description</strong>: Broadcasts a message to all authenticated WebSocket users</li>
+</ul>
+<p><strong>Request Body:</strong></p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;System announcement&quot;,
+  &quot;timestamp&quot;: 1234567890
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+  &quot;success&quot;: true,
+  &quot;data&quot;: {
+    &quot;message&quot;: &quot;Message broadcasted successfully&quot;,
+    &quot;recipients_count&quot;: 3,
+    &quot;broadcast_message&quot;: {
+      &quot;type&quot;: &quot;system_broadcast&quot;,
+      &quot;message&quot;: &quot;System announcement&quot;,
+      &quot;timestamp&quot;: 1234567890
+    }
+  }
+}
+</code></pre>
+<h2 id="authentication-and-authorization">Authentication and Authorization<a class="headerlink" href="#authentication-and-authorization" title="Link to this section">&para;</a></h2>
+<h3 id="websocket-authentication">WebSocket Authentication<a class="headerlink" href="#websocket-authentication" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Uses JWT tokens for authentication</li>
+<li>Tokens are passed as query parameters in WebSocket URL</li>
+<li>Invalid or expired tokens result in connection rejection</li>
+<li>Authentication is handled by <code>WebSocketAuthenticator</code> class</li>
+</ul>
+<h3 id="user-management">User Management<a class="headerlink" href="#user-management" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Each authenticated user can have multiple WebSocket connections</li>
+<li>User connections are tracked for targeted messaging</li>
+<li>Anonymous connections are supported but limited in functionality</li>
+</ul>
+<h2 id="message-types">Message Types<a class="headerlink" href="#message-types" title="Link to this section">&para;</a></h2>
+<h3 id="1-user-messages">1. User Messages<a class="headerlink" href="#1-user-messages" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Sent by authenticated users through WebSocket</li>
+<li>Broadcasted to all connected authenticated users</li>
+<li>Include sender information and timestamp</li>
+</ul>
+<h3 id="2-system-messages">2. System Messages<a class="headerlink" href="#2-system-messages" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Sent through REST API by system administrators</li>
+<li>Broadcasted to all authenticated users</li>
+<li>Used for announcements and notifications</li>
+</ul>
+<h3 id="3-connection-messages">3. Connection Messages<a class="headerlink" href="#3-connection-messages" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Automatically generated by the system</li>
+<li>Include connection status and statistics</li>
+<li>Help clients understand connection state</li>
+</ul>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="websocket-errors">WebSocket Errors<a class="headerlink" href="#websocket-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>WEBSOCKET_CONNECTION_FAILED</code>: Connection establishment failed</li>
+<li><code>WEBSOCKET_AUTHENTICATION_FAILED</code>: Authentication failed</li>
+<li><code>WEBSOCKET_MESSAGE_FAILED</code>: Message sending failed</li>
+<li><code>WEBSOCKET_BROADCAST_FAILED</code>: Broadcasting failed</li>
+<li><code>WEBSOCKET_INVALID_TOKEN</code>: Invalid authentication token</li>
+<li><code>WEBSOCKET_USER_NOT_FOUND</code>: User not found</li>
+</ul>
+<h3 id="error-response-format">Error Response Format<a class="headerlink" href="#error-response-format" title="Link to this section">&para;</a></h3>
+<pre><code class="language-json">{
+  &quot;type&quot;: &quot;error&quot;,
+  &quot;message&quot;: &quot;Error description&quot;,
+  &quot;error_code&quot;: &quot;ERROR_CODE&quot;
+}
+</code></pre>
+<h2 id="connection-management">Connection Management<a class="headerlink" href="#connection-management" title="Link to this section">&para;</a></h2>
+<h3 id="connection-lifecycle">Connection Lifecycle<a class="headerlink" href="#connection-lifecycle" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Connection</strong>: Client connects with valid JWT token</li>
+<li><strong>Authentication</strong>: Server validates token and user permissions</li>
+<li><strong>Acceptance</strong>: Server accepts connection and sends welcome message</li>
+<li><strong>Communication</strong>: Client and server exchange messages</li>
+<li><strong>Disconnection</strong>: Client disconnects or connection is lost</li>
+</ol>
+<h3 id="connection-tracking">Connection Tracking<a class="headerlink" href="#connection-tracking" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Each connection has a unique identifier</li>
+<li>User connections are grouped by user ID</li>
+<li>Statistics are maintained for monitoring</li>
+<li>Dead connections are automatically cleaned up</li>
+</ul>
+<h2 id="broadcasting-features">Broadcasting Features<a class="headerlink" href="#broadcasting-features" title="Link to this section">&para;</a></h2>
+<h3 id="1-user-broadcasting">1. User Broadcasting<a class="headerlink" href="#1-user-broadcasting" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Authenticated users can broadcast messages to all connected users</li>
+<li>Messages include sender information</li>
+<li>Confirmation is sent to the sender</li>
+</ul>
+<h3 id="2-system-broadcasting">2. System Broadcasting<a class="headerlink" href="#2-system-broadcasting" title="Link to this section">&para;</a></h3>
+<ul>
+<li>System administrators can broadcast messages via REST API</li>
+<li>Messages are sent to all authenticated users</li>
+<li>Useful for announcements and notifications</li>
+</ul>
+<h3 id="3-targeted-messaging">3. Targeted Messaging<a class="headerlink" href="#3-targeted-messaging" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Messages can be sent to specific users</li>
+<li>Users with multiple connections receive messages on all connections</li>
+<li>Supports personal messaging functionality</li>
+</ul>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>test_websocket_manager.py</code>: Tests connection manager functionality</li>
+<li>Covers connection handling, authentication, and messaging</li>
+<li>Uses mocked WebSocket objects for isolation</li>
+</ul>
+<h3 id="feature-tests">Feature Tests<a class="headerlink" href="#feature-tests" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>test_websocket_api.py</code>: Tests complete WebSocket API functionality</li>
+<li>Covers authentication, connection, and broadcasting</li>
+<li>Tests error handling and edge cases</li>
+</ul>
+<h3 id="manual-testing">Manual Testing<a class="headerlink" href="#manual-testing" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>test_websocket.py</code>: Manual test client for WebSocket functionality</li>
+<li>Supports multiple client testing</li>
+<li>Includes comprehensive test scenarios</li>
+</ul>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="javascript-client-example">JavaScript Client Example<a class="headerlink" href="#javascript-client-example" title="Link to this section">&para;</a></h3>
+<pre><code class="language-javascript">// Connect to WebSocket
+const token = 'your_jwt_token';
+const ws = new WebSocket(`ws://localhost:8000/api/v1/ws/general?token=${token}`);
+
+// Handle connection events
+ws.onopen = function() {
+    console.log('Connected to WebSocket');
+};
+
+// Handle incoming messages
+ws.onmessage = function(event) {
+    const data = JSON.parse(event.data);
+    console.log('Received:', data);
+
+    switch(data.type) {
+        case 'connection_established':
+            console.log('Connection established:', data.connection_id);
+            break;
+        case 'broadcast':
+            console.log('Broadcast from', data.sender.email, ':', data.message);
+            break;
+        case 'system_broadcast':
+            console.log('System announcement:', data.message);
+            break;
+    }
+};
+
+// Send a message
+function sendMessage(message) {
+    const messageData = {
+        message: message,
+        timestamp: Date.now()
+    };
+    ws.send(JSON.stringify(messageData));
+}
+
+// Close connection
+ws.close();
+</code></pre>
+<h3 id="python-client-example">Python Client Example<a class="headerlink" href="#python-client-example" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">import asyncio
+import websockets
+import json
+
+async def websocket_client():
+    token = &quot;your_jwt_token&quot;
+    uri = f&quot;ws://localhost:8000/api/v1/ws/general?token={token}&quot;
+
+    async with websockets.connect(uri) as websocket:
+        # Send a message
+        message = {
+            &quot;message&quot;: &quot;Hello from Python client!&quot;,
+            &quot;timestamp&quot;: 1234567890
+        }
+        await websocket.send(json.dumps(message))
+
+        # Receive messages
+        async for message in websocket:
+            data = json.loads(message)
+            print(f&quot;Received: {data}&quot;)
+
+# Run the client
+asyncio.run(websocket_client())
+</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All WebSocket connections require valid JWT tokens</li>
+<li>Tokens are validated on connection establishment</li>
+<li>Expired or invalid tokens result in immediate disconnection</li>
+</ul>
+<h3 id="authorization">Authorization<a class="headerlink" href="#authorization" title="Link to this section">&para;</a></h3>
+<ul>
+<li>User permissions are checked during authentication</li>
+<li>Role-based access control is supported</li>
+<li>Anonymous connections have limited functionality</li>
+</ul>
+<h3 id="message-validation">Message Validation<a class="headerlink" href="#message-validation" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All incoming messages are validated for proper JSON format</li>
+<li>Message content is sanitized and validated</li>
+<li>Malformed messages are rejected with error responses</li>
+</ul>
+<h2 id="performance-considerations">Performance Considerations<a class="headerlink" href="#performance-considerations" title="Link to this section">&para;</a></h2>
+<h3 id="connection-management_1">Connection Management<a class="headerlink" href="#connection-management_1" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Connections are efficiently tracked using dictionaries</li>
+<li>Dead connections are automatically cleaned up</li>
+<li>Memory usage is optimized for large numbers of connections</li>
+</ul>
+<h3 id="broadcasting">Broadcasting<a class="headerlink" href="#broadcasting" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Messages are broadcasted asynchronously</li>
+<li>Failed message deliveries are handled gracefully</li>
+<li>Connection failures don't affect other connections</li>
+</ul>
+<h3 id="scalability">Scalability<a class="headerlink" href="#scalability" title="Link to this section">&para;</a></h3>
+<ul>
+<li>The implementation supports horizontal scaling</li>
+<li>Multiple server instances can be deployed</li>
+<li>Connection state can be shared using external storage (Redis)</li>
+</ul>
+<h2 id="monitoring-and-logging">Monitoring and Logging<a class="headerlink" href="#monitoring-and-logging" title="Link to this section">&para;</a></h2>
+<h3 id="connection-statistics">Connection Statistics<a class="headerlink" href="#connection-statistics" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Real-time connection counts</li>
+<li>Authenticated user counts</li>
+<li>Per-user connection tracking</li>
+</ul>
+<h3 id="error-logging">Error Logging<a class="headerlink" href="#error-logging" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All WebSocket errors are logged</li>
+<li>Authentication failures are tracked</li>
+<li>Connection issues are monitored</li>
+</ul>
+<h3 id="performance-metrics">Performance Metrics<a class="headerlink" href="#performance-metrics" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Message delivery success rates</li>
+<li>Connection establishment times</li>
+<li>Broadcasting performance</li>
+</ul>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<h3 id="planned-features">Planned Features<a class="headerlink" href="#planned-features" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Room-based Broadcasting</strong>: Support for chat rooms and channels</li>
+<li><strong>Message Persistence</strong>: Store messages in database for history</li>
+<li><strong>Typing Indicators</strong>: Real-time typing status</li>
+<li><strong>File Sharing</strong>: Support for file uploads via WebSocket</li>
+<li><strong>Push Notifications</strong>: Integration with push notification services</li>
+</ol>
+<h3 id="scalability-improvements">Scalability Improvements<a class="headerlink" href="#scalability-improvements" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Redis Integration</strong>: Use Redis for connection state sharing</li>
+<li><strong>Load Balancing</strong>: Support for multiple WebSocket servers</li>
+<li><strong>Message Queuing</strong>: Implement message queuing for reliability</li>
+<li><strong>Rate Limiting</strong>: Add rate limiting for message sending</li>
+</ol>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The WebSocket implementation provides a robust foundation for real-time communication in the Midora.ai application. It includes comprehensive authentication, error handling, and testing, making it suitable for production use. The modular design allows for easy extension and customization based on specific requirements.</p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

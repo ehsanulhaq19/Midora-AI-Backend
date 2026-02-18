@@ -1,0 +1,205 @@
+<h1 id="otp-verification-module-documentation">OTP Verification Module Documentation<a class="headerlink" href="#otp-verification-module-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The OTP (One-Time Password) Verification Module provides secure email verification functionality for user registration. This module implements a complete OTP verification flow with email notifications, token management, and user verification status updates.</p>
+<h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Link to this section">&para;</a></h2>
+<p>The module follows SOLID principles and is organized into the following components:</p>
+<ul>
+<li><strong>Models</strong>: Database entities for OTP tokens</li>
+<li><strong>Schemas</strong>: Pydantic models for request/response validation</li>
+<li><strong>Repository</strong>: Data access layer for OTP operations</li>
+<li><strong>Service</strong>: Business logic layer for OTP functionality</li>
+<li><strong>Routes</strong>: API endpoints for OTP operations</li>
+<li><strong>Templates</strong>: Email templates for OTP notifications</li>
+</ul>
+<h2 id="database-schema">Database Schema<a class="headerlink" href="#database-schema" title="Link to this section">&para;</a></h2>
+<h3 id="verifytoken-model">VerifyToken Model<a class="headerlink" href="#verifytoken-model" title="Link to this section">&para;</a></h3>
+<pre><code class="language-sql">CREATE TABLE verify_tokens (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    otp_code VARCHAR NOT NULL,
+    expiry_datetime TIMESTAMP WITH TIME ZONE NOT NULL,
+    is_valid BOOLEAN DEFAULT TRUE,
+    type INTEGER NOT NULL, -- 1: Registration, 2: Forgot Password
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+</code></pre>
+<p><strong>Fields:</strong><br />
+- <code>id</code>: Primary key<br />
+- <code>user_id</code>: Foreign key reference to users table<br />
+- <code>otp_code</code>: 6-digit verification code<br />
+- <code>expiry_datetime</code>: Token expiration time (1 hour from creation)<br />
+- <code>is_valid</code>: Whether the token is still valid<br />
+- <code>type</code>: Token type (1 for registration, 2 for forgot password)<br />
+- <code>created_at</code>: Token creation timestamp</p>
+<h2 id="api-endpoints">API Endpoints<a class="headerlink" href="#api-endpoints" title="Link to this section">&para;</a></h2>
+<h3 id="1-verify-otp-code">1. Verify OTP Code<a class="headerlink" href="#1-verify-otp-code" title="Link to this section">&para;</a></h3>
+<p><strong>Endpoint:</strong> <code>POST /api/v1/otp/verify</code></p>
+<p><strong>Description:</strong> Verifies the OTP code sent to user's email during registration.</p>
+<p><strong>Request Body:</strong></p>
+<pre><code class="language-json">{
+    &quot;email&quot;: &quot;user@example.com&quot;,
+    &quot;otp_code&quot;: &quot;123456&quot;
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+    &quot;message&quot;: &quot;Email verified successfully&quot;,
+    &quot;user_id&quot;: 1,
+    &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<p><strong>Error Responses:</strong><br />
+- <code>404 Not Found</code>: User not found<br />
+- <code>400 Bad Request</code>: Invalid or expired OTP code</p>
+<h3 id="2-regenerate-otp-code">2. Regenerate OTP Code<a class="headerlink" href="#2-regenerate-otp-code" title="Link to this section">&para;</a></h3>
+<p><strong>Endpoint:</strong> <code>POST /api/v1/otp/regenerate</code></p>
+<p><strong>Description:</strong> Regenerates and sends a new OTP code to the user's email.</p>
+<p><strong>Request Body:</strong></p>
+<pre><code class="language-json">{
+    &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<p><strong>Response:</strong></p>
+<pre><code class="language-json">{
+    &quot;message&quot;: &quot;OTP code regenerated and sent successfully&quot;,
+    &quot;email&quot;: &quot;user@example.com&quot;
+}
+</code></pre>
+<p><strong>Error Responses:</strong><br />
+- <code>404 Not Found</code>: User not found<br />
+- <code>400 Bad Request</code>: User is already verified<br />
+- <code>500 Internal Server Error</code>: Failed to send OTP email</p>
+<h2 id="email-template">Email Template<a class="headerlink" href="#email-template" title="Link to this section">&para;</a></h2>
+<p>The module includes a professional HTML email template (<code>app/templates/emails/otp_verification.html</code>) with:</p>
+<ul>
+<li>Responsive design</li>
+<li>Brand styling</li>
+<li>Clear OTP code display</li>
+<li>Expiry information</li>
+<li>Security notices</li>
+</ul>
+<p><strong>Template Variables:</strong><br />
+- <code>{{ full_name }}</code>: User's full name<br />
+- <code>{{ otp_code }}</code>: 6-digit verification code</p>
+<h2 id="business-logic">Business Logic<a class="headerlink" href="#business-logic" title="Link to this section">&para;</a></h2>
+<h3 id="otp-generation">OTP Generation<a class="headerlink" href="#otp-generation" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Generates 6-digit random numeric codes</li>
+<li>Sets 1-hour expiration time</li>
+<li>Invalidates previous tokens of the same type</li>
+</ul>
+<h3 id="verification-process">Verification Process<a class="headerlink" href="#verification-process" title="Link to this section">&para;</a></h3>
+<ol>
+<li>Validates user email exists</li>
+<li>Checks OTP code matches stored token</li>
+<li>Verifies token is valid and not expired</li>
+<li>Invalidates used token</li>
+<li>Updates user verification status</li>
+</ol>
+<h3 id="security-features">Security Features<a class="headerlink" href="#security-features" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Token expiration (1 hour)</li>
+<li>Single-use tokens</li>
+<li>Type-based token management</li>
+<li>Email validation</li>
+<li>User verification status tracking</li>
+</ul>
+<h2 id="integration-with-authentication">Integration with Authentication<a class="headerlink" href="#integration-with-authentication" title="Link to this section">&para;</a></h2>
+<h3 id="registration-flow">Registration Flow<a class="headerlink" href="#registration-flow" title="Link to this section">&para;</a></h3>
+<ol>
+<li>User registers with email/password</li>
+<li>System creates user account (unverified)</li>
+<li>OTP code generated and sent via email</li>
+<li>User verifies email with OTP code</li>
+<li>User account marked as verified</li>
+<li>User can now login</li>
+</ol>
+<h3 id="login-restrictions">Login Restrictions<a class="headerlink" href="#login-restrictions" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Unverified users cannot login</li>
+<li>Clear error messages guide users to verification</li>
+</ul>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<p>The module provides comprehensive error handling:</p>
+<ul>
+<li><strong>User not found</strong>: 404 Not Found</li>
+<li><strong>Invalid OTP</strong>: 400 Bad Request</li>
+<li><strong>Expired OTP</strong>: 400 Bad Request</li>
+<li><strong>Already verified</strong>: 400 Bad Request</li>
+<li><strong>Email sending failure</strong>: 500 Internal Server Error</li>
+</ul>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
+<h3 id="environment-variables">Environment Variables<a class="headerlink" href="#environment-variables" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>SENDGRID_API_KEY</code>: SendGrid API key for email sending</li>
+<li><code>DATABASE_URL</code>: Database connection string</li>
+</ul>
+<h3 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>jinja2</code>: Template rendering</li>
+<li><code>sendgrid</code>: Email service</li>
+<li><code>sqlalchemy</code>: Database ORM</li>
+</ul>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<p>The module includes comprehensive unit tests covering:</p>
+<ul>
+<li>OTP generation and validation</li>
+<li>Email sending functionality</li>
+<li>Token management</li>
+<li>Error scenarios</li>
+<li>API endpoint behavior</li>
+</ul>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="python-service-usage">Python Service Usage<a class="headerlink" href="#python-service-usage" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.services.otp_service import OTPService
+
+# Initialize service
+otp_service = OTPService(db_session)
+
+# Generate and send OTP
+success = otp_service.generate_and_send_otp(
+    user_email=&quot;user@example.com&quot;,
+    user_id=1,
+    token_type=1
+)
+
+# Verify OTP
+result = otp_service.verify_otp(verification_request)
+</code></pre>
+<h3 id="api-usage">API Usage<a class="headerlink" href="#api-usage" title="Link to this section">&para;</a></h3>
+<pre><code class="language-bash"># Register user (automatically sends OTP)
+curl -X POST &quot;http://localhost:8000/api/v1/auth/register&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;email&quot;: &quot;user@example.com&quot;, &quot;username&quot;: &quot;user&quot;, &quot;password&quot;: &quot;password123&quot;}'
+
+# Verify OTP
+curl -X POST &quot;http://localhost:8000/api/v1/otp/verify&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;email&quot;: &quot;user@example.com&quot;, &quot;otp_code&quot;: &quot;123456&quot;}'
+
+# Regenerate OTP if needed
+curl -X POST &quot;http://localhost:8000/api/v1/otp/regenerate&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d '{&quot;email&quot;: &quot;user@example.com&quot;}'
+</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Token Expiration</strong>: All OTP tokens expire after 1 hour</li>
+<li><strong>Single Use</strong>: Tokens are invalidated after successful verification</li>
+<li><strong>Type Isolation</strong>: Different token types are managed separately</li>
+<li><strong>Email Validation</strong>: Only verified emails can be used for OTP</li>
+<li><strong>Rate Limiting</strong>: Consider implementing rate limiting for OTP generation</li>
+<li><strong>Logging</strong>: All OTP operations are logged for security monitoring</li>
+</ol>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Rate Limiting</strong>: Implement rate limiting for OTP generation</li>
+<li><strong>SMS OTP</strong>: Add SMS-based OTP delivery</li>
+<li><strong>Multi-factor Authentication</strong>: Extend for MFA support</li>
+<li><strong>Token Encryption</strong>: Encrypt OTP codes in database</li>
+<li><strong>Audit Trail</strong>: Enhanced logging and audit capabilities </li>
+</ol>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

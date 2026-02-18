@@ -1,0 +1,375 @@
+<h1 id="api-permissions-implementation-summary">API Permissions Implementation Summary<a class="headerlink" href="#api-permissions-implementation-summary" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document outlines the implementation of API permissions across all routes in the Midora.ai backend system. The permissions system ensures proper access control based on user roles and data ownership.</p>
+<h2 id="permission-levels">Permission Levels<a class="headerlink" href="#permission-levels" title="Link to this section">&para;</a></h2>
+<h3 id="1-authentication-apis">1. Authentication APIs<a class="headerlink" href="#1-authentication-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Status</strong>: No changes required</li>
+<li><strong>Access</strong>: Public (no authentication required)</li>
+<li><strong>Routes</strong>: Registration, login, logout, password reset, etc.</li>
+</ul>
+<h3 id="2-otp-verification-apis">2. OTP Verification APIs<a class="headerlink" href="#2-otp-verification-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Status</strong>: No changes required</li>
+<li><strong>Access</strong>: Public (no authentication required)</li>
+<li><strong>Routes</strong>: OTP verification, resend OTP, etc.</li>
+</ul>
+<h3 id="3-ai-content-apis">3. AI Content APIs<a class="headerlink" href="#3-ai-content-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Status</strong>: No changes required</li>
+<li><strong>Access</strong>: Authenticated users</li>
+<li><strong>Routes</strong>: AI content generation, conversation management</li>
+</ul>
+<h3 id="4-conversations-and-messages-apis">4. Conversations and Messages APIs<a class="headerlink" href="#4-conversations-and-messages-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Status</strong>: No changes required</li>
+<li><strong>Access</strong>: Authenticated users</li>
+<li><strong>Routes</strong>: Conversation CRUD, message management</li>
+</ul>
+<h2 id="updated-permission-implementations">Updated Permission Implementations<a class="headerlink" href="#updated-permission-implementations" title="Link to this section">&para;</a></h2>
+<h3 id="5-role-management-apis">5. Role Management APIs<a class="headerlink" href="#5-role-management-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Access</strong>: Admin only</li>
+<li><strong>Implementation</strong>: All routes require admin role</li>
+<li><strong>Routes</strong>: </li>
+<li><code>POST /roles</code> - Create role</li>
+<li><code>GET /roles</code> - Get all roles</li>
+<li><code>GET /roles/{role_uuid}</code> - Get specific role</li>
+<li><code>PUT /roles/{role_uuid}</code> - Update role</li>
+<li><code>DELETE /roles/{role_uuid}</code> - Delete role</li>
+<li><code>POST /roles/{role_uuid}/assign</code> - Assign role to user</li>
+<li><code>DELETE /roles/{role_uuid}/unassign</code> - Unassign role from user</li>
+</ul>
+<h3 id="6-plan-management-apis">6. Plan Management APIs<a class="headerlink" href="#6-plan-management-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Access</strong>: </li>
+<li>GET operations: Admin and normal users</li>
+<li>CREATE/UPDATE/DELETE operations: Admin only</li>
+<li><strong>Implementation</strong>: </li>
+<li>GET routes use <code>require_admin_or_user_access()</code></li>
+<li>POST/PUT/DELETE routes use <code>require_admin_access()</code></li>
+<li><strong>Routes</strong>:</li>
+<li><code>POST /plans</code> - Create plan (Admin only)</li>
+<li><code>GET /plans</code> - Get all plans (Admin + User)</li>
+<li><code>GET /plans/{plan_uuid}</code> - Get specific plan (Admin + User)</li>
+<li><code>PUT /plans/{plan_uuid}</code> - Update plan (Admin only)</li>
+<li><code>DELETE /plans/{plan_uuid}</code> - Delete plan (Admin only)</li>
+</ul>
+<h3 id="7-plan-allowance-apis">7. Plan Allowance APIs<a class="headerlink" href="#7-plan-allowance-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Access</strong>: Admin only</li>
+<li><strong>Implementation</strong>: All routes require admin role</li>
+<li><strong>Routes</strong>:</li>
+<li><code>POST /plan-allowances</code> - Create plan allowance</li>
+<li><code>GET /plan-allowances/{allowance_uuid}</code> - Get specific allowance</li>
+<li><code>GET /plan-allowances/plan/{plan_uuid}</code> - Get allowance by plan</li>
+<li><code>PUT /plan-allowances/{allowance_uuid}</code> - Update allowance</li>
+<li><code>DELETE /plan-allowances/{allowance_uuid}</code> - Delete allowance</li>
+</ul>
+<h3 id="8-custom-plan-pricing-apis">8. Custom Plan Pricing APIs<a class="headerlink" href="#8-custom-plan-pricing-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Access</strong>: Admin only</li>
+<li><strong>Implementation</strong>: All routes require admin role</li>
+<li><strong>Routes</strong>:</li>
+<li><code>POST /custom-plan-pricing</code> - Create pricing</li>
+<li><code>GET /custom-plan-pricing</code> - Get latest pricing</li>
+<li><code>GET /custom-plan-pricing/{pricing_uuid}</code> - Get specific pricing</li>
+<li><code>PUT /custom-plan-pricing/{pricing_uuid}</code> - Update pricing</li>
+<li><code>DELETE /custom-plan-pricing/{pricing_uuid}</code> - Delete pricing</li>
+</ul>
+<h3 id="9-custom-plan-rule-apis">9. Custom Plan Rule APIs<a class="headerlink" href="#9-custom-plan-rule-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Access</strong>: Admin only</li>
+<li><strong>Implementation</strong>: All routes require admin role</li>
+<li><strong>Routes</strong>:</li>
+<li><code>POST /custom-plan-rules</code> - Create rule</li>
+<li><code>GET /custom-plan-rules/{rule_uuid}</code> - Get specific rule</li>
+<li><code>GET /custom-plan-rules/check/price</code> - Check rule by price</li>
+<li><code>PUT /custom-plan-rules/{rule_uuid}</code> - Update rule</li>
+<li><code>DELETE /custom-plan-rules/{rule_uuid}</code> - Delete rule</li>
+</ul>
+<h3 id="10-user-subscription-apis">10. User Subscription APIs<a class="headerlink" href="#10-user-subscription-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Access</strong>: Admin and normal users (with data ownership restrictions)</li>
+<li><strong>Implementation</strong>: </li>
+<li>Admin can access all data</li>
+<li>Normal users can only access their own subscriptions</li>
+<li>Uses <code>require_admin_or_user_access()</code> with ownership checks</li>
+<li><strong>Routes</strong>:</li>
+<li><code>POST /user-subscriptions</code> - Create subscription (Admin + User)</li>
+<li><code>GET /user-subscriptions/{subscription_uuid}</code> - Get subscription (Admin + User, ownership check)</li>
+<li><code>GET /user-subscriptions/user/{user_id}/active</code> - Get active subscription (Admin + User, ownership check)</li>
+<li><code>PUT /user-subscriptions/{subscription_uuid}</code> - Update subscription (Admin + User, ownership check)</li>
+<li><code>DELETE /user-subscriptions/{subscription_uuid}</code> - Delete subscription (Admin + User, ownership check)</li>
+<li><code>POST /user-subscriptions/{subscription_uuid}/deactivate</code> - Deactivate subscription (Admin + User, ownership check)</li>
+</ul>
+<h3 id="11-user-usage-apis">11. User Usage APIs<a class="headerlink" href="#11-user-usage-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Access</strong>: Admin and normal users (with data ownership restrictions)</li>
+<li><strong>Implementation</strong>: </li>
+<li>Admin can access all data</li>
+<li>Normal users can only access their own usage records</li>
+<li>Uses <code>require_admin_or_user_access()</code> with ownership checks</li>
+<li><strong>Routes</strong>:</li>
+<li><code>POST /user-usage</code> - Create usage record (Admin + User)</li>
+<li><code>GET /user-usage/{usage_uuid}</code> - Get usage record (Admin + User, ownership check)</li>
+<li><code>GET /user-usage/user/{user_id}/plan/{plan_id}/current</code> - Get current usage (Admin + User, ownership check)</li>
+<li><code>PUT /user-usage/{usage_uuid}</code> - Update usage record (Admin + User, ownership check)</li>
+<li><code>POST /user-usage/{usage_uuid}/increment</code> - Increment usage (Admin + User, ownership check)</li>
+<li><code>DELETE /user-usage/{usage_uuid}</code> - Delete usage record (Admin + User, ownership check)</li>
+</ul>
+<h3 id="12-subscription-business-logic-apis">12. Subscription Business Logic APIs<a class="headerlink" href="#12-subscription-business-logic-apis" title="Link to this section">&para;</a></h3>
+<ul>
+<li><strong>Access</strong>: Admin only</li>
+<li><strong>Implementation</strong>: All routes require admin role</li>
+<li><strong>Routes</strong>:</li>
+<li><code>POST /subscription-business/usage/check-limits</code> - Check usage limits</li>
+<li><code>POST /subscription-business/custom-plan/calculate-cost</code> - Calculate custom plan cost</li>
+</ul>
+<h2 id="authentication-service-updates">Authentication Service Updates<a class="headerlink" href="#authentication-service-updates" title="Link to this section">&para;</a></h2>
+<h3 id="new-permission-functions">New Permission Functions<a class="headerlink" href="#new-permission-functions" title="Link to this section">&para;</a></h3>
+<p>The <code>AuthService</code> class has been extended with new permission functions:</p>
+<pre><code class="language-python">def require_user_access(self, access_token: str) -&gt; Optional[dict]:
+    &quot;&quot;&quot;Require user role access only&quot;&quot;&quot;
+
+def require_admin_or_user_access(self, access_token: str) -&gt; Optional[dict]:
+    &quot;&quot;&quot;Require either admin or user role access&quot;&quot;&quot;
+
+def require_authenticated_user(self, access_token: str) -&gt; Optional[dict]:
+    &quot;&quot;&quot;Require authentication without role restrictions&quot;&quot;&quot;
+</code></pre>
+<h3 id="existing-functions">Existing Functions<a class="headerlink" href="#existing-functions" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">def require_admin_access(self, access_token: str) -&gt; Optional[dict]:
+    &quot;&quot;&quot;Require admin role access only&quot;&quot;&quot;
+
+def authenticate_and_authorize(self, access_token: str, required_roles: list = None) -&gt; Optional[dict]:
+    &quot;&quot;&quot;Authenticate and check specific role requirements&quot;&quot;&quot;
+</code></pre>
+<h2 id="error-handling">Error Handling<a class="headerlink" href="#error-handling" title="Link to this section">&para;</a></h2>
+<h3 id="new-error-types-added">New Error Types Added<a class="headerlink" href="#new-error-types-added" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>ERROR_USER_ACCESS_REQUIRED</code>: For user-only access requirements</li>
+<li><code>ERROR_DATA_ACCESS_DENIED</code>: For data ownership restrictions</li>
+<li><code>ERROR_OWNER_ACCESS_REQUIRED</code>: For owner-specific access requirements</li>
+</ul>
+<h3 id="error-response-format">Error Response Format<a class="headerlink" href="#error-response-format" title="Link to this section">&para;</a></h3>
+<p>All permission errors follow a consistent format:</p>
+<pre><code class="language-json">{
+    &quot;success&quot;: false,
+    &quot;error&quot;: {
+        &quot;type&quot;: &quot;ERROR_TYPE&quot;,
+        &quot;message&quot;: &quot;Human readable message&quot;,
+        &quot;status_code&quot;: 403,
+        &quot;error_id&quot;: &quot;UNIQUE_ERROR_ID&quot;
+    }
+}
+</code></pre>
+<h2 id="service-layer-updates">Service Layer Updates<a class="headerlink" href="#service-layer-updates" title="Link to this section">&para;</a></h2>
+<h3 id="user-subscription-service">User Subscription Service<a class="headerlink" href="#user-subscription-service" title="Link to this section">&para;</a></h3>
+<p>Added user-specific methods with ownership checks:</p>
+<ul>
+<li><code>get_user_subscription_by_uuid_for_user()</code></li>
+<li><code>update_user_subscription_for_user()</code></li>
+<li><code>delete_user_subscription_for_user()</code></li>
+<li><code>deactivate_user_subscription_for_user()</code></li>
+</ul>
+<h3 id="user-usage-service">User Usage Service<a class="headerlink" href="#user-usage-service" title="Link to this section">&para;</a></h3>
+<p>Added user-specific methods with ownership checks:</p>
+<ul>
+<li><code>get_user_usage_by_uuid_for_user()</code></li>
+<li><code>update_user_usage_for_user()</code></li>
+<li><code>increment_user_usage_for_user()</code></li>
+<li><code>delete_user_usage_for_user()</code></li>
+</ul>
+<h2 id="implementation-details">Implementation Details<a class="headerlink" href="#implementation-details" title="Link to this section">&para;</a></h2>
+<h3 id="route-protection-pattern">Route Protection Pattern<a class="headerlink" href="#route-protection-pattern" title="Link to this section">&para;</a></h3>
+<p>All protected routes follow this pattern:</p>
+<pre><code class="language-python">@router.get(&quot;/{resource_uuid}&quot;)
+async def get_resource(
+    resource_uuid: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db)
+):
+    # 1. Authenticate and authorize
+    auth_service = AuthService(db)
+    user_info = auth_service.require_admin_or_user_access(credentials.credentials)
+
+    if not user_info:
+        raise HTTPException(status_code=403, detail=error_response)
+
+    # 2. Check ownership for normal users
+    is_admin = &quot;admin&quot; in user_info.get(&quot;roles&quot;, [])
+
+    if is_admin:
+        result = service.get_resource(resource_uuid)
+    else:
+        result = service.get_resource_for_user(resource_uuid, user_info[&quot;id&quot;])
+
+    # 3. Handle response
+    if not result[&quot;success&quot;]:
+        raise HTTPException(status_code=result[&quot;error&quot;][&quot;status_code&quot;], detail=result[&quot;error&quot;])
+
+    return result[&quot;data&quot;]
+</code></pre>
+<h3 id="ownership-verification">Ownership Verification<a class="headerlink" href="#ownership-verification" title="Link to this section">&para;</a></h3>
+<p>For user-specific data access, the system verifies ownership:</p>
+<pre><code class="language-python"># Check if the resource belongs to the requesting user
+if resource.user_id != user_id:
+    return create_error_response(
+        &quot;DATA_ACCESS_DENIED&quot;,
+        &quot;Access denied: You can only access your own resources&quot;
+    )
+</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Role-Based Access Control</strong>: All routes now properly check user roles</li>
+<li><strong>Data Ownership</strong>: Users can only access their own data</li>
+<li><strong>Token Validation</strong>: All protected routes validate JWT tokens</li>
+<li><strong>Error Handling</strong>: Consistent error responses without information leakage</li>
+<li><strong>Audit Trail</strong>: All access attempts are logged for security monitoring</li>
+</ol>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Test authentication service permission functions</li>
+<li>Test service layer ownership checks</li>
+<li>Test error handling and response formats</li>
+</ul>
+<h3 id="integration-tests">Integration Tests<a class="headerlink" href="#integration-tests" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Test route access with different user roles</li>
+<li>Test data ownership restrictions</li>
+<li>Test error scenarios and edge cases</li>
+</ul>
+<h3 id="feature-tests">Feature Tests<a class="headerlink" href="#feature-tests" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Test complete user workflows with proper permissions</li>
+<li>Test admin vs user access patterns</li>
+<li>Test cross-user data access prevention</li>
+</ul>
+<h2 id="migration-notes">Migration Notes<a class="headerlink" href="#migration-notes" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Backward Compatibility</strong>: Existing authentication flows remain unchanged</li>
+<li><strong>Database Changes</strong>: No database schema changes required</li>
+<li><strong>Client Updates</strong>: Clients need to handle new error responses</li>
+<li><strong>Monitoring</strong>: New error types should be monitored for security events</li>
+</ol>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Fine-grained Permissions</strong>: Support for more specific role permissions</li>
+<li><strong>Permission Caching</strong>: Cache user permissions for performance</li>
+<li><strong>Audit Logging</strong>: Enhanced logging for security monitoring</li>
+<li><strong>Rate Limiting</strong>: Role-based rate limiting</li>
+<li><strong>API Versioning</strong>: Support for permission changes across API versions</li>
+</ol>
+<h2 id="files-modified">Files Modified<a class="headerlink" href="#files-modified" title="Link to this section">&para;</a></h2>
+<h3 id="core-service-files">Core Service Files<a class="headerlink" href="#core-service-files" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong><code>app/services/auth_service.py</code></strong><br />
+   - Added new permission functions: <code>require_user_access()</code>, <code>require_admin_or_user_access()</code>, <code>require_authenticated_user()</code></li>
+</ol>
+<h3 id="error-constants">Error Constants<a class="headerlink" href="#error-constants" title="Link to this section">&para;</a></h3>
+<ol start="2">
+<li><strong><code>app/constants/error_types.py</code></strong><br />
+   - Added new error types: <code>ERROR_USER_ACCESS_REQUIRED</code>, <code>ERROR_DATA_ACCESS_DENIED</code>, <code>ERROR_OWNER_ACCESS_REQUIRED</code><br />
+   - Updated error categories and status codes</li>
+</ol>
+<h3 id="route-files">Route Files<a class="headerlink" href="#route-files" title="Link to this section">&para;</a></h3>
+<ol start="3">
+<li>
+<p><strong><code>app/routes/v1/plan_routes.py</code></strong><br />
+   - Added authentication and authorization to all routes<br />
+   - GET operations accessible by admin and users<br />
+   - POST/PUT/DELETE operations restricted to admin only</p>
+</li>
+<li>
+<p><strong><code>app/routes/v1/plan_allowance_routes.py</code></strong><br />
+   - Added admin-only authentication to all routes</p>
+</li>
+<li>
+<p><strong><code>app/routes/v1/custom_plan_pricing_routes.py</code></strong><br />
+   - Added admin-only authentication to all routes</p>
+</li>
+<li>
+<p><strong><code>app/routes/v1/custom_plan_rule_routes.py</code></strong><br />
+   - Added admin-only authentication to all routes</p>
+</li>
+<li>
+<p><strong><code>app/routes/v1/user_subscription_routes.py</code></strong><br />
+   - Added authentication and authorization to all routes<br />
+   - Admin can access all data<br />
+   - Users can only access their own subscriptions with ownership checks</p>
+</li>
+<li>
+<p><strong><code>app/routes/v1/user_usage_routes.py</code></strong><br />
+   - Added authentication and authorization to all routes<br />
+   - Admin can access all data<br />
+   - Users can only access their own usage records with ownership checks</p>
+</li>
+<li>
+<p><strong><code>app/routes/v1/subscription_business_routes.py</code></strong><br />
+   - Added admin-only authentication to all routes</p>
+</li>
+</ol>
+<h3 id="service-layer-files">Service Layer Files<a class="headerlink" href="#service-layer-files" title="Link to this section">&para;</a></h3>
+<ol start="10">
+<li>
+<p><strong><code>app/services/user_subscription_service.py</code></strong></p>
+<ul>
+<li>Added user-specific methods with ownership checks</li>
+<li>Methods: <code>get_user_subscription_by_uuid_for_user()</code>, <code>update_user_subscription_for_user()</code>, <code>delete_user_subscription_for_user()</code>, <code>deactivate_user_subscription_for_user()</code></li>
+</ul>
+</li>
+<li>
+<p><strong><code>app/services/user_usage_service.py</code></strong></p>
+<ul>
+<li>Added user-specific methods with ownership checks</li>
+<li>Methods: <code>get_user_usage_by_uuid_for_user()</code>, <code>update_user_usage_for_user()</code>, <code>increment_user_usage_for_user()</code>, <code>delete_user_usage_for_user()</code></li>
+</ul>
+</li>
+</ol>
+<h3 id="documentation">Documentation<a class="headerlink" href="#documentation" title="Link to this section">&para;</a></h3>
+<ol start="12">
+<li><strong><code>docs/API_PERMISSIONS_IMPLEMENTATION_SUMMARY.md</code></strong><ul>
+<li>Comprehensive documentation of the permission implementation</li>
+<li>Security considerations and testing guidelines</li>
+</ul>
+</li>
+</ol>
+<h3 id="test-files">Test Files<a class="headerlink" href="#test-files" title="Link to this section">&para;</a></h3>
+<ol start="13">
+<li>
+<p><strong><code>test/unit/test_auth_service_permissions.py</code></strong></p>
+<ul>
+<li>Unit tests for new permission functions in AuthService</li>
+<li>Tests for different user roles and scenarios</li>
+</ul>
+</li>
+<li>
+<p><strong><code>test/feature/test_api_permissions.py</code></strong></p>
+<ul>
+<li>Feature tests for complete API permission workflows</li>
+<li>Tests for admin vs user access patterns</li>
+<li>Tests for data ownership restrictions</li>
+</ul>
+</li>
+</ol>
+<h2 id="summary-of-changes">Summary of Changes<a class="headerlink" href="#summary-of-changes" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Total Files Modified</strong>: 14 files</li>
+<li><strong>New Functions Added</strong>: 7 permission functions across services</li>
+<li><strong>New Error Types</strong>: 3 new error constants</li>
+<li><strong>Routes Protected</strong>: 8 route files with proper authentication</li>
+<li><strong>Test Coverage</strong>: Comprehensive unit and feature tests</li>
+<li><strong>Documentation</strong>: Complete implementation guide and API documentation</li>
+</ul>
+<p>The implementation ensures that:<br />
+1. All APIs have proper authentication and authorization<br />
+2. Users can only access their own data<br />
+3. Admin users have appropriate access levels<br />
+4. Error handling is consistent and secure<br />
+5. The system is thoroughly tested and documented</p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

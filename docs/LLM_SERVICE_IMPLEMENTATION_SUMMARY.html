@@ -1,0 +1,172 @@
+<h1 id="llm-service-implementation-summary">LLM Service Implementation Summary<a class="headerlink" href="#llm-service-implementation-summary" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document outlines the implementation of a unified LLM service that converts all AI services (Claude, OpenAI, DeepSeek, and Gemini) to use the <code>llm</code> package instead of their individual SDKs. The implementation includes context window management and dynamic token limit calculation.</p>
+<h2 id="key-changes">Key Changes<a class="headerlink" href="#key-changes" title="Link to this section">&para;</a></h2>
+<h3 id="1-new-llm-service-appservicesllm_servicepy">1. New LLM Service (<code>app/services/llm_service.py</code>)<a class="headerlink" href="#1-new-llm-service-appservicesllm_servicepy" title="Link to this section">&para;</a></h3>
+<p>The new <code>LLMService</code> class provides a unified interface for all AI providers:</p>
+<ul>
+<li><strong>Unified API</strong>: Single interface for all AI providers using the <code>llm</code> package</li>
+<li><strong>Context Window Management</strong>: Automatic calculation of optimal token limits based on context</li>
+<li><strong>Provider Abstraction</strong>: Abstracts provider-specific details while maintaining compatibility</li>
+<li><strong>Error Handling</strong>: Consistent error handling across all providers</li>
+</ul>
+<h3 id="2-token-constants-appconstantstoken_constantspy">2. Token Constants (<code>app/constants/token_constants.py</code>)<a class="headerlink" href="#2-token-constants-appconstantstoken_constantspy" title="Link to this section">&para;</a></h3>
+<p>New constants file for managing token limits and context window settings:</p>
+<pre><code class="language-python"># Default token limits for different AI providers
+DEFAULT_MAX_TOKENS = {
+    &quot;OpenAI&quot;: 4000,
+    &quot;Gemini&quot;: 4000,
+    &quot;Claude&quot;: 4000,
+    &quot;DeepSeek&quot;: 4000
+}
+
+# Maximum token limits for different AI providers
+MAX_TOKEN_LIMITS = {
+    &quot;OpenAI&quot;: {
+        &quot;GPT-4o&quot;: 4000,
+        &quot;GPT-4o Mini&quot;: 4000,
+        &quot;GPT-4 Turbo&quot;: 4000
+    },
+    # ... other providers
+}
+
+# Context window management
+CONTEXT_WINDOW_BUFFER = 1000  # Buffer tokens to leave for safety
+CONTEXT_WINDOW_RATIO = 0.8    # Use 80% of available context window
+</code></pre>
+<h3 id="3-updated-ai-services">3. Updated AI Services<a class="headerlink" href="#3-updated-ai-services" title="Link to this section">&para;</a></h3>
+<p>All AI services have been updated to use the LLM service:</p>
+<h4 id="claude-service-appservicesclaude_servicepy">Claude Service (<code>app/services/claude_service.py</code>)<a class="headerlink" href="#claude-service-appservicesclaude_servicepy" title="Link to this section">&para;</a></h4>
+<ul>
+<li>Removed direct <code>anthropic</code> SDK usage</li>
+<li>Now uses <code>LLMService</code> for all API calls</li>
+<li>Added context window support</li>
+</ul>
+<h4 id="openai-service-appservicesopenai_servicepy">OpenAI Service (<code>app/services/openai_service.py</code>)<a class="headerlink" href="#openai-service-appservicesopenai_servicepy" title="Link to this section">&para;</a></h4>
+<ul>
+<li>Removed direct <code>openai</code> SDK usage</li>
+<li>Now uses <code>LLMService</code> for all API calls</li>
+<li>Added context window support</li>
+</ul>
+<h4 id="deepseek-service-appservicesdeepseek_servicepy">DeepSeek Service (<code>app/services/deepseek_service.py</code>)<a class="headerlink" href="#deepseek-service-appservicesdeepseek_servicepy" title="Link to this section">&para;</a></h4>
+<ul>
+<li>Removed direct <code>openai</code> SDK usage with custom base URL</li>
+<li>Now uses <code>LLMService</code> for all API calls</li>
+<li>Added context window support</li>
+</ul>
+<h4 id="gemini-service-appservicesgemini_servicepy">Gemini Service (<code>app/services/gemini_service.py</code>)<a class="headerlink" href="#gemini-service-appservicesgemini_servicepy" title="Link to this section">&para;</a></h4>
+<ul>
+<li>Removed direct <code>google.generativeai</code> SDK usage</li>
+<li>Now uses <code>LLMService</code> for all API calls</li>
+<li>Added context window support</li>
+</ul>
+<h2 id="context-window-flow">Context Window Flow<a class="headerlink" href="#context-window-flow" title="Link to this section">&para;</a></h2>
+<h3 id="implementation-details">Implementation Details<a class="headerlink" href="#implementation-details" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Context Message Processing</strong>: The LLM service processes context messages to calculate optimal token limits</li>
+<li><strong>Token Calculation</strong>: Uses a rough estimation (4 characters per token) to calculate used tokens</li>
+<li><strong>Optimal Token Calculation</strong>: Automatically calculates optimal max tokens based on available context window</li>
+<li><strong>Buffer Management</strong>: Maintains safety buffers to prevent token limit exceeded errors</li>
+</ol>
+<h3 id="usage-example">Usage Example<a class="headerlink" href="#usage-example" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python"># With context messages
+context_messages = [
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;Previous question&quot;},
+    {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;Previous answer&quot;}
+]
+
+result = await claude_service.generate_content(
+    user_query=&quot;New question&quot;,
+    context_messages=context_messages,
+    max_tokens=None  # Auto-calculated based on context
+)
+</code></pre>
+<h2 id="api-changes">API Changes<a class="headerlink" href="#api-changes" title="Link to this section">&para;</a></h2>
+<h3 id="new-parameters">New Parameters<a class="headerlink" href="#new-parameters" title="Link to this section">&para;</a></h3>
+<p>All AI service <code>generate_content</code> methods now support:</p>
+<ul>
+<li><code>context_messages: List[Dict[str, str]] = None</code>: List of conversation context messages</li>
+<li><code>max_tokens: int = None</code>: Auto-calculated if None, otherwise uses provided value</li>
+</ul>
+<h3 id="backward-compatibility">Backward Compatibility<a class="headerlink" href="#backward-compatibility" title="Link to this section">&para;</a></h3>
+<ul>
+<li>All existing method signatures remain compatible</li>
+<li>Default values ensure existing code continues to work</li>
+<li>Context messages are optional and can be omitted</li>
+</ul>
+<h2 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Link to this section">&para;</a></h2>
+<h3 id="updated-requirements">Updated Requirements<a class="headerlink" href="#updated-requirements" title="Link to this section">&para;</a></h3>
+<p>Added to <code>requirements.txt</code>:</p>
+<pre><code>llm==0.13.0
+</code></pre>
+<h3 id="removed-dependencies">Removed Dependencies<a class="headerlink" href="#removed-dependencies" title="Link to this section">&para;</a></h3>
+<p>The following direct SDK dependencies are no longer needed in individual services:<br />
+- <code>anthropic</code> (handled by LLM service)<br />
+- <code>openai</code> (handled by LLM service)<br />
+- <code>google-generativeai</code> (handled by LLM service)</p>
+<h2 id="benefits">Benefits<a class="headerlink" href="#benefits" title="Link to this section">&para;</a></h2>
+<h3 id="1-unified-interface">1. Unified Interface<a class="headerlink" href="#1-unified-interface" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Single service for all AI providers</li>
+<li>Consistent API across all services</li>
+<li>Easier maintenance and updates</li>
+</ul>
+<h3 id="2-context-window-management">2. Context Window Management<a class="headerlink" href="#2-context-window-management" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Automatic token limit calculation</li>
+<li>Prevents context window overflow</li>
+<li>Optimizes token usage</li>
+</ul>
+<h3 id="3-better-error-handling">3. Better Error Handling<a class="headerlink" href="#3-better-error-handling" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Consistent error responses</li>
+<li>Provider-agnostic error handling</li>
+<li>Improved debugging capabilities</li>
+</ul>
+<h3 id="4-cost-optimization">4. Cost Optimization<a class="headerlink" href="#4-cost-optimization" title="Link to this section">&para;</a></h3>
+<ul>
+<li>Dynamic token calculation reduces unnecessary token usage</li>
+<li>Better resource utilization</li>
+<li>Automatic fallback handling</li>
+</ul>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="unit-tests">Unit Tests<a class="headerlink" href="#unit-tests" title="Link to this section">&para;</a></h3>
+<p>The implementation includes comprehensive unit tests for:<br />
+- LLM service functionality<br />
+- Context window calculations<br />
+- Provider-specific formatting<br />
+- Error handling scenarios</p>
+<h3 id="integration-tests">Integration Tests<a class="headerlink" href="#integration-tests" title="Link to this section">&para;</a></h3>
+<p>Tests cover:<br />
+- End-to-end AI service integration<br />
+- Context message processing<br />
+- Token limit calculations<br />
+- Fallback scenarios</p>
+<h2 id="migration-guide">Migration Guide<a class="headerlink" href="#migration-guide" title="Link to this section">&para;</a></h2>
+<h3 id="for-existing-code">For Existing Code<a class="headerlink" href="#for-existing-code" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>No Changes Required</strong>: Existing code continues to work without modifications</li>
+<li><strong>Optional Context</strong>: Add context messages for conversation support</li>
+<li><strong>Auto Token Calculation</strong>: Set <code>max_tokens=None</code> for automatic calculation</li>
+</ol>
+<h3 id="for-new-features">For New Features<a class="headerlink" href="#for-new-features" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Use Context Messages</strong>: Leverage the new context window functionality</li>
+<li><strong>Dynamic Token Limits</strong>: Let the service calculate optimal token limits</li>
+<li><strong>Provider Flexibility</strong>: Use the unified interface for multi-provider support</li>
+</ol>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<h3 id="planned-improvements">Planned Improvements<a class="headerlink" href="#planned-improvements" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Advanced Token Counting</strong>: Implement more accurate token counting algorithms</li>
+<li><strong>Provider-Specific Optimizations</strong>: Add provider-specific optimizations</li>
+<li><strong>Caching</strong>: Implement response caching for improved performance</li>
+<li><strong>Streaming Support</strong>: Add streaming response support</li>
+<li><strong>Rate Limiting</strong>: Implement intelligent rate limiting across providers</li>
+</ol>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The LLM service implementation provides a robust, unified interface for all AI providers while maintaining backward compatibility and adding powerful new features like context window management. The implementation follows SOLID principles and provides a solid foundation for future enhancements.</p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

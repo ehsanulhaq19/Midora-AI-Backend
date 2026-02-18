@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Content Regeneration API Documentation</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            margin-top: 30px;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+        }
+        h3 {
+            color: #2c3e50;
+            margin-top: 25px;
+        }
+        .endpoint {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .method {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-weight: bold;
+            color: white;
+            margin-right: 10px;
+        }
+        .post { background-color: #28a745; }
+        .url {
+            font-family: 'Courier New', monospace;
+            background: #e9ecef;
+            padding: 8px;
+            border-radius: 3px;
+            display: inline-block;
+            margin: 10px 0;
+        }
+        .code-block {
+            background: #2d3748;
+            color: #e2e8f0;
+            padding: 20px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-family: 'Courier New', monospace;
+            margin: 15px 0;
+        }
+        .json-key { color: #63b3ed; }
+        .json-string { color: #68d391; }
+        .json-number { color: #f6ad55; }
+        .json-boolean { color: #f687b3; }
+        .json-null { color: #a0aec0; }
+        .parameter-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        .parameter-table th,
+        .parameter-table td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        .parameter-table th {
+            background-color: #f8f9fa;
+            font-weight: bold;
+        }
+        .required { color: #e74c3c; font-weight: bold; }
+        .optional { color: #95a5a6; }
+        .error-response {
+            background: #fdf2f2;
+            border: 1px solid #fecaca;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .success-response {
+            background: #f0fff4;
+            border: 1px solid #9ae6b4;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .warning {
+            background: #fffbeb;
+            border: 1px solid #f6e05e;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .note {
+            background: #ebf8ff;
+            border: 1px solid #90cdf4;
+            border-radius: 5px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .flow-diagram {
+            background: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 5px;
+            padding: 20px;
+            margin: 20px 0;
+            text-align: center;
+        }
+        .step {
+            display: inline-block;
+            background: #4299e1;
+            color: white;
+            padding: 10px 15px;
+            border-radius: 5px;
+            margin: 5px;
+            position: relative;
+        }
+        .step::after {
+            content: '→';
+            position: absolute;
+            right: -25px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #2d3748;
+            font-weight: bold;
+        }
+        .step:last-child::after {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>AI Content Regeneration API Documentation</h1>
+        
+        <div class="note">
+            <strong>Overview:</strong> This API enables users to regenerate AI responses by providing a message UUID. The system finds the parent message and uses its content to generate a new AI response stream, saving it as a new message with the same parent relationship.
+        </div>
+
+        <h2>Table of Contents</h2>
+        <ul>
+            <li><a href="#regenerate-stream">POST /regenerate-stream</a></li>
+            <li><a href="#request-format">Request Format</a></li>
+            <li><a href="#response-format">Response Format</a></li>
+            <li><a href="#error-handling">Error Handling</a></li>
+            <li><a href="#authentication">Authentication</a></li>
+            <li><a href="#examples">Examples</a></li>
+            <li><a href="#implementation-notes">Implementation Notes</a></li>
+        </ul>
+
+        <h2 id="regenerate-stream">POST /regenerate-stream</h2>
+        
+        <div class="endpoint">
+            <span class="method post">POST</span>
+            <span class="url">/api/v1/ai-content/regenerate-stream</span>
+        </div>
+
+        <p>Regenerates AI content stream based on a parent message. Takes a message UUID, finds its parent message, and uses the parent's content to generate a new AI response.</p>
+
+        <h3>Request Parameters</h3>
+        <table class="parameter-table">
+            <thead>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Type</th>
+                    <th>Required</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>message_uuid</code></td>
+                    <td>string</td>
+                    <td><span class="required">Yes</span></td>
+                    <td>Encoded UUID of the message to regenerate from</td>
+                </tr>
+                <tr>
+                    <td><code>ai_model_uuid</code></td>
+                    <td>string</td>
+                    <td><span class="optional">No</span></td>
+                    <td>Optional encoded UUID of specific AI model to use</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h3>Request Example</h3>
+        <div class="code-block">
+<span class="json-key">{</span>
+  <span class="json-key">"message_uuid"</span>: <span class="json-string">"eyJ1dWlkIjoiYWJjZGVmZ2gtaWprbC1tbm9wLXFyc3QtdXZ3eC15enoifQ=="</span>,
+  <span class="json-key">"ai_model_uuid"</span>: <span class="json-string">"eyJ1dWlkIjoiZ2hpamtsbW5vcHFyc3R1dnd4eXp6LWFiY2RlZmdoIn0="</span>
+<span class="json-key">}</span>
+        </div>
+
+        <h3>Response Format</h3>
+        <p>Returns a <strong>Server-Sent Events (SSE)</strong> stream with the following message types:</p>
+
+        <div class="success-response">
+            <h4>Stream Message Types</h4>
+            <ul>
+                <li><strong>initial_metadata</strong>: Initial setup information</li>
+                <li><strong>analyzing</strong>: Query analysis status</li>
+                <li><strong>model_selection</strong>: Selected AI model information</li>
+                <li><strong>generating</strong>: Content generation status</li>
+                <li><strong>content</strong>: Streamed content chunks</li>
+                <li><strong>completion</strong>: Final completion data</li>
+                <li><strong>error</strong>: Error information (if any)</li>
+            </ul>
+        </div>
+
+        <h4>Stream Response Example</h4>
+        <div class="code-block">
+data: <span class="json-key">{</span><span class="json-key">"type"</span>: <span class="json-string">"initial_metadata"</span>, <span class="json-key">"conversation_uuid"</span>: <span class="json-string">"..."</span><span class="json-key">}</span>
+
+data: <span class="json-key">{</span><span class="json-key">"type"</span>: <span class="json-string">"analyzing"</span>, <span class="json-key">"message"</span>: <span class="json-string">"Analyzing your query..."</span><span class="json-key">}</span>
+
+data: <span class="json-key">{</span><span class="json-key">"type"</span>: <span class="json-string">"model_selection"</span>, <span class="json-key">"selected_model"</span>: <span class="json-string">"gpt-4"</span><span class="json-key">}</span>
+
+data: <span class="json-key">{</span><span class="json-key">"type"</span>: <span class="json-string">"content"</span>, <span class="json-key">"chunk"</span>: <span class="json-string">"This is a regenerated response..."</span><span class="json-key">}</span>
+
+data: <span class="json-key">{</span><span class="json-key">"type"</span>: <span class="json-string">"completion"</span>, <span class="json-key">"model_used"</span>: <span class="json-string">"gpt-4"</span><span class="json-key">}</span>
+        </div>
+
+        <h2 id="authentication">Authentication</h2>
+        <div class="note">
+            <strong>Required:</strong> Bearer token authentication is required for all requests.
+            <br><strong>Header:</strong> <code>Authorization: Bearer &lt;your_token&gt;</code>
+        </div>
+
+        <h2 id="error-handling">Error Handling</h2>
+        
+        <div class="error-response">
+            <h4>Common Error Responses</h4>
+            
+            <h5>Invalid Token (401)</h5>
+            <div class="code-block">
+<span class="json-key">{</span>
+  <span class="json-key">"success"</span>: <span class="json-boolean">false</span>,
+  <span class="json-key">"error_type"</span>: <span class="json-string">"INVALID_TOKEN"</span>,
+  <span class="json-key">"error_message"</span>: <span class="json-string">"Invalid or expired token"</span>
+<span class="json-key">}</span>
+            </div>
+
+            <h5>Message Not Found (404)</h5>
+            <div class="code-block">
+<span class="json-key">{</span>
+  <span class="json-key">"success"</span>: <span class="json-boolean">false</span>,
+  <span class="json-key">"error_type"</span>: <span class="json-string">"MESSAGE_NOT_FOUND"</span>,
+  <span class="json-key">"error_message"</span>: <span class="json-string">"Message not found or access denied"</span>
+<span class="json-key">}</span>
+            </div>
+
+            <h5>Invalid UUID Format (400)</h5>
+            <div class="code-block">
+<span class="json-key">{</span>
+  <span class="json-key">"success"</span>: <span class="json-boolean">false</span>,
+  <span class="json-key">"error_type"</span>: <span class="json-string">"INVALID_CONVERSATION_UUID"</span>,
+  <span class="json-key">"error_message"</span>: <span class="json-string">"Invalid message UUID format"</span>
+<span class="json-key">}</span>
+            </div>
+
+            <h5>No Parent Message (404)</h5>
+            <div class="code-block">
+<span class="json-key">{</span>
+  <span class="json-key">"success"</span>: <span class="json-boolean">false</span>,
+  <span class="json-key">"error_type"</span>: <span class="json-string">"MESSAGE_NOT_FOUND"</span>,
+  <span class="json-key">"error_message"</span>: <span class="json-string">"Message has no parent message for regeneration"</span>
+<span class="json-key">}</span>
+            </div>
+        </div>
+
+        <h2 id="examples">Usage Examples</h2>
+
+        <h3>JavaScript/TypeScript Example</h3>
+        <div class="code-block">
+<span class="json-key">const</span> response = <span class="json-key">await</span> fetch(<span class="json-string">'/api/v1/ai-content/regenerate-stream'</span>, {
+  <span class="json-key">method</span>: <span class="json-string">'POST'</span>,
+  <span class="json-key">headers</span>: {
+    <span class="json-key">'Content-Type'</span>: <span class="json-string">'application/json'</span>,
+    <span class="json-key">'Authorization'</span>: <span class="json-string">'Bearer your_token_here'</span>
+  },
+  <span class="json-key">body</span>: <span class="json-key">JSON</span>.stringify({
+    <span class="json-key">message_uuid</span>: <span class="json-string">"eyJ1dWlkIjoiYWJjZGVmZ2gtaWprbC1tbm9wLXFyc3QtdXZ3eC15enoifQ=="</span>
+  })
+});
+
+<span class="json-key">const</span> reader = response.body.getReader();
+<span class="json-key">const</span> decoder = <span class="json-key">new</span> TextDecoder();
+
+<span class="json-key">while</span> (<span class="json-key">true</span>) {
+  <span class="json-key">const</span> { done, value } = <span class="json-key">await</span> reader.read();
+  <span class="json-key">if</span> (done) <span class="json-key">break</span>;
+  
+  <span class="json-key">const</span> chunk = decoder.decode(value);
+  <span class="json-key">const</span> lines = chunk.split(<span class="json-string">'\n'</span>);
+  
+  <span class="json-key">for</span> (<span class="json-key">const</span> line of lines) {
+    <span class="json-key">if</span> (line.startsWith(<span class="json-string">'data: '</span>)) {
+      <span class="json-key">const</span> data = <span class="json-key">JSON</span>.parse(line.slice(<span class="json-number">6</span>));
+      console.log(data);
+    }
+  }
+}
+        </div>
+
+        <h3>Python Example</h3>
+        <div class="code-block">
+<span class="json-key">import</span> requests
+<span class="json-key">import</span> json
+
+url = <span class="json-string">"http://localhost:8000/api/v1/ai-content/regenerate-stream"</span>
+headers = {
+    <span class="json-key">"Content-Type"</span>: <span class="json-string">"application/json"</span>,
+    <span class="json-key">"Authorization"</span>: <span class="json-string">"Bearer your_token_here"</span>
+}
+data = {
+    <span class="json-key">"message_uuid"</span>: <span class="json-string">"eyJ1dWlkIjoiYWJjZGVmZ2gtaWprbC1tbm9wLXFyc3QtdXZ3eC15enoifQ=="</span>
+}
+
+response = requests.post(url, headers=headers, json=data, stream=<span class="json-key">True</span>)
+
+<span class="json-key">for</span> line <span class="json-key">in</span> response.iter_lines():
+    <span class="json-key">if</span> line:
+        line_str = line.decode(<span class="json-string">'utf-8'</span>)
+        <span class="json-key">if</span> line_str.startswith(<span class="json-string">'data: '</span>):
+            data = json.loads(line_str[<span class="json-number">6</span>:])
+            print(data)
+        </div>
+
+        <h2 id="implementation-notes">Implementation Notes</h2>
+
+        <div class="flow-diagram">
+            <h4>Regeneration Flow</h4>
+            <div class="step">1. Authenticate User</div>
+            <div class="step">2. Decode Message UUID</div>
+            <div class="step">3. Find Parent Message</div>
+            <div class="step">4. Create New User Message</div>
+            <div class="step">5. Generate AI Stream</div>
+            <div class="step">6. Save AI Response</div>
+        </div>
+
+        <h3>Key Features</h3>
+        <ul>
+            <li><strong>Parent Message Retrieval:</strong> Automatically finds the parent message using the provided message UUID</li>
+            <li><strong>Content Reuse:</strong> Uses parent message content as the query for regeneration</li>
+            <li><strong>Streaming Response:</strong> Provides real-time streaming of AI-generated content</li>
+            <li><strong>Model Selection:</strong> Supports both automatic model selection and manual model specification</li>
+            <li><strong>Message Relationships:</strong> Maintains proper parent-child relationships in the message hierarchy</li>
+            <li><strong>Access Control:</strong> Ensures users can only regenerate messages they have access to</li>
+        </ul>
+
+        <div class="warning">
+            <strong>Important Considerations:</strong>
+            <ul>
+                <li>Only messages with a parent_message_id can be regenerated</li>
+                <li>The parent message content is used as the query, not the current message content</li>
+                <li>New messages are created with the same parent_message_id as the original</li>
+                <li>All conversation participants are automatically added to the new message</li>
+            </ul>
+        </div>
+
+        <h3>Database Schema Changes</h3>
+        <p>The following database migration was added to support message regeneration:</p>
+        <div class="code-block">
+<span class="json-key">--</span> Add parent_message_id field to messages table
+<span class="json-key">ALTER</span> TABLE messages <span class="json-key">ADD</span> COLUMN parent_message_id INTEGER;
+<span class="json-key">ALTER</span> TABLE messages <span class="json-key">ADD</span> CONSTRAINT fk_messages_parent_message_id 
+    <span class="json-key">FOREIGN</span> KEY (parent_message_id) <span class="json-key">REFERENCES</span> messages(id);
+        </div>
+
+        <h3>Error Codes Reference</h3>
+        <table class="parameter-table">
+            <thead>
+                <tr>
+                    <th>Error Code</th>
+                    <th>HTTP Status</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>AI_REGENERATE_STREAM_001</td>
+                    <td>401</td>
+                    <td>Invalid or expired token</td>
+                </tr>
+                <tr>
+                    <td>AI_REGENERATE_STREAM_002</td>
+                    <td>500</td>
+                    <td>Bot user not found in system</td>
+                </tr>
+                <tr>
+                    <td>AI_REGENERATE_STREAM_003</td>
+                    <td>400</td>
+                    <td>Invalid message UUID format</td>
+                </tr>
+                <tr>
+                    <td>AI_REGENERATE_STREAM_004</td>
+                    <td>404</td>
+                    <td>Message not found or access denied</td>
+                </tr>
+                <tr>
+                    <td>AI_REGENERATE_STREAM_005</td>
+                    <td>404</td>
+                    <td>Conversation not found</td>
+                </tr>
+                <tr>
+                    <td>AI_REGENERATE_STREAM_006</td>
+                    <td>500</td>
+                    <td>Failed to save user message</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="note">
+            <strong>Last Updated:</strong> January 15, 2025<br>
+            <strong>API Version:</strong> v1<br>
+            <strong>Maintainer:</strong> Midora AI Backend Team
+        </div>
+    </div>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

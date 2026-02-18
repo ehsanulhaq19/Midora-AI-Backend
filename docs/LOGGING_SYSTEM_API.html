@@ -1,0 +1,457 @@
+<h1 id="logging-system-api-documentation">Logging System API Documentation<a class="headerlink" href="#logging-system-api-documentation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>The Logging System provides comprehensive error logging functionality with daily file rotation, structured error logging, and automatic log directory management. It integrates seamlessly with the existing error handling system to capture and store all application errors for monitoring and debugging purposes.</p>
+<h2 id="features">Features<a class="headerlink" href="#features" title="Link to this section">&para;</a></h2>
+<ul>
+<li><strong>Daily Log Rotation</strong>: Automatic creation of new log files based on date</li>
+<li><strong>Structured Logging</strong>: JSON-formatted log entries with comprehensive context</li>
+<li><strong>Error Categorization</strong>: Specialized logging methods for different error types</li>
+<li><strong>Request Context</strong>: Automatic capture of request information for debugging</li>
+<li><strong>Log Management</strong>: Utilities for log retrieval and cleanup</li>
+<li><strong>Middleware Integration</strong>: Automatic error capture for unhandled exceptions</li>
+</ul>
+<h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Link to this section">&para;</a></h2>
+<h3 id="core-components">Core Components<a class="headerlink" href="#core-components" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>LogService</strong>: Main logging service with daily file rotation</li>
+<li><strong>LoggingMiddleware</strong>: FastAPI middleware for request context capture</li>
+<li><strong>Error Handler Integration</strong>: Enhanced error handling with automatic logging</li>
+<li><strong>Request Context Utilities</strong>: Helper functions for extracting request information</li>
+</ol>
+<h3 id="directory-structure">Directory Structure<a class="headerlink" href="#directory-structure" title="Link to this section">&para;</a></h3>
+<pre><code>logs/
+├── error/
+│   ├── error_2024-01-15.log
+│   ├── error_2024-01-16.log
+│   └── error_2024-01-17.log
+</code></pre>
+<h2 id="api-reference">API Reference<a class="headerlink" href="#api-reference" title="Link to this section">&para;</a></h2>
+<h3 id="logservice">LogService<a class="headerlink" href="#logservice" title="Link to this section">&para;</a></h3>
+<p>The main logging service that handles all error logging operations.</p>
+<h4 id="initialization">Initialization<a class="headerlink" href="#initialization" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">from app.services.log_service import log_service
+
+# The service is automatically initialized as a singleton
+</code></pre>
+<h4 id="methods">Methods<a class="headerlink" href="#methods" title="Link to this section">&para;</a></h4>
+<h5 id="log_errorerror_data-dictstr-any-bool">log_error(error_data: Dict[str, Any]) -&gt; bool<a class="headerlink" href="#log_errorerror_data-dictstr-any-bool" title="Link to this section">&para;</a></h5>
+<p>Log a generic error with structured data.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_data</code>: Dictionary containing error information</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">error_data = {
+    &quot;error_type&quot;: &quot;DATABASE_ERROR&quot;,
+    &quot;message&quot;: &quot;Connection failed&quot;,
+    &quot;error_id&quot;: &quot;db-123&quot;,
+    &quot;user_id&quot;: &quot;user-456&quot;,
+    &quot;details&quot;: {&quot;operation&quot;: &quot;SELECT&quot;, &quot;table&quot;: &quot;users&quot;}
+}
+
+success = log_service.log_error(error_data)
+</code></pre>
+<h5 id="log_api_errorerror_response-dictstr-any-request_data-optionaldictstr-any-none-bool">log_api_error(error_response: Dict[str, Any], request_data: Optional[Dict[str, Any]] = None) -&gt; bool<a class="headerlink" href="#log_api_errorerror_response-dictstr-any-request_data-optionaldictstr-any-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log API errors with request context.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_response</code>: Error response dictionary from error handler<br />
+- <code>request_data</code>: Optional request context data</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">error_response = {
+    &quot;error&quot;: {
+        &quot;type&quot;: &quot;VALIDATION_ERROR&quot;,
+        &quot;message&quot;: &quot;Invalid input&quot;,
+        &quot;status_code&quot;: 400,
+        &quot;error_id&quot;: &quot;val-123&quot;
+    }
+}
+
+request_data = {
+    &quot;user_id&quot;: &quot;user-456&quot;,
+    &quot;endpoint&quot;: &quot;/api/users&quot;,
+    &quot;method&quot;: &quot;POST&quot;,
+    &quot;ip_address&quot;: &quot;192.168.1.1&quot;
+}
+
+success = log_service.log_api_error(error_response, request_data)
+</code></pre>
+<h5 id="log_system_errorerror_type-str-message-str-error_id-optionalstr-none-context-optionaldictstr-any-none-bool">log_system_error(error_type: str, message: str, error_id: Optional[str] = None, context: Optional[Dict[str, Any]] = None) -&gt; bool<a class="headerlink" href="#log_system_errorerror_type-str-message-str-error_id-optionalstr-none-context-optionaldictstr-any-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log system-level errors.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_type</code>: Type of error<br />
+- <code>message</code>: Error message<br />
+- <code>error_id</code>: Optional error ID<br />
+- <code>context</code>: Optional context information</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">success = log_service.log_system_error(
+    error_type=&quot;DATABASE_CONNECTION_FAILED&quot;,
+    message=&quot;Unable to connect to database&quot;,
+    error_id=&quot;db-conn-123&quot;,
+    context={&quot;database&quot;: &quot;postgres&quot;, &quot;host&quot;: &quot;localhost&quot;}
+)
+</code></pre>
+<h5 id="log_authentication_errorerror_type-str-user_id-optionalstr-none-ip_address-optionalstr-none-context-optionaldictstr-any-none-bool">log_authentication_error(error_type: str, user_id: Optional[str] = None, ip_address: Optional[str] = None, context: Optional[Dict[str, Any]] = None) -&gt; bool<a class="headerlink" href="#log_authentication_errorerror_type-str-user_id-optionalstr-none-ip_address-optionalstr-none-context-optionaldictstr-any-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log authentication-related errors.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_type</code>: Type of authentication error<br />
+- <code>user_id</code>: Optional user ID<br />
+- <code>ip_address</code>: Optional IP address<br />
+- <code>context</code>: Optional context information</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">success = log_service.log_authentication_error(
+    error_type=&quot;INVALID_CREDENTIALS&quot;,
+    user_id=&quot;user-123&quot;,
+    ip_address=&quot;192.168.1.1&quot;,
+    context={&quot;attempts&quot;: 3, &quot;email&quot;: &quot;user@example.com&quot;}
+)
+</code></pre>
+<h5 id="log_validation_errorerror_type-str-field_errors-optionaldictstr-str-none-user_id-optionalstr-none-context-optionaldictstr-any-none-bool">log_validation_error(error_type: str, field_errors: Optional[Dict[str, str]] = None, user_id: Optional[str] = None, context: Optional[Dict[str, Any]] = None) -&gt; bool<a class="headerlink" href="#log_validation_errorerror_type-str-field_errors-optionaldictstr-str-none-user_id-optionalstr-none-context-optionaldictstr-any-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log validation errors.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_type</code>: Type of validation error<br />
+- <code>field_errors</code>: Optional field-specific errors<br />
+- <code>user_id</code>: Optional user ID<br />
+- <code>context</code>: Optional context information</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">field_errors = {
+    &quot;email&quot;: &quot;Invalid email format&quot;,
+    &quot;password&quot;: &quot;Password too short&quot;
+}
+
+success = log_service.log_validation_error(
+    error_type=&quot;VALIDATION_ERROR&quot;,
+    field_errors=field_errors,
+    user_id=&quot;user-123&quot;,
+    context={&quot;form&quot;: &quot;registration&quot;}
+)
+</code></pre>
+<h5 id="log_business_logic_errorerror_type-str-business_context-optionaldictstr-any-none-user_id-optionalstr-none-bool">log_business_logic_error(error_type: str, business_context: Optional[Dict[str, Any]] = None, user_id: Optional[str] = None) -&gt; bool<a class="headerlink" href="#log_business_logic_errorerror_type-str-business_context-optionaldictstr-any-none-user_id-optionalstr-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log business logic errors.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_type</code>: Type of business logic error<br />
+- <code>business_context</code>: Optional business context<br />
+- <code>user_id</code>: Optional user ID</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">business_context = {
+    &quot;plan&quot;: &quot;free&quot;,
+    &quot;limit&quot;: 100,
+    &quot;usage&quot;: 150,
+    &quot;feature&quot;: &quot;ai_generation&quot;
+}
+
+success = log_service.log_business_logic_error(
+    error_type=&quot;QUOTA_EXCEEDED&quot;,
+    business_context=business_context,
+    user_id=&quot;user-123&quot;
+)
+</code></pre>
+<h5 id="log_database_errorerror_type-str-operation-optionalstr-none-user_id-optionalstr-none-context-optionaldictstr-any-none-bool">log_database_error(error_type: str, operation: Optional[str] = None, user_id: Optional[str] = None, context: Optional[Dict[str, Any]] = None) -&gt; bool<a class="headerlink" href="#log_database_errorerror_type-str-operation-optionalstr-none-user_id-optionalstr-none-context-optionaldictstr-any-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log database-related errors.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_type</code>: Type of database error<br />
+- <code>operation</code>: Optional database operation<br />
+- <code>user_id</code>: Optional user ID<br />
+- <code>context</code>: Optional context information</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">success = log_service.log_database_error(
+    error_type=&quot;CONNECTION_FAILED&quot;,
+    operation=&quot;SELECT&quot;,
+    user_id=&quot;user-123&quot;,
+    context={&quot;table&quot;: &quot;users&quot;, &quot;query&quot;: &quot;SELECT * FROM users&quot;}
+)
+</code></pre>
+<h5 id="log_ai_service_errorerror_type-str-provider-optionalstr-none-model-optionalstr-none-user_id-optionalstr-none-context-optionaldictstr-any-none-bool">log_ai_service_error(error_type: str, provider: Optional[str] = None, model: Optional[str] = None, user_id: Optional[str] = None, context: Optional[Dict[str, Any]] = None) -&gt; bool<a class="headerlink" href="#log_ai_service_errorerror_type-str-provider-optionalstr-none-model-optionalstr-none-user_id-optionalstr-none-context-optionaldictstr-any-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log AI service errors.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_type</code>: Type of AI service error<br />
+- <code>provider</code>: Optional AI provider name<br />
+- <code>model</code>: Optional AI model name<br />
+- <code>user_id</code>: Optional user ID<br />
+- <code>context</code>: Optional context information</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">success = log_service.log_ai_service_error(
+    error_type=&quot;API_QUOTA_EXCEEDED&quot;,
+    provider=&quot;openai&quot;,
+    model=&quot;gpt-4&quot;,
+    user_id=&quot;user-123&quot;,
+    context={&quot;tokens_used&quot;: 1000, &quot;request_type&quot;: &quot;completion&quot;}
+)
+</code></pre>
+<h5 id="log_email_service_errorerror_type-str-user_id-optionalstr-none-context-optionaldictstr-any-none-bool">log_email_service_error(error_type: str, user_id: Optional[str] = None, context: Optional[Dict[str, Any]] = None) -&gt; bool<a class="headerlink" href="#log_email_service_errorerror_type-str-user_id-optionalstr-none-context-optionaldictstr-any-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log email service errors.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_type</code>: Type of email service error<br />
+- <code>user_id</code>: Optional user ID<br />
+- <code>context</code>: Optional context information</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">success = log_service.log_email_service_error(
+    error_type=&quot;SEND_FAILED&quot;,
+    user_id=&quot;user-123&quot;,
+    context={&quot;email&quot;: &quot;user@example.com&quot;, &quot;template&quot;: &quot;welcome&quot;, &quot;provider&quot;: &quot;sendgrid&quot;}
+)
+</code></pre>
+<h5 id="log_verification_errorerror_type-str-user_id-optionalstr-none-context-optionaldictstr-any-none-bool">log_verification_error(error_type: str, user_id: Optional[str] = None, context: Optional[Dict[str, Any]] = None) -&gt; bool<a class="headerlink" href="#log_verification_errorerror_type-str-user_id-optionalstr-none-context-optionaldictstr-any-none-bool" title="Link to this section">&para;</a></h5>
+<p>Log verification errors.</p>
+<p><strong>Parameters:</strong><br />
+- <code>error_type</code>: Type of verification error<br />
+- <code>user_id</code>: Optional user ID<br />
+- <code>context</code>: Optional context information</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if logging successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">success = log_service.log_verification_error(
+    error_type=&quot;OTP_EXPIRED&quot;,
+    user_id=&quot;user-123&quot;,
+    context={&quot;otp_type&quot;: &quot;email_verification&quot;, &quot;email&quot;: &quot;user@example.com&quot;}
+)
+</code></pre>
+<h5 id="get_error_logsdate-optionalstr-none-limit-int-100-list">get_error_logs(date: Optional[str] = None, limit: int = 100) -&gt; list<a class="headerlink" href="#get_error_logsdate-optionalstr-none-limit-int-100-list" title="Link to this section">&para;</a></h5>
+<p>Retrieve error logs for a specific date.</p>
+<p><strong>Parameters:</strong><br />
+- <code>date</code>: Date in YYYY-MM-DD format (defaults to today)<br />
+- <code>limit</code>: Maximum number of log entries to return</p>
+<p><strong>Returns:</strong><br />
+- <code>list</code>: List of error log entries</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python"># Get today's logs
+logs = log_service.get_error_logs()
+
+# Get logs for specific date
+logs = log_service.get_error_logs(date=&quot;2024-01-15&quot;)
+
+# Get logs with limit
+logs = log_service.get_error_logs(limit=50)
+</code></pre>
+<h5 id="cleanup_old_logsdays_to_keep-int-30-bool">cleanup_old_logs(days_to_keep: int = 30) -&gt; bool<a class="headerlink" href="#cleanup_old_logsdays_to_keep-int-30-bool" title="Link to this section">&para;</a></h5>
+<p>Clean up old log files beyond the specified retention period.</p>
+<p><strong>Parameters:</strong><br />
+- <code>days_to_keep</code>: Number of days to keep log files</p>
+<p><strong>Returns:</strong><br />
+- <code>bool</code>: True if cleanup successful, False otherwise</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">success = log_service.cleanup_old_logs(days_to_keep=30)
+</code></pre>
+<h3 id="loggingmiddleware">LoggingMiddleware<a class="headerlink" href="#loggingmiddleware" title="Link to this section">&para;</a></h3>
+<p>FastAPI middleware for automatic request context capture and error logging.</p>
+<h4 id="usage">Usage<a class="headerlink" href="#usage" title="Link to this section">&para;</a></h4>
+<pre><code class="language-python">from fastapi import FastAPI
+from app.middleware.logging_middleware import LoggingMiddleware
+
+app = FastAPI()
+app.add_middleware(LoggingMiddleware)
+</code></pre>
+<h4 id="features_1">Features<a class="headerlink" href="#features_1" title="Link to this section">&para;</a></h4>
+<ul>
+<li><strong>Request ID Generation</strong>: Automatically generates unique request IDs</li>
+<li><strong>Context Capture</strong>: Captures request information for error logging</li>
+<li><strong>Exception Handling</strong>: Logs unhandled exceptions with full context</li>
+<li><strong>IP Address Detection</strong>: Supports various IP address detection methods</li>
+</ul>
+<h3 id="request-context-utilities">Request Context Utilities<a class="headerlink" href="#request-context-utilities" title="Link to this section">&para;</a></h3>
+<p>Helper functions for extracting request context information.</p>
+<h4 id="extract_request_contextrequest-request-dictstr-any">extract_request_context(request: Request) -&gt; Dict[str, Any]<a class="headerlink" href="#extract_request_contextrequest-request-dictstr-any" title="Link to this section">&para;</a></h4>
+<p>Extract request context information for logging purposes.</p>
+<p><strong>Parameters:</strong><br />
+- <code>request</code>: FastAPI request object</p>
+<p><strong>Returns:</strong><br />
+- <code>Dict[str, Any]</code>: Request context information</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">from app.utils.request_context import extract_request_context
+
+context = extract_request_context(request)
+</code></pre>
+<h4 id="get_request_context_for_loggingrequest-request-additional_data-optionaldictstr-any-none-dictstr-any">get_request_context_for_logging(request: Request, additional_data: Optional[Dict[str, Any]] = None) -&gt; Dict[str, Any]<a class="headerlink" href="#get_request_context_for_loggingrequest-request-additional_data-optionaldictstr-any-none-dictstr-any" title="Link to this section">&para;</a></h4>
+<p>Get complete request context for logging with optional additional data.</p>
+<p><strong>Parameters:</strong><br />
+- <code>request</code>: FastAPI request object<br />
+- <code>additional_data</code>: Optional additional data to include</p>
+<p><strong>Returns:</strong><br />
+- <code>Dict[str, Any]</code>: Complete request context</p>
+<p><strong>Example:</strong></p>
+<pre><code class="language-python">from app.utils.request_context import get_request_context_for_logging
+
+additional_data = {&quot;operation&quot;: &quot;user_registration&quot;}
+context = get_request_context_for_logging(request, additional_data)
+</code></pre>
+<h2 id="log-format">Log Format<a class="headerlink" href="#log-format" title="Link to this section">&para;</a></h2>
+<p>Each log entry is stored as a JSON object with the following structure:</p>
+<pre><code class="language-json">{
+  &quot;timestamp&quot;: &quot;2024-01-15T10:30:45.123456&quot;,
+  &quot;level&quot;: &quot;ERROR&quot;,
+  &quot;error_id&quot;: &quot;error-123&quot;,
+  &quot;error_type&quot;: &quot;VALIDATION_ERROR&quot;,
+  &quot;message&quot;: &quot;Validation error: Invalid email format&quot;,
+  &quot;status_code&quot;: 400,
+  &quot;details&quot;: {
+    &quot;field_errors&quot;: {
+      &quot;email&quot;: &quot;Invalid email format&quot;
+    },
+    &quot;form&quot;: &quot;registration&quot;
+  },
+  &quot;user_id&quot;: &quot;user-123&quot;,
+  &quot;request_id&quot;: &quot;req-456&quot;,
+  &quot;endpoint&quot;: &quot;/api/users&quot;,
+  &quot;method&quot;: &quot;POST&quot;,
+  &quot;ip_address&quot;: &quot;192.168.1.1&quot;,
+  &quot;user_agent&quot;: &quot;Mozilla/5.0...&quot;
+}
+</code></pre>
+<h2 id="error-types">Error Types<a class="headerlink" href="#error-types" title="Link to this section">&para;</a></h2>
+<p>The logging system supports all error types defined in <code>app/constants/error_types.py</code>:</p>
+<h3 id="authentication-errors">Authentication Errors<a class="headerlink" href="#authentication-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>ERROR_UNAUTHENTICATED</code></li>
+<li><code>ERROR_UNAUTHORIZED</code></li>
+<li><code>ERROR_INVALID_TOKEN</code></li>
+<li><code>ERROR_TOKEN_EXPIRED</code></li>
+<li><code>ERROR_INVALID_CREDENTIALS</code></li>
+<li><code>ERROR_ACCOUNT_DISABLED</code></li>
+<li><code>ERROR_ACCOUNT_LOCKED</code></li>
+</ul>
+<h3 id="validation-errors">Validation Errors<a class="headerlink" href="#validation-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>ERROR_INVALID_INPUT</code></li>
+<li><code>ERROR_MISSING_REQUIRED_FIELD</code></li>
+<li><code>ERROR_INVALID_EMAIL_FORMAT</code></li>
+<li><code>ERROR_INVALID_PASSWORD_FORMAT</code></li>
+<li><code>ERROR_PASSWORD_TOO_WEAK</code></li>
+<li><code>ERROR_INVALID_USERNAME_FORMAT</code></li>
+<li><code>ERROR_QUERY_TOO_LONG</code></li>
+<li><code>ERROR_INVALID_MODEL</code></li>
+</ul>
+<h3 id="business-logic-errors">Business Logic Errors<a class="headerlink" href="#business-logic-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>ERROR_PLAN_LIMIT_EXCEEDED</code></li>
+<li><code>ERROR_DAILY_QUOTA_EXCEEDED</code></li>
+<li><code>ERROR_MONTHLY_QUOTA_EXCEEDED</code></li>
+<li><code>ERROR_INSUFFICIENT_TOKENS</code></li>
+<li><code>ERROR_UNETHICAL_QUERY</code></li>
+<li><code>ERROR_CONTENT_GENERATION_FAILED</code></li>
+</ul>
+<h3 id="ai-service-errors">AI Service Errors<a class="headerlink" href="#ai-service-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>ERROR_AI_SERVICE_UNAVAILABLE</code></li>
+<li><code>ERROR_AI_PROVIDER_ERROR</code></li>
+<li><code>ERROR_AI_MODEL_NOT_AVAILABLE</code></li>
+<li><code>ERROR_AI_RATE_LIMIT_EXCEEDED</code></li>
+<li><code>ERROR_AI_API_KEY_INVALID</code></li>
+<li><code>ERROR_AI_API_QUOTA_EXCEEDED</code></li>
+</ul>
+<h3 id="system-errors">System Errors<a class="headerlink" href="#system-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>ERROR_INTERNAL_SERVER_ERROR</code></li>
+<li><code>ERROR_SERVICE_UNAVAILABLE</code></li>
+<li><code>ERROR_GATEWAY_TIMEOUT</code></li>
+<li><code>ERROR_REQUEST_TIMEOUT</code></li>
+<li><code>ERROR_TOO_MANY_REQUESTS</code></li>
+</ul>
+<h3 id="logging-system-errors">Logging System Errors<a class="headerlink" href="#logging-system-errors" title="Link to this section">&para;</a></h3>
+<ul>
+<li><code>ERROR_LOG_WRITE_FAILED</code></li>
+<li><code>ERROR_LOG_DIRECTORY_CREATION_FAILED</code></li>
+<li><code>ERROR_LOG_FILE_CREATION_FAILED</code></li>
+<li><code>ERROR_LOG_ROTATION_FAILED</code></li>
+<li><code>ERROR_LOG_FORMAT_INVALID</code></li>
+<li><code>ERROR_LOG_LEVEL_INVALID</code></li>
+</ul>
+<h2 id="integration-with-error-handler">Integration with Error Handler<a class="headerlink" href="#integration-with-error-handler" title="Link to this section">&para;</a></h2>
+<p>The logging system is automatically integrated with the error handler. When an error response is created using the error handler functions, it is automatically logged:</p>
+<pre><code class="language-python">from app.utils.error_handler import handle_validation_error
+from app.utils.request_context import get_request_context_for_logging
+
+# This automatically logs the error
+error_response = handle_validation_error(
+    error_type=&quot;INVALID_EMAIL_FORMAT&quot;,
+    error_id=&quot;val-123&quot;,
+    request_data=get_request_context_for_logging(request)
+)
+</code></pre>
+<h2 id="configuration">Configuration<a class="headerlink" href="#configuration" title="Link to this section">&para;</a></h2>
+<p>The logging system uses the following configuration from <code>app/core/config.py</code>:</p>
+<ul>
+<li>Log directory: <code>logs/</code></li>
+<li>Error log subdirectory: <code>logs/error/</code></li>
+<li>Daily log file format: <code>error_YYYY-MM-DD.log</code></li>
+<li>Default log retention: 30 days</li>
+</ul>
+<h2 id="best-practices">Best Practices<a class="headerlink" href="#best-practices" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Use Appropriate Error Types</strong>: Always use the predefined error types from constants</li>
+<li><strong>Include Context</strong>: Provide relevant context information for better debugging</li>
+<li><strong>User Identification</strong>: Include user_id when available for user-specific errors</li>
+<li><strong>Request Context</strong>: Use request context utilities for API errors</li>
+<li><strong>Regular Cleanup</strong>: Schedule regular log cleanup to manage disk space</li>
+<li><strong>Monitor Log Files</strong>: Regularly monitor log files for error patterns</li>
+</ol>
+<h2 id="monitoring-and-maintenance">Monitoring and Maintenance<a class="headerlink" href="#monitoring-and-maintenance" title="Link to this section">&para;</a></h2>
+<h3 id="log-analysis">Log Analysis<a class="headerlink" href="#log-analysis" title="Link to this section">&para;</a></h3>
+<p>Use the <code>get_error_logs()</code> method to analyze error patterns:</p>
+<pre><code class="language-python"># Get recent errors
+logs = log_service.get_error_logs(limit=100)
+
+# Analyze error types
+error_types = {}
+for log in logs:
+    error_type = log.get(&quot;error_type&quot;)
+    error_types[error_type] = error_types.get(error_type, 0) + 1
+
+print(&quot;Error distribution:&quot;, error_types)
+</code></pre>
+<h3 id="log-cleanup">Log Cleanup<a class="headerlink" href="#log-cleanup" title="Link to this section">&para;</a></h3>
+<p>Schedule regular log cleanup to prevent disk space issues:</p>
+<pre><code class="language-python"># Clean up logs older than 30 days
+success = log_service.cleanup_old_logs(days_to_keep=30)
+</code></pre>
+<h3 id="health-monitoring">Health Monitoring<a class="headerlink" href="#health-monitoring" title="Link to this section">&para;</a></h3>
+<p>Monitor the logging system health:</p>
+<pre><code class="language-python"># Check if log directory exists and is writable
+import os
+log_dir = Path(&quot;logs/error&quot;)
+is_healthy = log_dir.exists() and os.access(log_dir, os.W_OK)
+</code></pre>
+<h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Link to this section">&para;</a></h2>
+<h3 id="common-issues">Common Issues<a class="headerlink" href="#common-issues" title="Link to this section">&para;</a></h3>
+<ol>
+<li><strong>Permission Errors</strong>: Ensure the application has write permissions to the logs directory</li>
+<li><strong>Disk Space</strong>: Monitor disk space and implement log rotation</li>
+<li><strong>File Locking</strong>: Ensure only one process writes to log files</li>
+<li><strong>Encoding Issues</strong>: All log files use UTF-8 encoding</li>
+</ol>
+<h3 id="debug-mode">Debug Mode<a class="headerlink" href="#debug-mode" title="Link to this section">&para;</a></h3>
+<p>Enable debug logging for troubleshooting:</p>
+<pre><code class="language-python"># Add debug information to error logs
+error_data = {
+    &quot;error_type&quot;: &quot;DEBUG_ERROR&quot;,
+    &quot;message&quot;: &quot;Debug information&quot;,
+    &quot;details&quot;: {&quot;debug&quot;: True, &quot;traceback&quot;: traceback.format_exc()}
+}
+log_service.log_error(error_data)
+</code></pre>
+<h2 id="security-considerations">Security Considerations<a class="headerlink" href="#security-considerations" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Sensitive Data</strong>: Never log sensitive information like passwords or API keys</li>
+<li><strong>PII Protection</strong>: Be careful with personally identifiable information</li>
+<li><strong>Access Control</strong>: Restrict access to log files</li>
+<li><strong>Log Encryption</strong>: Consider encrypting log files for sensitive environments</li>
+<li><strong>Audit Trail</strong>: Maintain audit trails for log access and modifications </li>
+</ol>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

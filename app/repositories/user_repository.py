@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 from app.models.user import User
 from app.schemas.user import UserCreate
 from passlib.context import CryptContext
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime
 import random
 
@@ -91,6 +91,19 @@ class UserRepository:
         """
         return self.db.query(User).filter(User.email == email).first()
 
+    def check_email_exists(self, email: str) -> bool:
+        """
+        Check if email already exists in the system.
+        
+        Args:
+            email: Email address to check
+            
+        Returns:
+            bool: True if email exists, False otherwise
+        """
+        user = self.db.query(User).filter(User.email == email).first()
+        return user is not None
+
     def get_user_by_username(self, username: str) -> Optional[User]:
         """
         Get user by username.
@@ -127,6 +140,15 @@ class UserRepository:
         """
         return self.db.query(User).filter(User.uuid == uuid).first()
 
+    def get_all_users(self) -> List[User]:
+        """
+        Get all users from the database.
+        
+        Returns:
+            List[User]: List of all user objects
+        """
+        return self.db.query(User).all()
+
     def create_user(self, user_data: UserCreate) -> User:
         """
         Create a new user.
@@ -145,8 +167,25 @@ class UserRepository:
             username=username,
             first_name=user_data.first_name,
             last_name=user_data.last_name,
-            hashed_password=hashed_password
+            hashed_password=hashed_password,
+            meta_data=user_data.meta_data
         )
+        self.db.add(db_user)
+        self.db.commit()
+        self.db.refresh(db_user)
+        return db_user
+
+    def create_user_with_data(self, user_data: dict) -> User:
+        """
+        Create a new user with custom data.
+        
+        Args:
+            user_data: User data dictionary containing all required fields
+            
+        Returns:
+            User: Created user object
+        """
+        db_user = User(**user_data)
         self.db.add(db_user)
         self.db.commit()
         self.db.refresh(db_user)
@@ -262,3 +301,24 @@ class UserRepository:
             self.db.commit()
             return True
         return False
+
+    def update_user(self, user_id: int, update_data: dict) -> Optional[User]:
+        """
+        Update user with provided data.
+        
+        Args:
+            user_id: User's internal ID
+            update_data: Dictionary containing fields to update
+            
+        Returns:
+            Optional[User]: Updated user object if successful, None otherwise
+        """
+        user = self.get_user_by_id(user_id)
+        if user:
+            for field, value in update_data.items():
+                if hasattr(user, field):
+                    setattr(user, field, value)
+            self.db.commit()
+            self.db.refresh(user)
+            return user
+        return None

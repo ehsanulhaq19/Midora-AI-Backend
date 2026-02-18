@@ -1,0 +1,228 @@
+<h1 id="standardized-response-format-implementation">Standardized Response Format Implementation<a class="headerlink" href="#standardized-response-format-implementation" title="Link to this section">&para;</a></h1>
+<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Link to this section">&para;</a></h2>
+<p>This document describes the implementation of a standardized success/error response format for the midora-ai-backend API. The implementation ensures consistent response structures across all API endpoints, making it easier for frontend applications to handle responses uniformly.</p>
+<h2 id="response-format-standards">Response Format Standards<a class="headerlink" href="#response-format-standards" title="Link to this section">&para;</a></h2>
+<h3 id="success-response-format">Success Response Format<a class="headerlink" href="#success-response-format" title="Link to this section">&para;</a></h3>
+<p>All successful API responses follow this structure:</p>
+<pre><code class="language-json">{
+    &quot;success&quot;: true,
+    &quot;data&quot;: {
+        // actual response data
+    }
+}
+</code></pre>
+<h3 id="error-response-format">Error Response Format<a class="headerlink" href="#error-response-format" title="Link to this section">&para;</a></h3>
+<p>All error responses follow this structure:</p>
+<pre><code class="language-json">{
+    &quot;success&quot;: false,
+    &quot;error_type&quot;: &quot;RELATED_ERROR_TYPE&quot;,
+    &quot;error_message&quot;: &quot;RELATED_SHORT_MESSAGE&quot;,
+    &quot;error_id&quot;: &quot;optional_error_id&quot;,
+    &quot;details&quot;: {
+        // optional additional error details
+    }
+}
+</code></pre>
+<h3 id="paginated-response-format">Paginated Response Format<a class="headerlink" href="#paginated-response-format" title="Link to this section">&para;</a></h3>
+<p>For list endpoints with pagination:</p>
+<pre><code class="language-json">{
+    &quot;success&quot;: true,
+    &quot;data&quot;: {
+        &quot;items&quot;: [...],
+        &quot;total&quot;: 100,
+        &quot;page&quot;: 1,
+        &quot;per_page&quot;: 20,
+        &quot;total_pages&quot;: 5
+    }
+}
+</code></pre>
+<h3 id="message-response-format">Message Response Format<a class="headerlink" href="#message-response-format" title="Link to this section">&para;</a></h3>
+<p>For operations that only return a message:</p>
+<pre><code class="language-json">{
+    &quot;success&quot;: true,
+    &quot;data&quot;: {
+        &quot;message&quot;: &quot;Operation completed successfully&quot;
+    }
+}
+</code></pre>
+<h2 id="implementation-details">Implementation Details<a class="headerlink" href="#implementation-details" title="Link to this section">&para;</a></h2>
+<h3 id="1-response-schemas-appschemasresponsepy">1. Response Schemas (<code>app/schemas/response.py</code>)<a class="headerlink" href="#1-response-schemas-appschemasresponsepy" title="Link to this section">&para;</a></h3>
+<p>Created standardized Pydantic schemas for all response types:</p>
+<ul>
+<li><code>SuccessResponse[T]</code>: Generic success response wrapper</li>
+<li><code>ErrorResponse</code>: Standardized error response</li>
+<li><code>PaginatedSuccessResponse[T]</code>: Paginated list response wrapper</li>
+<li><code>PaginatedData[T]</code>: Pagination metadata structure</li>
+<li><code>MessageResponse</code>: Simple message response</li>
+<li><code>SimpleSuccessResponse</code>: Success response with message only</li>
+</ul>
+<h3 id="2-response-handler-utilities-apputilsresponse_handlerpy">2. Response Handler Utilities (<code>app/utils/response_handler.py</code>)<a class="headerlink" href="#2-response-handler-utilities-apputilsresponse_handlerpy" title="Link to this section">&para;</a></h3>
+<p>Created utility functions for consistent response handling:</p>
+<ul>
+<li><code>create_success_response(data)</code>: Create standardized success response</li>
+<li><code>create_error_response(error_type, custom_message, additional_data, error_id)</code>: Create standardized error response</li>
+<li><code>create_paginated_success_response(items, total, page, per_page)</code>: Create paginated response</li>
+<li><code>create_message_response(message)</code>: Create message response</li>
+<li><code>raise_http_exception(error_type, custom_message, additional_data, error_id)</code>: Raise HTTPException with standardized error</li>
+<li><code>handle_service_response(service_result)</code>: Handle service layer responses consistently</li>
+<li><code>wrap_success_response(data)</code>: Wrap data in success response format</li>
+<li><code>wrap_paginated_response(items, total, page, per_page)</code>: Wrap paginated data</li>
+</ul>
+<h3 id="3-updated-api-routes">3. Updated API Routes<a class="headerlink" href="#3-updated-api-routes" title="Link to this section">&para;</a></h3>
+<p>Updated the following route files to use standardized responses:</p>
+<h4 id="authentication-routes-approutesv1auth_routespy">Authentication Routes (<code>app/routes/v1/auth_routes.py</code>)<a class="headerlink" href="#authentication-routes-approutesv1auth_routespy" title="Link to this section">&para;</a></h4>
+<ul>
+<li><code>/auth/register</code> - Returns <code>SuccessResponse[UserResponse]</code></li>
+<li><code>/auth/login</code> - Returns <code>SuccessResponse[Token]</code></li>
+<li><code>/auth/refresh</code> - Returns <code>SuccessResponse[Token]</code></li>
+<li><code>/auth/logout</code> - Returns <code>SimpleSuccessResponse</code></li>
+<li><code>/auth/me</code> - Returns <code>SuccessResponse[UserResponse]</code></li>
+<li><code>/auth/forgot-password</code> - Returns <code>SuccessResponse[ForgotPasswordResponse]</code></li>
+<li><code>/auth/reset-password</code> - Returns <code>SuccessResponse[PasswordResetResponse]</code></li>
+</ul>
+<h4 id="user-routes-approutesv1user_routespy">User Routes (<code>app/routes/v1/user_routes.py</code>)<a class="headerlink" href="#user-routes-approutesv1user_routespy" title="Link to this section">&para;</a></h4>
+<ul>
+<li><code>/users/profile</code> (GET) - Returns <code>SuccessResponse[UserResponse]</code></li>
+<li><code>/users/profile</code> (PUT) - Returns <code>SuccessResponse[UserResponse]</code></li>
+</ul>
+<h4 id="ai-content-routes-approutesv1ai_contentpy">AI Content Routes (<code>app/routes/v1/ai_content.py</code>)<a class="headerlink" href="#ai-content-routes-approutesv1ai_contentpy" title="Link to this section">&para;</a></h4>
+<ul>
+<li><code>/ai/generate</code> - Returns <code>SuccessResponse[ContentGenerationData]</code></li>
+</ul>
+<h4 id="marketing-email-routes-approutesv1marketing_email_routespy">Marketing Email Routes (<code>app/routes/v1/marketing_email_routes.py</code>)<a class="headerlink" href="#marketing-email-routes-approutesv1marketing_email_routespy" title="Link to this section">&para;</a></h4>
+<ul>
+<li><code>/marketing-emails/</code> (POST) - Returns <code>SuccessResponse[MarketingEmailResponse]</code></li>
+</ul>
+<h4 id="conversation-routes-approutesv1conversation_routespy">Conversation Routes (<code>app/routes/v1/conversation_routes.py</code>)<a class="headerlink" href="#conversation-routes-approutesv1conversation_routespy" title="Link to this section">&para;</a></h4>
+<ul>
+<li><code>/conversations</code> (GET) - Returns <code>PaginatedSuccessResponse[ConversationResponse]</code></li>
+<li><code>/conversations/{uuid}</code> (GET) - Returns <code>SuccessResponse[ConversationResponse]</code></li>
+<li><code>/conversations</code> (POST) - Returns <code>SuccessResponse[ConversationResponse]</code></li>
+</ul>
+<h4 id="message-routes-approutesv1message_routespy">Message Routes (<code>app/routes/v1/message_routes.py</code>)<a class="headerlink" href="#message-routes-approutesv1message_routespy" title="Link to this section">&para;</a></h4>
+<ul>
+<li><code>/messages/conversations/{uuid}</code> (GET) - Returns <code>PaginatedSuccessResponse[MessageResponse]</code></li>
+<li><code>/messages/conversations/{uuid}</code> (POST) - Returns <code>SuccessResponse[MessageResponse]</code></li>
+<li><code>/messages/{uuid}</code> (PUT) - Returns <code>SuccessResponse[MessageResponse]</code></li>
+</ul>
+<h4 id="otp-routes-approutesv1otp_routespy">OTP Routes (<code>app/routes/v1/otp_routes.py</code>)<a class="headerlink" href="#otp-routes-approutesv1otp_routespy" title="Link to this section">&para;</a></h4>
+<ul>
+<li><code>/otp/registration/verify</code> - Returns <code>SuccessResponse[OTPVerificationResponse]</code></li>
+<li><code>/otp/registration/regenerate</code> - Returns <code>SuccessResponse[OTPRegenerationResponse]</code></li>
+</ul>
+<h2 id="error-handling-improvements">Error Handling Improvements<a class="headerlink" href="#error-handling-improvements" title="Link to this section">&para;</a></h2>
+<h3 id="standardized-error-types">Standardized Error Types<a class="headerlink" href="#standardized-error-types" title="Link to this section">&para;</a></h3>
+<p>All error responses now use consistent error types from <code>app/constants/error_types.py</code>:</p>
+<ul>
+<li>Authentication errors: <code>ERROR_INVALID_TOKEN</code>, <code>ERROR_UNAUTHORIZED</code>, etc.</li>
+<li>Validation errors: <code>ERROR_INVALID_INPUT</code>, <code>ERROR_MISSING_REQUIRED_FIELD</code>, etc.</li>
+<li>Business logic errors: <code>ERROR_DAILY_QUOTA_EXCEEDED</code>, <code>ERROR_PLAN_LIMIT_EXCEEDED</code>, etc.</li>
+<li>System errors: <code>ERROR_INTERNAL_SERVER_ERROR</code>, <code>ERROR_SERVICE_UNAVAILABLE</code>, etc.</li>
+</ul>
+<h3 id="error-response-structure">Error Response Structure<a class="headerlink" href="#error-response-structure" title="Link to this section">&para;</a></h3>
+<p>Each error response includes:<br />
+- <code>success</code>: Always <code>false</code><br />
+- <code>error_type</code>: Specific error type constant<br />
+- <code>error_message</code>: Human-readable error message<br />
+- <code>error_id</code>: Optional unique identifier for tracking<br />
+- <code>details</code>: Optional additional error context</p>
+<h2 id="usage-examples">Usage Examples<a class="headerlink" href="#usage-examples" title="Link to this section">&para;</a></h2>
+<h3 id="creating-success-responses">Creating Success Responses<a class="headerlink" href="#creating-success-responses" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.utils.response_handler import create_success_response, handle_service_response
+
+# In route handler
+result = some_service.create_item(data)
+item_data = handle_service_response(result)
+
+return {
+    &quot;success&quot;: True,
+    &quot;data&quot;: item_data
+}
+</code></pre>
+<h3 id="creating-error-responses">Creating Error Responses<a class="headerlink" href="#creating-error-responses" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.utils.response_handler import raise_http_exception
+from app.constants.error_types import ERROR_INVALID_TOKEN
+
+# In route handler
+if not user_info:
+    raise_http_exception(
+        error_type=ERROR_INVALID_TOKEN,
+        custom_message=&quot;Invalid or expired token&quot;,
+        error_id=&quot;AUTH_001&quot;
+    )
+</code></pre>
+<h3 id="creating-paginated-responses">Creating Paginated Responses<a class="headerlink" href="#creating-paginated-responses" title="Link to this section">&para;</a></h3>
+<pre><code class="language-python">from app.utils.response_handler import create_paginated_success_response
+
+# In route handler
+return create_paginated_success_response(
+    items=conversations,
+    total=total_count,
+    page=page,
+    per_page=per_page
+)
+</code></pre>
+<h2 id="testing">Testing<a class="headerlink" href="#testing" title="Link to this section">&para;</a></h2>
+<h3 id="response-format-tests-testtest_response_formatpy">Response Format Tests (<code>test/test_response_format.py</code>)<a class="headerlink" href="#response-format-tests-testtest_response_formatpy" title="Link to this section">&para;</a></h3>
+<p>Created comprehensive tests to validate:<br />
+- Success response format compliance<br />
+- Error response format compliance<br />
+- Paginated response format compliance<br />
+- Schema validation<br />
+- Endpoint-specific response formats</p>
+<h3 id="example-responses-appexamplesresponse_format_examplespy">Example Responses (<code>app/examples/response_format_examples.py</code>)<a class="headerlink" href="#example-responses-appexamplesresponse_format_examplespy" title="Link to this section">&para;</a></h3>
+<p>Created detailed examples showing:<br />
+- All response format variations<br />
+- Real-world usage scenarios<br />
+- Error handling examples<br />
+- Pagination examples</p>
+<h2 id="benefits">Benefits<a class="headerlink" href="#benefits" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Consistency</strong>: All API responses follow the same structure</li>
+<li><strong>Predictability</strong>: Frontend applications can handle responses uniformly</li>
+<li><strong>Error Handling</strong>: Standardized error responses with proper error types</li>
+<li><strong>Maintainability</strong>: Centralized response handling utilities</li>
+<li><strong>Documentation</strong>: Clear examples and schemas for all response types</li>
+<li><strong>Testing</strong>: Comprehensive test coverage for response formats</li>
+</ol>
+<h2 id="migration-notes">Migration Notes<a class="headerlink" href="#migration-notes" title="Link to this section">&para;</a></h2>
+<h3 id="breaking-changes">Breaking Changes<a class="headerlink" href="#breaking-changes" title="Link to this section">&para;</a></h3>
+<p>This implementation introduces breaking changes to existing API responses:</p>
+<ol>
+<li><strong>Success responses</strong> now wrap data in a <code>data</code> field</li>
+<li><strong>Error responses</strong> now use <code>error_type</code> and <code>error_message</code> instead of nested error objects</li>
+<li><strong>Response models</strong> have been updated to reflect the new structure</li>
+</ol>
+<h3 id="frontend-updates-required">Frontend Updates Required<a class="headerlink" href="#frontend-updates-required" title="Link to this section">&para;</a></h3>
+<p>Frontend applications will need to update their response handling:</p>
+<pre><code class="language-javascript">// Old format
+const user = response.data;
+
+// New format
+const user = response.data.data; // or response.data if response is already parsed
+</code></pre>
+<pre><code class="language-javascript">// Old error handling
+if (response.data.error) {
+    console.error(response.data.error.message);
+}
+
+// New error handling
+if (!response.data.success) {
+    console.error(response.data.error_message);
+}
+</code></pre>
+<h2 id="future-enhancements">Future Enhancements<a class="headerlink" href="#future-enhancements" title="Link to this section">&para;</a></h2>
+<ol>
+<li><strong>Response Caching</strong>: Add caching headers to success responses</li>
+<li><strong>Rate Limiting</strong>: Include rate limit information in responses</li>
+<li><strong>Request ID</strong>: Add request ID tracking to all responses</li>
+<li><strong>Versioning</strong>: Add API version information to responses</li>
+<li><strong>Metadata</strong>: Include response metadata (processing time, etc.)</li>
+</ol>
+<h2 id="conclusion">Conclusion<a class="headerlink" href="#conclusion" title="Link to this section">&para;</a></h2>
+<p>The standardized response format implementation provides a solid foundation for consistent API responses across the midora-ai-backend. The implementation includes comprehensive error handling, pagination support, and extensive testing to ensure reliability and maintainability.</p>
+<p>All major API endpoints have been updated to use the new format, and the system is ready for frontend integration with the standardized response structure.</p>
+        <div class="footer">
+            <p>Generated from Markdown • Midora AI Backend Documentation</p>
+        
+    </div>

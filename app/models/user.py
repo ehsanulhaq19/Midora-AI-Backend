@@ -1,6 +1,10 @@
-from sqlalchemy import Column, String, Boolean
+from sqlalchemy import Column, String, Boolean, SmallInteger, JSON
 from sqlalchemy.orm import relationship
 from app.models.base import BaseModel
+
+# User type constants
+USER_TYPE_USER = 1
+USER_TYPE_BOT = 2
 
 class User(BaseModel):
     """
@@ -18,12 +22,22 @@ class User(BaseModel):
     hashed_password = Column(String, nullable=False)
     is_active = Column(Boolean, default=True)
     is_verified = Column(Boolean, default=False)
+    is_onboarded = Column(Boolean, default=False)
     access_token_hash = Column(String, nullable=True)
     refresh_token_hash = Column(String, nullable=True)
     access_token_expires_at = Column(String, nullable=True)
     refresh_token_expires_at = Column(String, nullable=True)
+    user_type = Column(SmallInteger, default=USER_TYPE_USER, nullable=True)
+    meta_data = Column(JSON, nullable=True)
 
     verify_tokens = relationship("VerifyToken", back_populates="user")
+    user_roles = relationship("UserRole", back_populates="user")
+    query_usages = relationship("QueryUsage", back_populates="user")
+    sso_providers = relationship("SSOProvider", back_populates="user")
+    files = relationship("File", back_populates="user")
+    subscriptions = relationship("Subscription", back_populates="user")
+    payments = relationship("Payment", back_populates="user")
+    subscription_history = relationship("SubscriptionHistory", back_populates="user")
 
     def __repr__(self):
         """
@@ -38,20 +52,28 @@ class User(BaseModel):
         """
         Convert User instance to dictionary representation.
         
-        Returns encoded UUID instead of user_id for security.
+        Returns both original and encoded UUID for internal use.
         
         Returns:
-            dict: Dictionary containing user fields with encoded UUID
+            dict: Dictionary containing user fields with both original and encoded UUID
         """
         base_dict = super().to_dict()
+        
+        # Convert user_type to string representation
+        user_type_str = "user" if self.user_type == USER_TYPE_USER else "bot" if self.user_type == USER_TYPE_BOT else "user"
+        
         user_dict = {
-            "uuid": base_dict["encoded_uuid"],
+            "uuid": base_dict["uuid"],
+            "encoded_uuid": base_dict["encoded_uuid"],
             "email": self.email,
             "username": self.username,
             "first_name": self.first_name,
             "last_name": self.last_name,
             "is_active": self.is_active,
             "is_verified": self.is_verified,
+            "is_onboarded": self.is_onboarded,
+            "user_type": user_type_str,
+            "meta_data": self.meta_data,
             "created_at": base_dict["created_at"],
             "updated_at": base_dict["updated_at"]
         }
